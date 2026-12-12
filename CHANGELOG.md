@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.0.1 — 2026-12-12
+
+- The panel no longer darkens while a button or field is pressed. Its glass is now a still surface.
+- Clean rounded corners: the panel no longer shows a square edge and shadow at its corners.
+
 ## 4.0.0 — 2026-12-12
 
 - First launch opens the panel under the menu bar icon with a welcome: where Bollard lives, its shortcut, what each page is for, and switches for login, notifications and the global shortcut. Updating from 3.x shows it once.
