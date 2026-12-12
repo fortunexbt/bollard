@@ -178,6 +178,11 @@
           id: id(7), title: "Gallery · Mobile layout",
           url: URL(string: "http://localhost:5173/gallery")!, date: ago(4))
       ]
+      store.agentVisits = [
+        DemoSamples.agentVisit(
+          URL(string: "http://localhost:3000/checkout")!, date: ago(6), project: orbit,
+          agent: "Codex")
+      ]
       store.updateConversations([
         CodexSession(
           id: id(1), host: host.identity, name: "Build the photo gallery",

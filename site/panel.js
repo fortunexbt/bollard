@@ -55,17 +55,17 @@ const processes = [
 
 const shared = [
   { id: "shared-gallery", name: "Gallery · Mobile layout", address: "localhost:5173/gallery", note: "4 minutes ago", site: "atlas", route: "/gallery", width: "phone" },
-  { id: "agent-shot", agent: true, name: "Orbit", address: "checkout-phone.png", note: "Sent to you 9 minutes ago · 3 earlier hidden", image: "/assets/shots/checkout-phone.webp", owner: "orbit" },
+  { id: "agent-shot", agent: true, name: "Orbit", address: "checkout-phone.webp", note: "Sent to you 9 minutes ago", image: "/assets/shots/checkout-phone.webp", owner: "orbit" },
 ];
 const live = [
   { id: "live-atlas", owner: "atlas", seen: "Safari", note: "Vite dev · Build the photo gallery", codex: true },
   { id: "live-notebook", owner: "notebook", seen: "Chrome", note: "Storybook dev · Claude Code" },
-  { id: "live-orbit", owner: "orbit", seen: "WebKit", note: "Next.js dev · Simplify the checkout flow", codex: true },
+  { id: "live-orbit", owner: "orbit", seen: "WebKit", agent: "Codex", route: "/checkout", note: "Next.js dev · Simplify the checkout flow", codex: true },
 ];
 const captures = [
-  { project: "Atlas Studio", files: ["/assets/shots/atlas-gallery.webp", "/assets/shots/atlas-home.webp"] },
-  { project: "Orbit", files: ["/assets/shots/checkout-desktop.webp", "/assets/shots/checkout-phone.webp"] },
-  { project: "Notebook", files: ["/assets/shots/notebook-editor.webp"] },
+  { project: "Atlas Studio", age: "2m ago", files: ["/assets/shots/atlas-gallery.webp", "/assets/shots/atlas-home.webp"] },
+  { project: "Orbit", age: "5m ago", files: ["/assets/shots/checkout-desktop.webp", "/assets/shots/checkout-phone.webp"] },
+  { project: "Notebook", age: "12m ago", files: ["/assets/shots/notebook-editor.webp"] },
 ];
 
 const pages = [
@@ -298,6 +298,12 @@ class Panel extends EventTarget {
       case "safari": this.openSite(data.site, el, { safari: true, route: data.route }); break;
       case "shot": this.openImage(data, el); break;
       case "capture": this.openGallery(Number(data.index), el); break;
+      case "screens-folder": this.notice("Opens ~/Pictures/Screenshots in Finder on your Mac."); break;
+      case "screens-menu": this.openMenu([
+        { title: "From project folders in ~/Pictures/Screenshots", disabled: true },
+        { title: "Up to 12 images per project from the last day", disabled: true },
+        { title: "Refresh Screenshots", run: () => this.notice("Refreshed the sample screenshots.") },
+        { title: "Hide Screenshots", run: () => this.set({ captures: false }) }], el); break;
       case "copy": this.copy(data.text, data.note); break;
       case "codex": this.notice(`Opens “${data.name}” in Codex on your Mac.`); break;
       case "stop-arm": this.set({ armed: data.job }); break;
@@ -576,19 +582,21 @@ class Panel extends EventTarget {
           <button type="button" class="bp-dots" data-action="preview-menu" data-id="${item.id}" aria-label="Preview actions">${sf("ellipsis", 13)}</button></div>`;
       }
       const site = sites[item.site || j.site];
-      const addr = item.address || site.host;
+      const addr = item.address || site.host + (item.agent ? item.route : "");
       return `<div class="bp-prow" data-row="${item.id}">
         <button type="button" class="bp-pmain" data-action="site" data-site="${item.site || j.site}" ${item.route ? `data-route="${item.route}"` : ""} ${item.width ? `data-width="${item.width}"` : ""} title="${esc(item.note)}\nOpen in a private WebKit window">
           ${j ? `<span class="tile tile-${j.tile}"></span>` : `<span class="pglyph">${sf("link", 17, "accent")}</span>`}
-          <span class="txt"><b>${esc(item.name || j.name)}</b><span class="addr"><code>${esc(addr)}</code>${item.seen ? `<span class="dim">Seen in ${item.seen}</span>` : ""}</span><span class="bp-note">${esc(item.note)}</span></span></button>
+          <span class="txt"><b>${esc(item.name || j.name)}</b><span class="addr"><code>${esc(addr)}</code>${item.agent ? `<span class="agentmark dim" role="img" title="Opened by ${item.agent}" aria-label="Opened by ${item.agent}">${sf("sparkles", 11)}</span>` : item.seen ? `<span class="dim">Seen in ${item.seen}</span>` : ""}</span><span class="bp-note">${esc(item.note)}</span></span></button>
         ${item.codex ? `<button type="button" class="bp-icon" data-action="codex" data-name="${esc(threads.find((t) => t.site === j.site).name)}" title="Open Conversation in Codex" aria-label="Open Conversation in Codex">${sf("arrow.up.forward.circle", 14)}</button>` : ""}
         <button type="button" class="bp-btn small" data-action="safari" data-site="${item.site || j.site}" ${item.route ? `data-route="${item.route}"` : ""} title="Open in Safari">${sf("safari", 12)}Safari</button>
         <button type="button" class="bp-dots" data-action="preview-menu" data-id="${item.id}" aria-label="Preview actions">${sf("ellipsis", 13)}</button></div>`;
     };
     const section = (title, items, help = title) => items.length ? `<div class="bp-psec" title="${esc(help)}">${title}&nbsp; ${items.length}</div>${items.map(row).join("")}` : "";
-    const caps = s.captures && !q ? `<div class="bp-caphead">${sf("photo.on.rectangle", 12)}<span>Recent screenshots</span></div>
+    const caps = s.captures && !q ? `<div class="bp-caphead">${sf("photo.on.rectangle", 12)}<span>Recent screenshots</span><span class="tools">
+        <button type="button" class="bp-icon" data-action="screens-folder" title="Open Screenshots in Finder" aria-label="Open Screenshots in Finder">${sf("folder", 13)}</button>
+        <button type="button" class="bp-icon" data-action="screens-menu" title="Screenshot options" aria-label="Screenshot options">${sf("ellipsis", 13)}</button></span></div>
       <div class="bp-strip">${captures.map((c, i) => `<button type="button" class="bp-cap" data-action="capture" data-index="${i}" title="${esc(c.files[0].split("/").pop())}" aria-label="${esc(c.project)}, ${c.files.length} recent screenshot${c.files.length === 1 ? "" : "s"}">
-        <span class="shot"><img src="${c.files[0]}" alt="" decoding="sync">${c.files.length > 1 ? `<span class="count">${c.files.length}</span>` : ""}</span><span class="p">${esc(c.project)}</span></button>`).join("")}</div>` : "";
+        <span class="shot"><img src="${c.files[0]}" alt="" decoding="sync">${c.files.length > 1 ? `<span class="count">${sf("square.on.square", 11)}${c.files.length}</span>` : ""}<span class="age">${c.age}</span></span><span class="p">${esc(c.project)}</span></button>`).join("")}</div>` : "";
     const html = section("Saved &amp; shared", sharedRows) + section("Local sites", liveRows.map((p) => ({ ...p, name: byId[p.owner].name }))) + section("From agents", agentRows)
       + caps + section("Possible sites", possible.map((j) => ({ id: "possible-relay", owner: "relay", note: "events.mjs · Terminal" })), "These listeners may speak HTTP. Bollard hasn’t contacted them.");
     if (html) return html;
@@ -888,7 +896,7 @@ class Panel extends EventTarget {
   settingsMenu(anchor) {
     const s = this.state;
     this.openMenu([
-      { title: "Bollard 4.0.1 · Sample workspace", disabled: true },
+      { title: "Bollard 4.0.2 · Sample workspace", disabled: true },
       { title: "17 processes · 9 ms", disabled: true },
       { title: "Refresh", key: "⌘R", run: () => { this.tick(); this.notice("Refreshed the sample workspace.") } },
       { title: "Copy a Free Port", run: () => this.copy("5174", "Copied available port 5174.") },

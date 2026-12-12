@@ -11,14 +11,17 @@ struct Destination: Identifiable {
   var owner: Workload?
   var discoveredURL: URL?
   var sharedID: UUID?
-  /// When an agent opened this page or saved this screenshot.
-  var agentDate: Date?
+  /// The agent that opened this page or left this screenshot.
+  var agent: String?
   var agentShot = false
+  /// Replaces a file name that means nothing to the user.
+  var caption: String?
   var tentative = false
   var browsers: [String] = []
   var image: Bool { url.isFileURL }
 
   var address: String {
+    if let caption { return caption }
     if image { return url.lastPathComponent }
     return String(
       url.absoluteString.dropFirst((url.scheme?.count ?? 0) + 3).prefix { $0 != "?" && $0 != "#" })
@@ -47,14 +50,10 @@ extension Store {
         parts.append(w.origin)
         if let branch = w.branch, branch != "main" && branch != "master" { parts.append(branch) }
       }
-      if let visit {
-        parts.insert(
-          "Agent opened " + visit.date.formatted(.relative(presentation: .named)), at: 0)
-      }
       return Destination(
         id: site.id, name: name(w), url: requested ?? visit?.url ?? site.url,
         note: parts.joined(separator: " · "), owner: w, discoveredURL: site.url,
-        agentDate: visit?.date,
+        agent: visit?.agent,
         tentative: site.inferredWeb && site.browsers.isEmpty && visit == nil,
         browsers: site.browsers)
     }
@@ -65,7 +64,7 @@ extension Store {
         id: item.id.uuidString, name: item.title, url: item.url,
         note: item.date.formatted(.relative(presentation: .named)), sharedID: item.id)
     }
-    let known = Set(shelf.filter(\.isImage).map(\.url.path) + captures.map(\.url.path))
+    let known = Set(shelf.filter(\.isImage).map(\.url.path))
     let shots = agentShots.compactMap { shot -> Destination? in
       guard filter == nil, !known.contains(shot.url.path) else { return nil }
       let when = shot.date.formatted(.relative(presentation: .named))
@@ -75,7 +74,8 @@ extension Store {
         : "Latest check " + when + (shot.hidden > 0 ? " · \(shot.hidden) earlier hidden" : "")
       return Destination(
         id: shot.id, name: shot.project.isEmpty ? shot.url.lastPathComponent : shot.project,
-        url: shot.url, note: detail, agentDate: shot.date, agentShot: true)
+        url: shot.url, note: detail, agent: shot.agent, agentShot: true,
+        caption: shot.inline ? shot.agent + " screenshot" : nil)
     }
     let words = search.lowercased().split(whereSeparator: \.isWhitespace)
     let ordered =
@@ -375,10 +375,8 @@ private struct PreviewRow: View {
       } label: {
         HStack(spacing: 11) {
           if let thumbnail {
-            Image(decorative: thumbnail, scale: 2).resizable().scaledToFill().frame(
-              width: 64, height: 45
-            )
-            .clipShape(.rect(cornerRadius: 7))
+            Image(decorative: thumbnail, scale: 2).resizable().scaledToFill()
+              .frame(width: 64, height: 45, alignment: .top).clipShape(.rect(cornerRadius: 7))
           } else if let w = item.owner {
             Tile(w: w)
           } else {
@@ -392,7 +390,11 @@ private struct PreviewRow: View {
             HStack(spacing: 5) {
               Text(item.address).font(.system(size: 12, weight: .medium, design: .monospaced))
                 .layoutPriority(1)
-              if let browser = item.browsers.first {
+              if let agent = item.agent, !item.image {
+                Image(systemName: "sparkles").font(.system(size: 11, weight: .medium))
+                  .foregroundStyle(.secondary).help("Opened by \(agent)")
+                  .accessibilityLabel("Opened by \(agent)")
+              } else if let browser = item.browsers.first {
                 Text(
                   "Seen in " + browser
                     + (item.browsers.count > 1 ? " +\(item.browsers.count - 1)" : "")
@@ -469,9 +471,9 @@ private struct PreviewRow: View {
       guard item.image else { return }
       let shot =
         if let id = item.sharedID {
-          try? await ScreenshotReader.shared.read(id, pixels: 160)
+          try? await ScreenshotReader.shared.read(id, pixels: 360)
         } else {
-          try? await ScreenshotReader.shared.read(file: item.url, pixels: 160)
+          try? await ScreenshotReader.shared.read(file: item.url, pixels: 360)
         }
       if !Task.isCancelled { thumbnail = shot }
     }

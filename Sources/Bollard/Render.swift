@@ -41,7 +41,16 @@
         if let root = ProcessInfo.processInfo.environment["BOLLARD_RENDER_CAPTURES"] {
           store.showCaptures = true
           // The demo panel stays invisible, so its capture task never runs: load the sample folder here.
-          if demo { store.captures = ProjectCaptures.recent(root: URL(fileURLWithPath: root)) }
+          if demo {
+            let folder = URL(fileURLWithPath: root)
+            store.captures = ProjectCaptures.recent(root: folder)
+            store.agentShots = [
+              DemoSamples.agentShot(
+                folder.appendingPathComponent("Orbit/checkout-phone.webp"),
+                date: Date().addingTimeInterval(-9 * 60 - 10), project: "Orbit", agent: "Codex",
+                sent: true, hidden: 3)
+            ]
+          }
         }
         if !demo && store.showConversations {
           store.agentReader.update()

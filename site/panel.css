@@ -174,14 +174,19 @@
 .bp-pmain .thumb { width: 64px; height: 45px; flex: none; border-radius: 7px; object-fit: cover; object-position: top; background: var(--fill) }
 .bp .pglyph { width: 32px; height: 32px; flex: none; display: grid; place-items: center }
 .bp-dots { width: 20px; height: 26px; display: grid !important; place-items: center; flex: none }
-.bp-caphead { display: flex; align-items: center; gap: 6px; height: 27px; padding: 0 9px; font-size: 12px; font-weight: 600; color: var(--fg2) }
+.bp-caphead { display: flex; align-items: center; gap: 11px; height: 27px; padding: 0 9px 0 10.5px; font-size: 12px; font-weight: 600; color: var(--fg2) }
 .bp-strip { display: flex; gap: 10px; padding: 3px 9px 4px; overflow-x: auto; scrollbar-width: none; flex: none; height: 105px; margin-bottom: 4px }
 .bp-strip::-webkit-scrollbar { display: none }
 .bp-cap { display: flex !important; flex-direction: column; gap: 5px; width: 128px; flex: none }
-.bp-cap .shot { position: relative; display: block; width: 128px; height: 75px; border-radius: 8px; overflow: hidden; background: var(--fill); box-shadow: inset 0 0 0 .5px var(--line) }
-.bp-cap .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; transition: transform .25s cubic-bezier(.2,.9,.3,1) }
-.bp-cap:hover .shot img { transform: scale(1.04) }
-.bp-cap .count { position: absolute; right: 5px; bottom: 5px; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 8px; background: rgb(0 0 0 / 55%); color: white }
+.bp-cap .shot { position: relative; display: block; width: 128px; height: 75px; border-radius: 9px; overflow: hidden; background: var(--fill); box-shadow: inset 0 0 0 .5px var(--line) }
+.bp-cap .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block }
+.bp-cap .count, .bp-cap .age { position: absolute; right: 5px; display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 500; border-radius: 99px; background: rgb(0 0 0 / 59%); color: white }
+.bp-cap .count { top: 5px; padding: 3px 7px; gap: 5px }
+.bp-cap .age { bottom: 5px; padding: 2px 5px }
+.bp-caphead .tools { display: flex; gap: 8px; margin-left: auto }
+.bp-caphead .bp-icon { color: inherit; width: 22px }
+.bp-caphead .bp-icon + .bp-icon { width: 19px }
+.bp-pmain .addr .agentmark { flex: none; display: inline-flex }
 .bp-cap .p { font-size: 11px; font-weight: 500 }
 
 /* Processes */

@@ -45,5 +45,17 @@
     package static func preview(id: UUID, title: String, url: URL, date: Date) -> SharedPreview {
       SharedPreview(id: id, date: date, title: title, url: url)
     }
+    package static func agentVisit(_ url: URL, date: Date, project: String, agent: String)
+      -> AgentVisit
+    {
+      AgentVisit(url: url, date: date, project: project, agent: agent)
+    }
+    package static func agentShot(
+      _ url: URL, date: Date, project: String, agent: String, sent: Bool, hidden: Int
+    ) -> AgentShot {
+      AgentShot(
+        url: url, date: date, project: project, agent: agent, sent: sent, hidden: hidden,
+        inline: false)
+    }
   }
 #endif

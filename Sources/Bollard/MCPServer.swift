@@ -71,7 +71,7 @@ enum MCPServer {
       [
         "name": "share_preview",
         "description":
-          "Pin one preview in Bollard on this Mac for 24 hours. Pages a Claude Code agent opens and screenshots it sends already appear on their own, so call this only to pin a specific result. Use an HTTP(S) loopback URL with the exact route, without credentials or auth parameters, or an absolute path to a local PNG, JPEG or WebP screenshot. Stores only a reference. Nothing opens or uploads.",
+          "Pin one preview in Bollard on this Mac for 24 hours. Pages Claude Code and Codex agents open and screenshots they take or send already appear on their own, so call this only to pin a specific result. Use an HTTP(S) loopback URL with the exact route, without credentials or auth parameters, or an absolute path to a local PNG, JPEG or WebP screenshot. Stores only a reference. Nothing opens or uploads.",
         "annotations": [
           "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false,
           "openWorldHint": false,

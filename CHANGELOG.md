@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Previews no longer needs an agent to share anything. A local site opens at the page a Claude Code agent last visited, and **From agents** shows the screenshots it sent you, or its latest check, with earlier checks hidden. Bollard reads only browser and screenshot tool calls from local transcripts, never message text or image data.
+- Previews no longer needs an agent to share anything. A local site opens at the page a Claude Code or Codex agent last visited, through a browser tool or a headless script. **From agents** shows the images an agent sent or linked, and its newest screenshot, with earlier checks hidden. Screenshots that only exist inside a transcript are copied to a private cache for a day. Bollard reads tool calls, commands, code and image links, never other message text.
 - Remove **Copy agent instructions**. `share_preview` and `--preview` remain for pinning a page explicitly.
 
 ## 4.0.2 — 2026-12-12

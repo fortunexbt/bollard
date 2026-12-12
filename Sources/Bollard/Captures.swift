@@ -145,7 +145,9 @@ private struct ShotTile: View {
     Rectangle().fill(.fill.quaternary)
       .overlay {
         if let loaded, loaded.id == file.id, let image = loaded.image {
+          // A page screenshot reads from its header, so the crop keeps the top.
           Image(decorative: image, scale: 2).resizable().scaledToFill()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else {
           Image(systemName: loaded?.id == file.id ? "photo.badge.exclamationmark" : "photo")
             .foregroundStyle(.secondary)
