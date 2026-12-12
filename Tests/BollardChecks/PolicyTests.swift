@@ -638,6 +638,10 @@ struct PolicyTests {
       return [12: "retry"]
     }
     check(retry[12] == "retry" && calls == 4, "retried after failure")
+    let orphan = Proc(pid: 13, parent: 1, parentUnique: 4242, path: "/bin/bash", args: ["bash"])
+    _ = cache.update(roots: [fresh, orphan], processes: [12: fresh, 13: orphan]) {
+      fatalError("A reparented orphan ran launchctl")
+    }
   }
   func testDeclaredControllers() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(

@@ -14,7 +14,10 @@ package struct LaunchOwnershipCache {
   package mutating func update(
     roots: [Proc], processes: [Int32: Proc], lookup: () throws -> [Int32: String]
   ) rethrows -> [Int32: String] {
-    let detached = Set(roots.filter { $0.parent == 1 }.map(\.identity))
+    // Only a process launchd started itself can have a launchd label. An orphan reparented to
+    // launchd keeps its original parent's unique ID, so leftovers from agents never run launchctl.
+    // Unique ID 1 is launchd; 0 means the original parent couldn't be read.
+    let detached = Set(roots.filter { $0.parent == 1 && $0.parentUnique <= 1 }.map(\.identity))
     labels = labels.filter {
       detached.contains($0.key) && processes[$0.key.pid]?.identity == $0.key
     }

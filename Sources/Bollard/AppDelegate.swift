@@ -64,6 +64,7 @@ final class MenuPanel: NSPanel {
   var timer: Timer?
   var sampling: Timer?
   var sampler: SystemSampler?
+  private var readoutDate = Date.distantPast
   var refreshInterval: TimeInterval?
   /// The screen and zoom the open panel was placed for.
   private var placed: (screen: CGRect, scale: Double)?
@@ -208,7 +209,7 @@ final class MenuPanel: NSPanel {
     withObservationTracking {
       _ = (
         store.scan?.date, store.showStats, store.visible, store.hotkeyEnabled, store.readouts,
-        store.system, store.threads, store.pinned, store.panelSize
+        store.latest, store.threads, store.pinned, store.panelSize
       )
     } onChange: { [weak self] in
       Task { @MainActor in
@@ -339,7 +340,7 @@ final class MenuPanel: NSPanel {
     let title = MenuBar.title(
       store.readouts, servers: servers.count, exposed: servers.contains { $0.exposed },
       agents: workloads.filter { $0.section == .agents && !$0.sharedHost }.count
-        + store.threads.filter { $0.parent == nil }.count, system: store.system)
+        + store.threads.filter { $0.parent == nil }.count, system: store.latest)
     if let button = item.button, !button.attributedTitle.isEqual(to: title) {
       button.attributedTitle = title
     }
@@ -433,9 +434,8 @@ final class MenuPanel: NSPanel {
   /// processes, so it keeps running while the panel is closed. Opening the panel then shows current
   /// rates and a full graph at once instead of a dash and an empty trace.
   func scheduleSampling() {
-    let shown = (store.visible && store.showStats) || store.readouts.contains { $0.sampled }
-    if shown { store.publishSamples() }
-    let tolerance = shown ? 0.3 : 1.0
+    if store.visible { store.publishSamples() }
+    let tolerance = store.visible || store.readouts.contains(where: \.sampled) ? 0.3 : 1.0
     if let sampling {
       sampling.tolerance = tolerance
       return
@@ -452,11 +452,19 @@ final class MenuPanel: NSPanel {
   }
   private func sampleSystem() {
     guard let sampler else { return }
-    let shown = (store.visible && store.showStats) || store.readouts.contains { $0.sampled }
     // A sample taken mid-scroll waits in the buffer; the next one after the scroll publishes it.
     let sample = sampler.sample()
     if sample.hasRates || store.samples.isEmpty {
-      store.record(sample, publish: shown && !store.moving)
+      store.record(sample, publish: store.visible && !store.moving)
+      // Each readout change makes AppKit render the status item again for every display. With
+      // the panel closed the readouts follow Activity Monitor's default five seconds instead.
+      let now = Date()
+      if store.readouts.contains(where: \.sampled),
+        store.visible || now.timeIntervalSince(readoutDate) >= 4.5
+      {
+        store.latest = sample
+        readoutDate = now
+      }
     }
   }
   func scheduleRefresh() {
