@@ -349,8 +349,10 @@ class Viewer {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length].focus() }
     };
     this.menuAnchor = anchor;
+    window.BollardDismiss(this, ".pv-menu");
   }
   closeMenu() {
+    this.stopDismissing?.();
     const m = this.d.querySelector(".pv-menu");
     if (m.hidden) return false;
     m.hidden = true;
