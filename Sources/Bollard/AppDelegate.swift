@@ -16,11 +16,15 @@ final class MenuPanel: NSPanel {
     hasShadow = true
     hidesOnDeactivate = false
     collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+    // The panel is a surface, not a control: interactive glass darkens the whole panel on every
+    // press. The glass also paints faintly outside its corner radius, which gives a borderless
+    // window a square shadow, so the layer is clipped to the same rounded shape.
     let glass = NSGlassEffectView()
     glass.cornerRadius = Theme.radius
-    #if compiler(>=6.4)
-      if #available(macOS 27.0, *) { glass.effectIsInteractive = true }
-    #endif
+    glass.wantsLayer = true
+    glass.layer?.cornerRadius = Theme.radius
+    glass.layer?.cornerCurve = .continuous
+    glass.layer?.masksToBounds = true
     glass.contentView = NSHostingView(rootView: Panel(store: store))
     contentView = glass
   }
