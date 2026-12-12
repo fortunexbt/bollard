@@ -558,7 +558,7 @@ class Panel extends EventTarget {
     };
     const section = (title, items, help = title) => items.length ? `<div class="bp-psec" title="${esc(help)}">${title}&nbsp; ${items.length}</div>${items.map(row).join("")}` : "";
     const caps = s.captures && !q ? `<div class="bp-caphead">${sf("photo.on.rectangle", 12)}<span>Recent screenshots</span></div>
-      <div class="bp-strip">${captures.map((c, i) => `<button type="button" class="bp-cap" data-action="capture" data-index="${i}" title="${esc(c.files[0].split("/").pop())}" aria-label="${esc(c.project)}, ${c.files.length} recent screenshots">
+      <div class="bp-strip">${captures.map((c, i) => `<button type="button" class="bp-cap" data-action="capture" data-index="${i}" title="${esc(c.files[0].split("/").pop())}" aria-label="${esc(c.project)}, ${c.files.length} recent screenshot${c.files.length === 1 ? "" : "s"}">
         <span class="shot"><img src="${c.files[0]}" alt="" loading="lazy" decoding="async">${c.files.length > 1 ? `<span class="count">${c.files.length}</span>` : ""}</span><span class="p">${esc(c.project)}</span></button>`).join("")}</div>` : "";
     const html = section("Saved &amp; shared", sharedRows) + section("Local sites", liveRows.map((p) => ({ ...p, name: byId[p.owner].name })))
       + caps + section("Possible sites", possible.map((j) => ({ id: "possible-relay", owner: "relay", note: "events.mjs · Terminal" })), "These listeners may speak HTTP. Bollard hasn’t contacted them.");
