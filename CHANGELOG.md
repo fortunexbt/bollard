@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.1.1 — 2026-12-12
 
 - **⌘−**, **⌘+** and **⌘0** zoom the whole panel from 75% to 150%. Everything scales together and stays sharp. Bollard remembers the size and fits it to smaller screens. The same commands are under **Zoom** in the ⋯ menu.
 - An open panel stays where it opened. It no longer shifts sideways when the menu bar item or its neighbours change width as counts change.

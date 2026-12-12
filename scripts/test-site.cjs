@@ -44,7 +44,7 @@ async function inspect(browser, width, height) {
     await open(url);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const downloads = await el("[data-download]").evaluateAll(links => links.map(link => link.href));
-    assert.deepEqual(downloads, Array(2).fill("https://github.com/fortunexbt/bollard/releases/download/v4.1.0/Bollard-4.1.0.dmg"));
+    assert.deepEqual(downloads, Array(2).fill("https://github.com/fortunexbt/bollard/releases/download/v4.1.1/Bollard-4.1.1.dmg"));
     assert.ok(await page.evaluate(() => [...document.images].every(image => !image.complete || image.naturalWidth > 0)));
     for (const name of panels) {
       await tab(name);
