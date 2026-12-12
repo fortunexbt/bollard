@@ -50,6 +50,7 @@ class Viewer {
           <figure class="pv-photo"></figure>
           <div class="pv-thumbs"></div>
         </div>
+        <div class="pv-app"></div>
         <div class="pv-menu" role="menu" hidden></div>
         <div class="pv-toast" role="status" aria-live="polite"></div>
       </div>
@@ -78,7 +79,11 @@ class Viewer {
       // Escape pressed inside the site never reaches the dialog, so the site forwards it.
       else if (e.data?.type === "bollard-escape" && !this.closeMenu()) this.close();
     });
-    window.addEventListener("popstate", () => { if (this.d.open && !history.state?.bollardPreview) this.close({ fromHistory: true }) });
+    window.addEventListener("popstate", () => {
+      if (this.d.open && !history.state?.bollardPreview) this.close({ fromHistory: true });
+      // WebKit and Firefox drop focus when the step back lands, so return it once more.
+      if (this.stepping) { this.stepping = false; requestAnimationFrame(() => this.refocus?.()) }
+    });
   }
 
   // MARK: Open and close
@@ -88,39 +93,55 @@ class Viewer {
     this.detail = detail;
     this.panel = panelRoot;
     this.source = detail.from && detail.from.isConnected ? detail.from : panelRoot;
+    // The panel may redraw the source while the window is open, so remember how to find it again.
+    this.sourceKey = window.BollardControlKey(this.source);
     const image = detail.kind === "image";
+    const app = detail.kind === "app";
     this.d.classList.toggle("image", image);
+    this.d.classList.toggle("app", app);
     this.win.classList.remove("loaded");
     this.closeMenu();
-    if (image) this.showImages(detail);
+    if (app) this.showApp(detail);
+    else if (image) this.showImages(detail);
     else this.showSite(detail);
     this.d.showModal();
+    if (app) this.fit();
     history.pushState({ ...history.state, bollardPreview: true }, "");
     // Touch has no keyboard to steer, so focus rests on the window instead of ringing a button.
-    (coarse.matches ? this.win : this.d.querySelector(image ? "[data-pv=zoom]" : narrow.matches ? (short.matches ? ".pv-home" : ".pv-return") : "[data-pv=reload]")).focus({ preventScroll: true });
+    (coarse.matches ? this.win : this.d.querySelector(app ? ".ax-lights .close" : image ? "[data-pv=zoom]" : narrow.matches ? (short.matches ? ".pv-home" : ".pv-return") : "[data-pv=reload]")).focus({ preventScroll: true });
     this.animateIn();
     if (detail.safari) this.toast("On your Mac, this opens in Safari. Here it stays in the sample window.");
   }
   close({ fromHistory = false, instant = false } = {}) {
     if (!this.d.open || this.closing) return;
     this.closeMenu();
-    if (!fromHistory && history.state?.bollardPreview) history.back();
+    if (!fromHistory && history.state?.bollardPreview) { this.stepping = true; history.back() }
     const finish = () => {
       this.closing = false;
       this.d.close();
       this.d.classList.remove("shown");
       this.load(null);
+      removeEventListener("resize", this.fit);
+      this.d.querySelector(".pv-app").innerHTML = "";
       this.panel?.classList.remove("receded");
-      const target = this.source?.isConnected ? this.source.closest("button, [tabindex]") || this.source : null;
-      // A tap never focused the source, so returning focus there would only ring it.
-      if (!coarse.matches) target?.focus?.({ preventScroll: true });
+      // A tap never focused the source, so returning focus there would only ring it. WebKit and
+      // Firefox restore focus after a modal dialog closes, to the source as it was, so wait a frame.
+      // The step back can land late, so only pick up focus that was dropped, never focus moved on since.
+      this.refocus = () => {
+        const held = document.activeElement;
+        if (coarse.matches || this.d.open || (held && held !== document.body && !this.d.contains(held))) return;
+        const source = this.liveSource();
+        (source?.closest("button, [tabindex]") || source)?.focus?.({ preventScroll: true });
+      };
+      requestAnimationFrame(this.refocus);
     };
     if (instant || reduced.matches) { finish(); return }
     this.closing = true;
     this.d.classList.remove("shown");
     this.panel?.classList.remove("receded");
     // Land on where the source sat before the panel receded, so the window and panel settle together.
-    const from = this.source?.isConnected ? this.fromRect : null;
+    this.source = this.liveSource();
+    const from = this.source ? this.fromRect : null;
     const to = this.win.getBoundingClientRect();
     const anim = this.win.animate(from ? [
       { transform: "none", opacity: 1 },
@@ -128,6 +149,12 @@ class Viewer {
       { transform: this.flip(from, to), opacity: 0 },
     ] : [{ transform: "none", opacity: 1 }, { transform: "scale(.96)", opacity: 0 }], { duration: 300, easing: spring });
     anim.onfinish = finish;
+  }
+  liveSource() {
+    if (this.source?.isConnected) return this.source;
+    if (!this.sourceKey) return null;
+    // An open inspector covers the list, which can hold the same control, so look there first.
+    return this.panel?.querySelector(`.bp-cover:not([hidden]) ${this.sourceKey}`) || this.panel?.querySelector(this.sourceKey);
   }
   sourceRect() {
     const s = this.source;
@@ -154,6 +181,43 @@ class Viewer {
       { opacity: 1, offset: 0.28 },
       { transform: "none", opacity: 1 },
     ], { duration: 440, easing: spring });
+  }
+
+  // MARK: Apps
+
+  // The app's window keeps its own proportions and scales to fit, like a screenshot of it. Where that
+  // would be too small to read, it folds its sidebar away and narrows, as both apps do themselves.
+  showApp(detail) {
+    const holder = this.d.querySelector(".pv-app");
+    holder.innerHTML = window.BollardApps[detail.app](detail);
+    const ax = holder.firstElementChild;
+    const style = getComputedStyle(ax);
+    const full = [Number(style.getPropertyValue("--w")), Number(style.getPropertyValue("--h"))];
+    this.fit ??= () => {
+      const view = this.d.querySelector(".ax");
+      if (!view) return;
+      const [w, h] = view.full;
+      const room = [innerWidth - (narrow.matches ? 24 : 64), innerHeight - (short.matches ? 24 : narrow.matches ? 120 : 140)];
+      // Whole while it reads at 60% or more; past that, a narrower window at about 72% fills the room.
+      let k = Math.min(1, room[0] / w, room[1] / h);
+      let [width, height] = [w, h];
+      if (k < .6) {
+        width = Math.min(w, Math.max(520, room[0] / .72));
+        k = Math.min(1, room[0] / width);
+        height = room[1] / k;
+      }
+      view.classList.toggle("narrow", width < 900);
+      view.style.setProperty("--w", width);
+      view.style.setProperty("--h", height);
+      view.style.setProperty("--k", k);
+      this.win.style.setProperty("--aw", width * k);
+      this.win.style.setProperty("--ah", height * k);
+      // Like both apps, keep the newest messages in view when the thread is taller than the window.
+      for (const thread of view.querySelectorAll(".cx-thread, .cl-thread")) thread.scrollTop = thread.scrollHeight;
+    };
+    ax.full = full;
+    this.fit();
+    addEventListener("resize", this.fit);
   }
 
   // MARK: Sites

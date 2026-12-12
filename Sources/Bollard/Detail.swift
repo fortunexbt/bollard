@@ -25,6 +25,9 @@ struct WorkloadMenu: View {
       Button("Open Conversation in Codex") { store.openChat(thread) }
       Button("Copy Conversation Link") { store.copyConversationLink(thread) }
     }
+    if let link = store.claudeLink(for: w) {
+      Button("Open in Claude") { store.openClaude(link) }
+    }
     if store.page == .review && store.canMark(w) {
       Button("Review Stop…") { store.prepare([w]) }
       Divider()
@@ -203,6 +206,19 @@ struct Detail: View {
               }
               Spacer(minLength: 0)
               Button("Open in Codex") { store.openChat(thread) }.controlSize(.small)
+            }
+          }
+          if let link = store.claudeLink(for: w), let session = w.session {
+            HStack(spacing: 8) {
+              Image(systemName: "sparkles").foregroundStyle(.orange)
+              VStack(alignment: .leading, spacing: 3) {
+                Text(link.title ?? session.name ?? "Claude Code session").fontWeight(.medium)
+                  .lineLimit(2)
+                Text("Claude Code · " + session.statusLabel).font(.system(size: 11))
+                  .foregroundStyle(.secondary)
+              }
+              Spacer(minLength: 0)
+              Button("Open in Claude") { store.openClaude(link) }.controlSize(.small)
             }
           }
           if w.section == .agents { SessionDetail(store: store, w: w) }

@@ -307,7 +307,9 @@ class Panel extends EventTarget {
         { title: "Refresh Screenshots", run: () => this.notice("Refreshed the sample screenshots.") },
         { title: "Hide Screenshots", run: () => this.set({ captures: false }) }], el); break;
       case "copy": this.copy(data.text, data.note); break;
-      case "codex": this.notice(`Opens “${data.name}” in Codex on your Mac.`); break;
+      case "codex": this.openApp("codex", el, { thread: data.thread, threads }); break;
+      case "claude": this.openApp("claude", el, { session: data.session }); break;
+      case "show-app": this.notice("On your Mac, this brings Canvas to the front."); break;
       case "stop-arm": this.set({ armed: data.job }); break;
       case "stop": this.stop([data.job]); break;
       case "cancel-arm": this.set({ armed: null }); break;
@@ -591,7 +593,7 @@ class Panel extends EventTarget {
         <button type="button" class="bp-pmain" data-action="site" data-site="${item.site || j.site}" ${item.route ? `data-route="${item.route}"` : ""} ${item.width ? `data-width="${item.width}"` : ""} title="${esc(item.note)}\nOpen in a private WebKit window">
           ${j ? `<span class="tile tile-${j.tile}"></span>` : `<span class="pglyph">${sf("link", 17, "accent")}</span>`}
           <span class="txt"><b>${esc(item.name || j.name)}</b><span class="addr"><code>${esc(addr)}</code>${item.agent ? `<span class="agentmark dim" role="img" title="Opened by ${item.agent}" aria-label="Opened by ${item.agent}">${sf("sparkles", 11)}</span>` : item.seen ? `<span class="dim">Seen in ${item.seen}</span>` : ""}</span><span class="bp-note">${esc(item.note)}</span></span></button>
-        ${item.codex ? `<button type="button" class="bp-icon" data-action="codex" data-name="${esc(threads.find((t) => t.site === j.site).name)}" title="Open Conversation in Codex" aria-label="Open Conversation in Codex">${sf("arrow.up.forward.circle", 14)}</button>` : ""}
+        ${item.codex ? `<button type="button" class="bp-icon" data-action="codex" data-thread="${threads.find((t) => t.site === j.site).id}" title="Open Conversation in Codex" aria-label="Open Conversation in Codex">${sf("arrow.up.forward.circle", 14)}</button>` : ""}
         <button type="button" class="bp-btn small" data-action="safari" data-site="${item.site || j.site}" ${item.route ? `data-route="${item.route}"` : ""} title="Open in Safari">${sf("safari", 12)}Safari</button>
         <button type="button" class="bp-dots" data-action="preview-menu" data-id="${item.id}" aria-label="Preview actions">${sf("ellipsis", 13)}</button></div>`;
     };
@@ -625,7 +627,7 @@ class Panel extends EventTarget {
         ${t.site ? "" : `<span class="when">${esc(t.updated)}</span>`}
       </button>
       ${t.site && !s.stopped.has(t.jobs[0]) ? `<button type="button" class="bp-btn small mono" data-action="site" data-site="${t.site}" title="Preview ${esc(sites[t.site].name)} on port ${t.port} in WebKit">${sf("macwindow", 12)}:${t.port}</button>` : ""}
-      <button type="button" class="bp-icon arrow" data-action="codex" data-name="${esc(t.name)}" title="Open in Codex" aria-label="Open ${esc(t.name)} in Codex">${sf("arrow.up.right", 11)}</button>
+      <button type="button" class="bp-icon arrow" data-action="codex" data-thread="${t.id}" title="Open in Codex" aria-label="Open ${esc(t.name)} in Codex">${sf("arrow.up.right", 11)}</button>
     </div>`;
     let html = "";
     if (chats.length) {
@@ -734,7 +736,10 @@ class Panel extends EventTarget {
     if (!c) return;
     if (c.type === "job" && this.state.stopped.has(c.id)) { this.state.cover = null; cover.hidden = true; main.classList.remove("covered", "pushed"); main.inert = false; return }
     cover.hidden = false;
+    // A redraw replaces every control, so the one with focus is found again by what it does.
+    const focused = !entering && cover.contains(document.activeElement) ? controlKey(document.activeElement) : null;
     cover.innerHTML = c.type === "job" ? this.detail(byId[c.id]) : c.type === "thread" ? this.threadDetail(threads.find((t) => t.id === c.id)) : this.confirmation(c);
+    if (focused) cover.querySelector(focused)?.focus({ preventScroll: true });
     main.classList.add(c.type === "confirm" ? "covered" : "pushed");
     main.inert = true;
     if (entering) {
@@ -771,8 +776,9 @@ class Panel extends EventTarget {
         <p class="bp-threads">${sf("cpu", 12, "dim")}${j.threads}</p>
         ${j.warn ? `<p class="bp-warnline">${sf("waveform.path.ecg", 12)}Sustained CPU: ${esc(j.warn)}</p>` : ""}
         ${t ? `<div class="bp-dthread">${sf("waveform", 13, "accent")}<span class="txt"><b>${esc(t.name)}</b><span>Codex · Reported in progress</span></span>
-          <button type="button" class="bp-btn small" data-action="codex" data-name="${esc(t.name)}">Open in Codex</button></div>` : ""}
-        ${j.id === "claude" ? `<div class="bp-dthread">${sf("sparkles", 13, "orange")}<span class="txt"><b>Organize the component library</b><span>Claude Code · Working</span></span></div>` : ""}
+          <button type="button" class="bp-btn small" data-action="codex" data-thread="${t.id}">Open in Codex</button></div>` : ""}
+        ${j.id === "claude" ? `<div class="bp-dthread">${sf("sparkles", 13, "orange")}<span class="txt"><b>Organize the component library</b><span>Claude Code · Working</span></span>
+          <button type="button" class="bp-btn small" data-action="claude" data-session="library">Open in Claude</button></div>` : ""}
         <dl class="bp-facts">
           ${fact("Started by", esc(j.origin))}
           ${fact("Resident", `${mb(j.memory)} including shared pages`)}
@@ -788,7 +794,7 @@ class Panel extends EventTarget {
       </div>
       <footer class="bp-dfoot">
         ${site ? `<button type="button" class="bp-btn" data-action="site" data-site="${j.site}">${sf("macwindow", 13)}Preview</button>` : ""}
-        ${j.lane === "Apps" ? `<button type="button" class="bp-btn" data-action="codex" data-name="Canvas">Show App</button>` : ""}
+        ${j.lane === "Apps" ? `<button type="button" class="bp-btn" data-action="show-app">Show App</button>` : ""}
         ${j.locked && j.lane !== "Agent commands" ? `<span class="dim lockline">${sf("lock.fill", 11)}Inspect only</span>` : `<button type="button" class="bp-btn" data-action="copy" data-text="${esc(agentContext(j))}" data-note="Copied context for your agent.">Copy for Agent</button>`}
         <span class="grow"></span>
         ${j.restart ? `<button type="button" class="bp-btn" data-action="copy" data-text="cd ${esc(folder)} && ${esc(j.command)}" data-note="On your Mac, Restart opens Terminal in ${esc(j.project)}.">Restart</button>` : ""}
@@ -821,7 +827,7 @@ class Panel extends EventTarget {
         ${t.subagents.map(([n, role, status, current]) => `<div class="bp-sub">${sf("waveform", 12, t.running ? "accent" : "dim")}<b class="${current ? "" : "plain"}">${esc(n)}</b>${role ? `<span class="dim">${role}</span>` : ""}<span class="grow"></span><span class="dim">${status}</span>${current ? sf("checkmark", 13, "accent") : ""}</div>`).join("")}
       </div>
       <footer class="bp-dfoot"><span class="dim lockline">${sf("lock.fill", 11)}Inspect only</span><span class="grow"></span>
-        <button type="button" class="bp-btn" data-action="codex" data-name="${esc(t.name)}">${sf("arrow.up.right", 12)}Open in Codex</button></footer>
+        <button type="button" class="bp-btn" data-action="codex" data-thread="${t.id}">${sf("arrow.up.right", 12)}Open in Codex</button></footer>
     </div>`;
   }
 
@@ -989,7 +995,8 @@ class Panel extends EventTarget {
     const s = this.state;
     const items = [];
     if (site) items.push({ title: `Open localhost:${j.port}`, run: () => this.openSite(j.site, anchor instanceof Element ? anchor : null) }, { title: `Preview :${j.port} in WebKit`, run: () => this.openSite(j.site, anchor instanceof Element ? anchor : null) }, "-");
-    if (j.thread) items.push({ title: "Open Conversation in Codex", run: () => this.notice(`Opens “${threads.find((t) => t.id === j.thread).name}” in Codex on your Mac.`) }, "-");
+    if (j.thread) items.push({ title: "Open Conversation in Codex", run: () => this.openApp("codex", anchor, { thread: j.thread, threads }) }, "-");
+    if (j.id === "claude") items.push({ title: "Open in Claude", run: () => this.openApp("claude", anchor, { session: "library" }) }, "-");
     items.push(
       { title: s.pinned.has(j.id) ? "Unpin" : "Pin to Top", run: () => this.act("pin", { job: j.id }) },
       { title: "Copy for Agent", run: () => this.copy(agentContext(j), "Copied context for your agent.") },
@@ -1028,6 +1035,11 @@ class Panel extends EventTarget {
   openPort(j, el) {
     if (j.site) this.openSite(j.site, el);
     else this.copy(String(j.port), `Copied port ${j.port}.`);
+  }
+  // Codex and Claude come forward over the page, on the thread Bollard linked.
+  openApp(app, from, options) {
+    this.closeMenu();
+    this.dispatchEvent(new CustomEvent("open", { detail: { kind: "app", app, from: from instanceof Element ? from : null, ...options } }));
   }
   openSite(site, from, options = {}) {
     this.closeMenu();
@@ -1152,6 +1164,11 @@ function dismissOnOutside(owner, menus) {
     owner.stopDismissing = null;
   };
 }
+// A selector for a control by its data attributes, which survive the panel's redraws.
+function controlKey(node) {
+  const control = node?.closest?.("[data-action]");
+  return control ? Object.entries(control.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())}="${CSS.escape(v)}"]`).join("") : null;
+}
 function menuItems(items, action) {
   return items.map((it, i) => it === "-" ? `<hr>` : it.header ? `<div class="mh">${esc(it.header)}</div>` :
     `<button type="button" role="menuitem" class="mi" data-action="${action}" data-index="${i}" ${it.disabled ? "disabled" : ""} ${it.submenu ? `aria-haspopup="menu" aria-expanded="false"` : ""}>
@@ -1164,4 +1181,5 @@ function agentContext(j) {
 window.BollardPanel = Panel;
 window.BollardSites = sites;
 window.BollardDismiss = dismissOnOutside;
+window.BollardControlKey = controlKey;
 })();

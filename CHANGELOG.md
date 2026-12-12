@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Open in Claude** reopens a Claude Code session in the Claude desktop app, from the session’s inspector or ⋯ menu. Bollard matches the session against the desktop app’s local session records and reads only their IDs, title and archive flag.
+
 ## 4.1.1 — 2026-12-12
 
 - **⌘−**, **⌘+** and **⌘0** zoom the whole panel from 75% to 150%. Everything scales together and stays sharp. Bollard remembers the size and fits it to smaller screens. The same commands are under **Zoom** in the ⋯ menu.

@@ -514,6 +514,52 @@ extension Store {
     if unseenThreadFailures.remove(thread.id) != nil { clearHiddenThreadSelection() }
     (NSApp.delegate as? AppDelegate)?.close(reason: "conversation")
   }
+
+  func claudeLink(for job: Workload) -> ClaudeDesktopLink? {
+    guard showConversations, job.section == .agents, let id = job.session?.id else { return nil }
+    return claudeLinks[id]
+  }
+
+  /// Only worth reading while a Claude Code session is on screen. Unchanged records come from
+  /// the reader's cache.
+  func loadClaudeLinks() {
+    guard showConversations, visible, !isHarness, !claudeLoading,
+      all.contains(where: { $0.section == .agents && $0.session != nil })
+    else { return }
+    claudeLoading = true
+    let reader = claudeReader
+    Task { [weak self] in
+      let next = await Task.detached(priority: .utility) {
+        var updated = reader
+        updated.update()
+        return updated
+      }.value
+      guard let self else { return }
+      self.claudeLoading = false
+      guard self.showConversations else { return }
+      self.claudeReader = next
+      if self.claudeLinks != next.links { self.claudeLinks = next.links }
+    }
+  }
+
+  func openClaude(_ link: ClaudeDesktopLink) {
+    guard let url = link.url, NSWorkspace.shared.open(url) else {
+      notice = "Claude couldn’t open this session."
+      return
+    }
+    (NSApp.delegate as? AppDelegate)?.close(reason: "conversation")
+  }
+}
+
+extension AgentSession {
+  var statusLabel: String {
+    switch status {
+    case "busy": "Working"
+    case "idle": "Idle"
+    case let status?: status
+    case nil: "Status unavailable"
+    }
+  }
 }
 
 struct Conversations: View {

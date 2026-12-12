@@ -143,6 +143,8 @@ enum WorkloadSort: String, CaseIterable {
         agentReader = AgentActivity()
         agentVisits = []
         agentShots = []
+        claudeReader = ClaudeDesktopSessions()
+        claudeLinks = [:]
         if var hidden = scan {
           hidden.clearConversationDetails()
           scan = hidden
@@ -169,6 +171,10 @@ enum WorkloadSort: String, CaseIterable {
   @ObservationIgnored var agentReader = AgentActivity()
   var agentVisits: [AgentVisit] = []
   var agentShots: [AgentShot] = []
+  @ObservationIgnored var claudeReader = ClaudeDesktopSessions()
+  @ObservationIgnored var claudeLoading = false
+  /// Claude Code CLI session IDs the Claude desktop app can reopen.
+  var claudeLinks: [UUID: ClaudeDesktopLink] = [:]
   var showCaptures: Bool {
     didSet {
       defaults?.set(showCaptures, forKey: "showCaptures")
@@ -341,6 +347,7 @@ enum WorkloadSort: String, CaseIterable {
         let previous = scan
         scan = next
         loadConversations()
+        loadClaudeLinks()
         error = nil
         let ids = Set(next.workloads.map(\.id))
         if let id = selected, !ids.contains(id) { selected = nil }

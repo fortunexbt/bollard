@@ -56,6 +56,15 @@
         ],
         "createdAt": "2026-12-12T18:10:46.568Z",
         "reason": "Checkout step labels sit under their progress bar, which is a pseudo-element, not a border"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "site/apps.css"
+        ],
+        "createdAt": "2026-12-12T20:02:03.394Z",
+        "reason": "Recreates the Codex app's shimmering Working label in a 1:1 replica of its window; not decorative"
       }
     ]
   }
