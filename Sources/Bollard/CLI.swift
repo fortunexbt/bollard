@@ -1,8 +1,9 @@
 import AppKit
 import BollardCore
 import Foundation
+import Synchronization
 
-let version = "4.2.1"
+let version = "4.2.2"
 let isPreview = Bundle.main.bundleIdentifier == "com.fortunexbt.bollard.preview"
 
 /// The applications the user has open: the ones with a Dock icon.
@@ -12,13 +13,38 @@ func openApplications() -> Set<Int32> {
       \.processIdentifier))
 }
 
+/// Each app's activation policy, asked at most every five minutes. Asking is a round trip to
+/// LaunchServices per app, which made it the largest cost of a scan with the panel closed.
+private let policies = Mutex<[Int32: (launched: Date?, asked: Date, policy: Int)]>([:])
+
 /// Only top-level apps in Applications. Exclude nested login items, XPC helpers and this process.
 func applicationRoster() -> (all: Set<Int32>, accessories: Set<Int32>) {
   let running = NSWorkspace.shared.runningApplications
-  let regular = Set(running.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
+  let now = Date()
+  let policy = policies.withLock { known in
+    var fresh: [Int32: (launched: Date?, asked: Date, policy: Int)] = [:]
+    for app in running {
+      let pid = app.processIdentifier
+      if let entry = known[pid], entry.launched == app.launchDate,
+        now.timeIntervalSince(entry.asked) < 300
+      {
+        fresh[pid] = entry
+      } else {
+        fresh[pid] = (app.launchDate, now, app.activationPolicy.rawValue)
+      }
+    }
+    known = fresh
+    return fresh.mapValues(\.policy)
+  }
+  let regular = Set(
+    running.filter {
+      policy[$0.processIdentifier] == NSApplication.ActivationPolicy.regular.rawValue
+    }
+    .map(\.processIdentifier))
   let menu = Set(
     running.compactMap { app -> Int32? in
-      guard app.activationPolicy == .accessory, app.processIdentifier != getpid(),
+      guard policy[app.processIdentifier] == NSApplication.ActivationPolicy.accessory.rawValue,
+        app.processIdentifier != getpid(),
         let path = app.bundleURL?.path, path.hasSuffix(".app"), !path.contains(".app/"),
         path.hasPrefix("/Applications/") || path.hasPrefix(NSHomeDirectory() + "/Applications/")
       else { return nil }
