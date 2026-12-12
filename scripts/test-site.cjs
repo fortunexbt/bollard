@@ -94,23 +94,14 @@ async function inspect(browser, width, height) {
     await panel("review", true, true);
     await click(".hotspots .clean");
     await page.waitForURL(url => url.hash === "#cleanup");
-    assert.ok(await el(".work-list.confirm").isVisible());
-    await click(".reset");
-    await click(".review");
-    await click(".review");
-    assert.ok(await el(".work-list.complete").isVisible());
-    assert.equal(await el(".agent").count(), 1);
-    assert.ok(await el(".connected").isVisible());
-    await click(".review");
+    assert.ok(await el("#cleanup-cutout").evaluate(node => node === document.activeElement));
     await el(".app-shot .tabs button").nth(1).click();
     await click(".app-shot .gallery");
-    assert.ok(await el(".mini-window.phone").isVisible());
-    await click("[data-size=desktop]");
-    assert.equal(await el(".mini-window.phone").count(), 0);
-    for (const name of ["node", "claude", "python"]) {
-      await click("[data-process=" + name + "]");
-      assert.equal(await el("#program").textContent(),
-        { node: "Vite dev", claude: "Claude Code", python: "thumbnails.py" }[name]);
+    await page.waitForURL(url => url.hash === "#atlas");
+    assert.ok(await el("#previews-cutout").evaluate(node => node === document.activeElement));
+    for (const image of await el(".cutout img").all()) {
+      await image.scrollIntoViewIfNeeded();
+      assert.ok(await image.evaluate(async node => { await node.decode(); return node.naturalWidth === 916 }));
     }
     for (const name of ["agent", "free", "owner"]) {
       await click("[data-example=" + name + "]");
@@ -128,7 +119,7 @@ async function inspect(browser, width, height) {
     assert.ok(!(await el("#tour").isVisible()));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
-    console.log("PASS", engine, width + "×" + height, "panels, projects, keyboard, share, clipboard and sample cleanup");
+    console.log("PASS", engine, width + "×" + height, "panels, projects, keyboard, share, clipboard and cutouts");
   } finally { await page.close() }
 }
 

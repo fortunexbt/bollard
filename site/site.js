@@ -81,11 +81,9 @@ function openExample(name) {
     replaceURL(previousURL);
     tour.close();
   }
-  const clean = name === "cleanup";
-  const target = clean ? review : select('[data-size="' + name + '"]');
-  if (clean) setReview(1);
-  else target.click();
-  const section = select(clean ? "#cleanup" : "#atlas");
+  // Hotspots on the sample panel lead to the matching cutout further down the page.
+  const target = select(name === "cleanup" ? "#cleanup-cutout" : "#previews-cutout");
+  const section = target.closest("section");
   const url = new URL(location.href);
   url.hash = section.id;
   history.pushState(history.state, "", url);
@@ -95,12 +93,12 @@ function openExample(name) {
 
 // All hit areas belong to the illustrated sample workspace. Nothing connects to localhost.
 const actions = {
-  activity: [["atlas", "Open Atlas Studio on port 5173", "desktop"], ["cpu", "See CPU by process", "cpu"], ["memory", "See memory by process", "memory"]],
-  previews: [["gallery", "Open the saved gallery in phone view", "phone"], ["studio", "Open Atlas Studio on port 5173", "desktop"]],
-  sessions: [["thread", "Inspect Build the photo gallery", "conversation"], ["session-port", "Open the linked site on port 5173", "desktop"]],
-  projects: [["project", "Preview Atlas Studio on the gallery branch", "desktop"]],
-  review: [["clean", "Try Auto Clean with the sample helper", "cleanup"], ["spare-job", "Review the abandoned Sketchpad helper", "cleanup"]],
-  conversation: [["back", "Back to Sessions", "sessions"], ["linked", "Open the Vite server on port 5173", "desktop"]],
+  activity: [["atlas", "See Atlas Studio in Previews", "previews"], ["cpu", "See CPU by process", "cpu"], ["memory", "See memory by process", "memory"]],
+  previews: [["gallery", "See how Previews finds local sites", "local"], ["studio", "See how Previews finds local sites", "local"]],
+  sessions: [["thread", "Inspect Build the photo gallery", "conversation"], ["session-port", "See the linked site in Previews", "previews"]],
+  projects: [["project", "See Atlas Studio in Previews", "previews"]],
+  review: [["clean", "See what Auto Clean proposes", "cleanup"], ["spare-job", "Review the abandoned Sketchpad helper", "cleanup"]],
+  conversation: [["back", "Back to Sessions", "sessions"], ["linked", "See the Vite server in Previews", "previews"]],
   cpu: [["jobs", "Return to workloads", "activity"], ["cpu", "Close the CPU graph", "activity"], ["memory", "See memory by process", "memory"]],
   memory: [["jobs", "Return to workloads", "activity"], ["cpu", "See CPU by process", "cpu"], ["memory", "Close the memory graph", "activity"]],
 };
@@ -256,72 +254,6 @@ changeView(current);
 followLink();
 window.addEventListener("hashchange", followLink);
 window.addEventListener("resize", () => { if (tour.open) tabOrientation() });
-
-for (const button of all("[data-size]")) {
-  button.addEventListener("click", () => {
-    select(".mini-window").classList.toggle("phone", button.dataset.size === "phone");
-    for (const option of all("[data-size]")) option.setAttribute("aria-pressed", String(option === button));
-  });
-}
-
-const traces = {
-  python: ["Project · gallery branch", "Atlas Studio", "Codex conversation", "Build the photo gallery", "Subagent · Optimize thumbnails", "thumbnails.py", "348 MB"],
-  node: ["Project · gallery branch", "Atlas Studio", "Codex conversation", "Build the photo gallery", "Local server · port 5173", "Vite dev", "486 MB"],
-  claude: ["Project", "Notebook", "Claude Code session", "Organize the component library", "Agent · 2 helpers", "Claude Code", "312 MB"],
-};
-// Sample CPU history per process, percent of one core, oldest first
-const cpuHistory = {
-  python: [6, 8, 7, 22, 41, 48, 55, 52, 58, 61, 57, 63, 66, 59, 64, 71, 62, 65, 60, 64, 67, 61, 63, 63],
-  node: [3, 4, 12, 5, 3, 4, 14, 6, 4, 3, 9, 5, 4, 3, 11, 6, 4, 5, 13, 7, 4, 6, 10, 8],
-  claude: [2, 3, 2, 9, 4, 2, 3, 2, 12, 6, 3, 2, 4, 3, 2, 8, 3, 2, 5, 3, 7, 4, 3, 5],
-};
-function drawSpark(name) {
-  const values = cpuHistory[name];
-  const points = values.map((v, i) => [(i * 320 / (values.length - 1)).toFixed(1), (70 - v / 100 * 64).toFixed(1)]);
-  const line = "M" + points.map(p => p.join(" ")).join("L");
-  select(".spark .line").setAttribute("d", line);
-  select(".spark .area").setAttribute("d", line + "L320 72L0 72Z");
-  select("#spark-peak").textContent = "Peak " + Math.max(...values) + "%";
-}
-drawSpark("python");
-for (const button of all("[data-process]")) {
-  button.addEventListener("click", () => {
-    if (button.getAttribute("aria-pressed") === "true") return;
-    for (const option of all("[data-process]")) option.setAttribute("aria-pressed", String(option === button));
-    const data = [...traces[button.dataset.process], button.querySelector("small").textContent];
-    drawSpark(button.dataset.process);
-    const fields = ["#checkout", "#project-name", "#provider", "#conversation", "#process-owner", "#program", ".trace-memory", "#trace-cpu"];
-    fields.forEach((field, index) => {
-      const el = select(field);
-      if (el.textContent === data[index]) return;
-      el.textContent = data[index];
-      if (!reduced.matches) el.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 210, easing: "ease-out" });
-    });
-    const link = select(".night-layout .text-link");
-    link.dataset.tour = button.dataset.process === "claude" ? "sessions" : "conversation";
-    link.setAttribute("href", "?view=" + link.dataset.tour + "#tour");
-  });
-}
-
-const cleanup = select(".work-list");
-const review = select(".review");
-function setReview(phase) {
-  cleanup.classList.toggle("confirm", phase === 1);
-  cleanup.classList.toggle("complete", phase === 2);
-  select(".reset").hidden = phase !== 1;
-  select(".spare").setAttribute("aria-hidden", String(phase === 2));
-  select("#cleanup-state").textContent = [
-    "1 helper ready", "Stop the Sketchpad helper?", "Helper stopped. Site still live.",
-  ][phase];
-  review.textContent = ["Auto Clean…", "Stop helper", "Try again"][phase];
-}
-review.addEventListener("click", () => {
-  setReview(cleanup.classList.contains("confirm") ? 2 : cleanup.classList.contains("complete") ? 0 : 1);
-});
-select(".reset").addEventListener("click", () => {
-  setReview(0);
-  review.focus({ preventScroll: true });
-});
 
 const examples = {
   owner: ["bollard :5173", select("#result").innerHTML],
