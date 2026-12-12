@@ -55,6 +55,14 @@ actor ScreenshotReader {
     return try thumbnail(url, pixels: pixels)
   }
 
+  func read(file: URL, pixels: Int) throws -> CGImage {
+    try Task.checkCancellation()
+    guard let url = PreviewShelf.image(at: file.path) else {
+      throw SafetyError("No image available.")
+    }
+    return try thumbnail(url, pixels: pixels)
+  }
+
   private func thumbnail(_ url: URL, pixels: Int) throws -> CGImage {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
       let image = CGImageSourceCreateThumbnailAtIndex(

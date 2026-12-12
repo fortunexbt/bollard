@@ -140,6 +140,9 @@ enum WorkloadSort: String, CaseIterable {
       if !showConversations {
         sessionTask?.cancel()
         updateConversations([])
+        agentReader = AgentActivity()
+        agentVisits = []
+        agentShots = []
         if var hidden = scan {
           hidden.clearConversationDetails()
           scan = hidden
@@ -163,6 +166,9 @@ enum WorkloadSort: String, CaseIterable {
   var refreshShelf = 0
   var refreshCaptures = 0
   var captures: [ProjectCapture] = []
+  @ObservationIgnored var agentReader = AgentActivity()
+  var agentVisits: [AgentVisit] = []
+  var agentShots: [AgentShot] = []
   var showCaptures: Bool {
     didSet {
       defaults?.set(showCaptures, forKey: "showCaptures")

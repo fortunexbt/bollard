@@ -73,7 +73,7 @@ for (const button of all("[data-copy]")) {
       const icon = button.querySelector("use");
       icon.setAttribute("href", "#check");
       setTimeout(() => icon.setAttribute("href", "#copy"), 1700);
-      notify({command: "Command copied", "brew-code": "Homebrew commands copied", "agent-prompt": "Agent prompt copied"}[button.dataset.copy]);
+      notify({command: "Command copied", "brew-code": "Homebrew commands copied"}[button.dataset.copy]);
     } catch {
       const selection = window.getSelection();
       selection.selectAllChildren(source);

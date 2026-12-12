@@ -11,6 +11,9 @@ struct Destination: Identifiable {
   var owner: Workload?
   var discoveredURL: URL?
   var sharedID: UUID?
+  /// When an agent opened this page or saved this screenshot.
+  var agentDate: Date?
+  var agentShot = false
   var tentative = false
   var browsers: [String] = []
   var image: Bool { url.isFileURL }
@@ -31,6 +34,7 @@ extension Store {
       let requested = route.flatMap { _ in
         PreviewShelf.localRoute(search, scheme: site.url.scheme ?? "http")
       }
+      let visit = route == nil ? w.agentVisit(agentVisits, port: site.port) : nil
       var parts = [w.jobTitle]
       if showConversations, let t3 = w.t3 {
         parts.append(t3.source)
@@ -43,10 +47,16 @@ extension Store {
         parts.append(w.origin)
         if let branch = w.branch, branch != "main" && branch != "master" { parts.append(branch) }
       }
+      if let visit {
+        parts.insert(
+          "Agent opened " + visit.date.formatted(.relative(presentation: .named)), at: 0)
+      }
       return Destination(
-        id: site.id, name: name(w), url: requested ?? site.url,
+        id: site.id, name: name(w), url: requested ?? visit?.url ?? site.url,
         note: parts.joined(separator: " · "), owner: w, discoveredURL: site.url,
-        tentative: site.inferredWeb && site.browsers.isEmpty, browsers: site.browsers)
+        agentDate: visit?.date,
+        tentative: site.inferredWeb && site.browsers.isEmpty && visit == nil,
+        browsers: site.browsers)
     }
     if route != nil { return sites.count == 1 ? sites : [] }
     let shared = shelf.compactMap { item -> Destination? in
@@ -55,8 +65,21 @@ extension Store {
         id: item.id.uuidString, name: item.title, url: item.url,
         note: item.date.formatted(.relative(presentation: .named)), sharedID: item.id)
     }
+    let known = Set(shelf.filter(\.isImage).map(\.url.path) + captures.map(\.url.path))
+    let shots = agentShots.compactMap { shot -> Destination? in
+      guard filter == nil, !known.contains(shot.url.path) else { return nil }
+      let when = shot.date.formatted(.relative(presentation: .named))
+      let detail =
+        shot.sent
+        ? "Sent to you " + when
+        : "Latest check " + when + (shot.hidden > 0 ? " · \(shot.hidden) earlier hidden" : "")
+      return Destination(
+        id: shot.id, name: shot.project.isEmpty ? shot.url.lastPathComponent : shot.project,
+        url: shot.url, note: detail, agentDate: shot.date, agentShot: true)
+    }
     let words = search.lowercased().split(whereSeparator: \.isWhitespace)
-    let ordered = shared + sites.filter { !$0.tentative } + sites.filter(\.tentative)
+    let ordered =
+      shared + sites.filter { !$0.tentative } + shots + sites.filter(\.tentative)
     if words.isEmpty { return ordered }
     return ordered.filter { d in
       var parts = [d.name, d.note, d.address] + d.browsers
@@ -107,6 +130,18 @@ extension Store {
           (url, server) = try await Task.detached(priority: .userInitiated) {
             try PreviewShelf.resolve(id)
           }.value
+        } else if d.agentShot {
+          let path = d.url.path
+          guard
+            let checked = await Task.detached(
+              priority: .userInitiated,
+              operation: {
+                PreviewShelf.image(at: path)
+              }
+            ).value
+          else { throw SafetyError("This screenshot was moved or deleted.") }
+          url = checked
+          server = nil
         } else {
           guard let w = d.owner, let port = d.url.port,
             let current = workload(w.id), current.pageURL(port: port) == (d.discoveredURL ?? d.url),
@@ -215,14 +250,15 @@ struct Previews: View {
 
   var body: some View {
     let items = store.destinations
-    let live = items.filter { $0.sharedID == nil && !$0.tentative }
+    let live = items.filter { $0.sharedID == nil && !$0.tentative && !$0.agentShot }
+    let shots = items.filter(\.agentShot)
     let other = items.filter(\.tentative)
     let shared = items.filter { $0.sharedID != nil }
     let captures = store.captureGroups
     let devices = store.previewDevices
     let current = store.previewSelection.flatMap { id in items.first { $0.id == id } }
     let photo = current?.image ?? (store.previewSelection == nil && items.first?.image == true)
-    let noSite = live.isEmpty && shared.isEmpty
+    let noSite = live.isEmpty && shared.isEmpty && shots.isEmpty
     let gallery =
       store.previewSelection?.hasPrefix("project-shots:") ?? (noSite && !captures.isEmpty)
     let simulator =
@@ -234,6 +270,7 @@ struct Previews: View {
           Color.clear.frame(height: 1).id("top")
           if !shared.isEmpty { section("Saved & shared", items: shared) }
           if !live.isEmpty { section("Local sites", items: live) }
+          if !shots.isEmpty { section("From agents", items: shots) }
           if !captures.isEmpty { CaptureStrip(store: store, groups: captures).id("capture-strip") }
           if !devices.isEmpty {
             Text("Simulators  \(devices.count)").font(.system(size: 12, weight: .semibold))
@@ -253,7 +290,7 @@ struct Previews: View {
               if store.search.isEmpty && store.filter == nil {
                 Text("No previews yet").font(.system(size: 14, weight: .semibold))
                 Text(
-                  "Local web servers appear here. An agent can also leave a link or a screenshot from a headless run."
+                  "Local web servers appear here, with the pages and screenshots your agents leave for you."
                 )
                 .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .frame(maxWidth: 270)
@@ -306,17 +343,6 @@ struct Previews: View {
         ).foregroundStyle(.secondary)
       }
       Spacer()
-      Button("Copy agent instructions", systemImage: "doc.on.doc") {
-        let path = shellQuote(Bundle.main.executablePath ?? "bollard")
-        store.copy(
-          """
-          When a UI is ready to see, keep the local preview running and share the exact localhost URL in Bollard. \
-          For headless tests, share a PNG screenshot too. Use share_preview if available, or run:
-          \(path) --preview "http://localhost:3000/the-page" "Project · page"
-          \(path) --preview "/absolute/path/to/screenshot.png" "Project · screenshot"
-          Replace the examples with the real address, path and title. Omit credentials and private query parameters.
-          """, note: "Copied instructions for your agent.")
-      }.buttonStyle(.link)
     }.font(.system(size: 11)).padding(.horizontal, 18).padding(.vertical, 9)
   }
 
@@ -440,8 +466,13 @@ private struct PreviewRow: View {
     )
     .onHover { hovering = $0 && !store.scrolling }
     .task(id: item.id) {
-      guard item.image, let id = item.sharedID else { return }
-      let shot = try? await ScreenshotReader.shared.read(id, pixels: 160)
+      guard item.image else { return }
+      let shot =
+        if let id = item.sharedID {
+          try? await ScreenshotReader.shared.read(id, pixels: 160)
+        } else {
+          try? await ScreenshotReader.shared.read(file: item.url, pixels: 160)
+        }
       if !Task.isCancelled { thumbnail = shot }
     }
   }

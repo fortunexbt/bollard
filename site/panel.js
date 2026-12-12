@@ -55,7 +55,7 @@ const processes = [
 
 const shared = [
   { id: "shared-gallery", name: "Gallery · Mobile layout", address: "localhost:5173/gallery", note: "4 minutes ago", site: "atlas", route: "/gallery", width: "phone" },
-  { id: "shared-shot", name: "Checkout · Headless run", address: "checkout-phone.png", note: "Playwright screenshot · 9 minutes ago", image: "/assets/shots/checkout-phone.webp", owner: "orbit" },
+  { id: "agent-shot", agent: true, name: "Orbit", address: "checkout-phone.png", note: "Sent to you 9 minutes ago · 3 earlier hidden", image: "/assets/shots/checkout-phone.webp", owner: "orbit" },
 ];
 const live = [
   { id: "live-atlas", owner: "atlas", seen: "Safari", note: "Vite dev · Build the photo gallery", codex: true },
@@ -439,8 +439,7 @@ class Panel extends EventTarget {
     const el = this.$(".bp-foot");
     if (s.page === "previews") {
       el.className = "bp-foot previews";
-      el.innerHTML = `<span class="dim">↩ WebKit &nbsp; · &nbsp;⌘O Safari</span><span class="grow"></span>
-        <button type="button" class="bp-link" data-action="copy" data-note="Copied instructions for your agent." data-text="${esc(agentInstructions)}">${sf("doc.on.doc", 11)}Copy agent instructions</button>`;
+      el.innerHTML = `<span class="dim">↩ WebKit &nbsp; · &nbsp;⌘O Safari</span>`;
     } else if (s.page === "review" && !s.metric) {
       const targets = [...s.marked].map((id) => byId[id]).filter(Boolean);
       el.className = "bp-foot review";
@@ -563,7 +562,8 @@ class Panel extends EventTarget {
     const s = this.state;
     const q = s.search.trim().toLowerCase();
     const hit = (...v) => !q || v.some((x) => x && x.toLowerCase().includes(q.replace(/^https?:\/\//, "")));
-    const sharedRows = shared.filter((p) => hit(p.name, p.address, p.note));
+    const sharedRows = shared.filter((p) => !p.agent && hit(p.name, p.address, p.note));
+    const agentRows = shared.filter((p) => p.agent && hit(p.name, p.address, p.note));
     const liveRows = live.filter((p) => !s.stopped.has(p.owner)).filter((p) => { const j = byId[p.owner]; return hit(j.name, sites[j.site].host, p.note) });
     const possible = s.stopped.has("relay") ? [] : [byId.relay].filter((j) => hit(j.name, sites.relay.host, "events.mjs"));
     const row = (item) => {
@@ -589,7 +589,7 @@ class Panel extends EventTarget {
     const caps = s.captures && !q ? `<div class="bp-caphead">${sf("photo.on.rectangle", 12)}<span>Recent screenshots</span></div>
       <div class="bp-strip">${captures.map((c, i) => `<button type="button" class="bp-cap" data-action="capture" data-index="${i}" title="${esc(c.files[0].split("/").pop())}" aria-label="${esc(c.project)}, ${c.files.length} recent screenshot${c.files.length === 1 ? "" : "s"}">
         <span class="shot"><img src="${c.files[0]}" alt="" decoding="sync">${c.files.length > 1 ? `<span class="count">${c.files.length}</span>` : ""}</span><span class="p">${esc(c.project)}</span></button>`).join("")}</div>` : "";
-    const html = section("Saved &amp; shared", sharedRows) + section("Local sites", liveRows.map((p) => ({ ...p, name: byId[p.owner].name })))
+    const html = section("Saved &amp; shared", sharedRows) + section("Local sites", liveRows.map((p) => ({ ...p, name: byId[p.owner].name }))) + section("From agents", agentRows)
       + caps + section("Possible sites", possible.map((j) => ({ id: "possible-relay", owner: "relay", note: "events.mjs · Terminal" })), "These listeners may speak HTTP. Bollard hasn’t contacted them.");
     if (html) return html;
     const local = /^(https?:\/\/)?(localhost|127\.0\.0\.1):\d+/.test(q);
@@ -1043,7 +1043,6 @@ function trace(svg, values, floor) {
 function agentContext(j) {
   return `Bollard job: ${j.name}\nKind: ${j.kind}\nPID: ${j.pid}\nStarted by: ${j.origin}\nFolder: /Users/demo/Projects/${j.project}\n${j.port ? `URL: http://localhost:${j.port}\n` : ""}Command: ${j.command}`;
 }
-const agentInstructions = "When a UI is ready to see, keep the local preview running and share the exact localhost URL in Bollard. For headless tests, share a PNG screenshot too. Use share_preview if available, or run:\n/Applications/Bollard.app/Contents/MacOS/Bollard --preview \"http://localhost:3000/the-page\" \"Project · page\"\n/Applications/Bollard.app/Contents/MacOS/Bollard --preview \"/absolute/path/to/screenshot.png\" \"Project · screenshot\"\nReplace the examples with the real address, path and title. Omit credentials and private query parameters.";
 
 window.BollardPanel = Panel;
 window.BollardSites = sites;

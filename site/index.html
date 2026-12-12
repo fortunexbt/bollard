@@ -131,14 +131,12 @@ brew install --cask fortunexbt/tap/bollard</pre>
     <div>
       <details>
         <summary>How does Bollard find an agent’s work?</summary>
-        <p>Bollard watches local listening ports and process relationships. It can link jobs to Codex, Claude Code and T3 Code when the evidence is available. If a browser runs headlessly, an agent can share the exact local link or a screenshot.</p>
+        <p>Bollard watches local listening ports and process relationships. It can link jobs to Codex, Claude Code and T3 Code when the evidence is available. For Claude Code, Previews also opens the page the agent last visited and shows the screenshots it sent you, with intermediate checks hidden.</p>
         <a href="#demo" class="text-link">Try the menu <svg class="icon"><use href="#forward"/></svg></a>
       </details>
       <details>
-        <summary>What should I ask my agent to share?</summary>
-        <p>Choose <strong>Copy agent instructions</strong> in Previews, or paste this into a chat with a coding agent on your Mac.</p>
-        <blockquote id="agent-prompt">When the UI is ready, keep the preview running. Share the exact localhost URL with Bollard using its share_preview tool, or run /Applications/Bollard.app/Contents/MacOS/Bollard --preview "URL" "Project · Page" with the actual address and title. For headless tests, share a PNG screenshot the same way using its absolute path. Leave out credentials, private parameters and sensitive screenshots.</blockquote>
-        <button type="button" class="text-link" data-copy="agent-prompt"><svg class="icon"><use href="#copy"/></svg>Copy prompt</button>
+        <summary>Do I need to ask my agent to share a preview?</summary>
+        <p>No. Running servers appear on their own. With Claude Code, Bollard reads only the browser and screenshot tool calls in local transcripts, never message text or images. A site then opens at the page the agent last visited, and <strong>From agents</strong> shows what it sent you. Other agents can still pin a page with the <code>share_preview</code> tool.</p>
       </details>
       <details>
         <summary>What happens when I stop a job?</summary>

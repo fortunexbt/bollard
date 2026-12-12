@@ -130,9 +130,6 @@ async function inspect(browser, width, height) {
     await el("dialog.pv").waitFor({ state: "hidden" });
     await click("[data-copy=brew-code]");
     assert.equal((await copy()).split("\n").length, 2);
-    await el("details").filter({ has: el("#agent-prompt") }).locator("summary").click();
-    await click("[data-copy=agent-prompt]");
-    assert.match(await copy(), /share_preview/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
     console.log("PASS", engine, width + "×" + height, "live panel, preview window, keyboard, deep links, clipboard and cutouts");

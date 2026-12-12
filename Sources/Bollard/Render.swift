@@ -43,6 +43,11 @@
           // The demo panel stays invisible, so its capture task never runs: load the sample folder here.
           if demo { store.captures = ProjectCaptures.recent(root: URL(fileURLWithPath: root)) }
         }
+        if !demo && store.showConversations {
+          store.agentReader.update()
+          store.agentVisits = store.agentReader.visits
+          store.agentShots = store.agentReader.shots
+        }
       }
       if flags.contains("--welcome") { store.welcoming = true }
       if flags.contains("--sessions") { store.page = .sessions }

@@ -29,9 +29,11 @@ Try `bollard --version`, `bollard --list` or `bollard --json`.
 
 Press **⌘L** and enter `:5173/gallery` to open a local route. Use **↑ ↓** to select, **⌘I** to inspect and **Esc** to go back. The filter menu sits inside search. The **⋯** menu has the running version, settings, menu bar readouts and actions for the current view.
 
-### Share what an agent is seeing
+### See what an agent is seeing
 
-Bollard discovers local listeners passively. A connection can identify a browser, but cannot reveal the route, page content or a hidden tab. For the exact page or a screenshot from a headless run, use **Copy agent instructions** in Previews. An agent running the 4.0 MCP server can call `share_preview`. The same handoff works without configuring MCP.
+Previews fills itself. Bollard finds local servers from their listening ports. For Claude Code, it also reads the browser and screenshot tool calls in recent local transcripts. A server then opens at the page the agent last visited, and **From agents** shows the screenshots it sent you, or its latest check. Earlier checks stay hidden. Bollard reads only those tool calls' URLs and file paths, never message text or image data. Turn off **Show Agent Conversation Details** to skip it.
+
+Other agents, such as Codex, drive browsers through their own scripts, which leave no record Bollard can rely on. They can pin a page or screenshot explicitly. An agent running the MCP server can call `share_preview`, or any agent can run:
 
 ```sh
 preview="/Applications/Bollard.app/Contents/MacOS/Bollard"

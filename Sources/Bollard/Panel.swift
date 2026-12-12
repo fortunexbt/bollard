@@ -97,6 +97,17 @@ struct Panel: View {
                 .value
               if !Task.isCancelled && store.shelf != items { store.shelf = items }
             } catch { store.notice = error.localizedDescription }
+            guard store.showConversations, !isHarness else { return }
+            let reader = store.agentReader
+            let next = await Task.detached(priority: .utility) {
+              var updated = reader
+              updated.update()
+              return updated
+            }.value
+            guard !Task.isCancelled, store.visible, store.showConversations else { return }
+            store.agentReader = next
+            if store.agentVisits != next.visits { store.agentVisits = next.visits }
+            if store.agentShots != next.shots { store.agentShots = next.shots }
           }
         } else if store.showsProcesses {
           ProcessList(store: store).id(store.metric)
