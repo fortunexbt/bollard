@@ -310,6 +310,10 @@
 .bp-menu .mi:hover kbd, .bp-menu .mi:focus kbd, .pv-menu .mi:hover kbd, .pv-menu .mi:focus kbd { color: rgb(255 255 255 / 75%) }
 .bp-menu hr, .pv-menu hr { border: 0; height: 1px; background: var(--line); margin: 5px 9px }
 .bp-menu .mh { padding: 4px 9px 2px 19px; font-size: 11px; font-weight: 600; color: var(--fg2) }
+/* The item whose submenu is open stays highlighted, as on the Mac. */
+.bp-menu .mi.open { background: var(--accent); color: white }
+.bp-menu .mi.open .dim { color: rgb(255 255 255 / 75%) }
+.bp-menu .mi > .sf:last-child { margin-right: -3px }
 
 /* Preview window */
 .pv {

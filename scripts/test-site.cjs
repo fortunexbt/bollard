@@ -57,6 +57,16 @@ async function inspect(browser, width, height) {
       assert.equal(await view(), "sessions");
     }
     await tab("activity");
+    // The ⋯ menu matches the app's: no MCP setup, and Menu Bar opens its readouts beside it.
+    await click("#live-panel [data-action=settings-menu]");
+    const settings = await el("#live-panel .bp-menu:not(.bp-submenu)").innerText();
+    assert.match(settings, /Show[\s\S]*Agent Conversation Details[\s\S]*Quit Bollard/);
+    assert.doesNotMatch(settings, /MCP/);
+    await click("#live-panel .bp-menu .mi[aria-haspopup]");
+    assert.match(await el("#live-panel .bp-submenu").innerText(), /Load Average/);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    assert.ok(await el("#live-panel .bp-menu:not(.bp-submenu)").isHidden());
     await click("#live-panel .bp-meter[data-metric=cpu]");
     assert.equal(await view(), "cpu");
     await click("#live-panel [data-action=close-metric]");
