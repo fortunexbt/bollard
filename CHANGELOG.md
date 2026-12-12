@@ -5,6 +5,10 @@
 - Previews no longer needs an agent to share anything. A local site opens at the page a Claude Code agent last visited, and **From agents** shows the screenshots it sent you, or its latest check, with earlier checks hidden. Bollard reads only browser and screenshot tool calls from local transcripts, never message text or image data.
 - Remove **Copy agent instructions**. `share_preview` and `--preview` remain for pinning a page explicitly.
 
+## 4.0.2 — 2026-12-12
+
+- Switching pages is instant. A page changes the moment you press its button, and one selection capsule slides to it, with no dimming or crossfade between pages.
+
 ## 4.0.1 — 2026-12-12
 
 - The panel no longer darkens while a button or field is pressed. Its glass is now a still surface.
