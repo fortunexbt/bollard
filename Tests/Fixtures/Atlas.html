@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <title>Atlas fixture</title>
+  <style>
+    * { box-sizing: border-box }
+    body { font: 520 clamp(13px,1.8vw,22px)/1.1 -apple-system, system-ui, sans-serif; color: #141d23;
+      background: #f7f1e5; height: 100dvh; margin: 0; padding: 5vh 5vw; display: flex;
+      flex-direction: column; justify-content: space-between; letter-spacing: -.025em }
+    header, footer { display: flex; justify-content: space-between; align-items: center }
+    strong { font-size: clamp(20px,3vw,42px); letter-spacing: -.06em; font-weight: 680 }
+    figure { position: relative; font-size: min(8.5vw,7.7vh); margin: 0 auto; width: 6.1em; height: 7em;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      background: radial-gradient(ellipse 52% 53% at center, #eb5125 37%, transparent 38%),
+        radial-gradient(ellipse 52% 26% at center, #131c22 96%, transparent 97%) #eb5125;
+      transform: rotate(-10deg); box-shadow: .06em .1em #9c3d23, .08em .13em #663525, .3em .6em .6em -.12em #29120f49;
+      padding: .18em .1em .33em; border-radius: .025em }
+    figure::before { content:""; position: absolute; inset:0; background: linear-gradient(90deg, #210d005c, #fff2 1%, transparent 2%, #30160033 4%, transparent 5%) }
+    b { font-size: 1.94em; font-weight: 665; line-height: 1; letter-spacing: -.085em }
+    small { font-size: .4em; font-weight: 590; letter-spacing: -.05em }
+    @media (max-width: 500px) { span:first-of-type { display: none } strong { font-size: 26px } figure { font-size: min(11.9vw,8.4vh) } }
+  </style>
+</head>
+<body>
+  <header><strong>Atlas Studio</strong><span>Identity &amp; objects</span><span>01 / 06</span></header>
+  <figure><b>Atlas</b><small>Collection 04</small></figure>
+  <footer><span>Studio editions</span><strong>Forma</strong><span>Milano, IT</span></footer>
+</body>
+</html>

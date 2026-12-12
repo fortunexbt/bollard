@@ -25,11 +25,18 @@ int32_t dp_generation(int32_t pid);
 // is, which survives the parent exiting. 0 when unknown. The lookup is a libsystem function with
 // no public header, resolved at run time so its absence only loses the hint.
 int32_t dp_responsible(int32_t pid);
-int dp_args(int32_t pid, char *buffer, int capacity);
+typedef struct {
+  char codex[37], t3[257], simulator[37];
+  uint8_t t3_terminal;
+} DPThreadTags;
+int dp_args(int32_t pid, char *buffer, int capacity, DPThreadTags *tags);
 int dp_cwd(int32_t pid, char *buffer, int capacity);
 
-typedef struct { uint64_t memory, cpu; } DPUsage;
+typedef struct { uint64_t resident, footprint, cpu; } DPUsage; // Bytes and accumulated CPU nanoseconds.
 int dp_usage(int32_t pid, DPUsage *out);
+int dp_thread_count(int32_t pid, int *running);
+typedef struct { uint32_t index; uint64_t received, sent; } DPTraffic;
+int dp_network_samples(DPTraffic *samples, int capacity);
 
 // A socket a process can be reached on.
 enum { DP_TCP = 1, DP_UDP = 2, DP_UNIX = 3 };
@@ -46,9 +53,15 @@ typedef struct {
 // Listening TCP, bound UDP and listening Unix-domain sockets held by one process. Returns the
 // count or a negative errno; the caller frees *out. One system call per socket descriptor.
 int dp_sockets(int32_t pid, DPSocket **out);
-// How many descriptors the process has open, and a signature of their numbers and types. One
-// system call, so a caller can tell cheaply whether dp_sockets needs asking again.
-int dp_descriptors(int32_t pid, uint64_t *signature);
+int dp_no_listeners(int32_t pid);
 
 // Kernel-checked PID generation. Never falls back to kill(pid).
 int dp_signal(int32_t pid, uint64_t start, uint64_t unique, int32_t version, int sig);
+
+// One flag per supplied local listener port. No peer addresses or unrelated ports leave the bridge.
+int dp_browser_ports(int32_t pid, const uint16_t *ports, uint8_t *active, int count);
+
+// Only UUIDs from the verified host's open Codex writer-lock files cross the bridge.
+typedef struct { uint8_t bytes[16]; } DPCodexLock;
+int dp_codex_locks(int32_t pid, uint64_t start, uint64_t unique, int32_t version,
+                   const char *home, DPCodexLock *out, int capacity);

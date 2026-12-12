@@ -13,87 +13,225 @@ enum WorkloadSort: String, CaseIterable {
 }
 
 @MainActor @Observable final class Store {
-  @ObservationIgnored private let defaults = UserDefaults.standard
+  @ObservationIgnored private let defaults: UserDefaults? = isHarness ? nil : .standard
   var sort: WorkloadSort {
-    didSet { defaults.set(sort.rawValue, forKey: "sort") }
+    didSet { defaults?.set(sort.rawValue, forKey: "sort") }
   }
   var collapsed: Set<String> {
-    didSet { defaults.set(Array(collapsed), forKey: "collapsed.4") }
+    didSet { defaults?.set(Array(collapsed), forKey: "collapsed.4") }
   }
   var notify: Bool {
     didSet {
-      defaults.set(notify, forKey: "notify")
+      defaults?.set(notify, forKey: "notify")
       if notify { notifier.prepare() }
     }
   }
   var hotkeyEnabled: Bool {
-    didSet { defaults.set(hotkeyEnabled, forKey: "hotkey") }
+    didSet { defaults?.set(hotkeyEnabled, forKey: "hotkey") }
   }
-  /// Mirrors the login item. Asking macOS is a blocking round trip to a system service, so it is
-  /// read when the panel opens and never while drawing.
-  var launchAtLogin = false {
-    didSet {
-      guard launchAtLogin != oldValue, launchAtLogin != (SMAppService.mainApp.status == .enabled)
-      else { return }
-      do {
-        launchAtLogin
-          ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister()
-      } catch {
-        self.error = "Launch at login: \(error.localizedDescription)"
-        launchAtLogin = oldValue
-      }
+  /// True until the welcome is dismissed with Get Started or Escape. A click elsewhere only hides
+  /// the panel, so the welcome is not lost to a stray click. Version 3 users see it once too.
+  var welcoming = false
+  func finishWelcome() {
+    guard welcoming else { return }
+    welcoming = false
+    defaults?.set(true, forKey: "welcomed.4")
+  }
+  private(set) var launchAtLogin = false
+  private(set) var loginPending = false
+  func readLoginItem() {
+    guard !isHarness, !loginPending else { return }
+    Task {
+      let enabled = await Task.detached(priority: .utility) {
+        SMAppService.mainApp.status == .enabled
+      }.value
+      if !loginPending { launchAtLogin = enabled }
     }
   }
-  func readLoginItem() { launchAtLogin = SMAppService.mainApp.status == .enabled }
+  func setLoginItem(_ enabled: Bool) {
+    guard !isHarness, !loginPending else { return }
+    loginPending = true
+    Task {
+      defer {
+        loginPending = false
+        readLoginItem()
+      }
+      do {
+        let approval = try await Task.detached {
+          let service = SMAppService.mainApp
+          if enabled { try service.register() } else { try await service.unregister() }
+          return service.status == .requiresApproval
+        }.value
+        if approval { notice = "Allow Bollard under Login Items in System Settings." }
+      } catch { self.error = "Launch at login failed. \(error.localizedDescription)" }
+    }
+  }
   /// What the menu bar item shows beside the icon.
   var readouts: Set<Readout> {
-    didSet { defaults.set(readouts.map(\.rawValue), forKey: "readouts") }
+    didSet { defaults?.set(readouts.map(\.rawValue), forKey: "readouts") }
   }
   /// The latest whole-Mac sample, while a readout that needs one is on.
-  var system: SystemSample?
+  var samples: [SystemSample] = []
+  var system: SystemSample? { samples.last }
+  func record(_ sample: SystemSample) {
+    samples.append(sample)
+    if samples.count > 45 { samples.removeFirst() }
+  }
   func binding(_ readout: Readout) -> Bool { readouts.contains(readout) }
   func set(_ readout: Readout, _ on: Bool) {
     if on { readouts.insert(readout) } else { readouts.remove(readout) }
   }
   var notice: String?
-  var search = ""
+  var search = "" { didSet { if search != oldValue { resetSelection() } } }
+  var page: Page = .activity {
+    didSet {
+      guard page != oldValue else { return }
+      scrolling = false
+      if page == .previews {
+        refreshShelf += 1
+        refreshCaptures += 1
+      }
+      if page == .sessions { loadConversations() } else { threadFilter = .all }
+      metric = nil
+      filter = nil
+      search = ""
+      resetSelection()
+    }
+  }
+  var metric: Metric? {
+    didSet {
+      if metric == nil || metric == .network { byProcess = false }
+      if metric != oldValue { readings = [] }
+      resetSelection()
+    }
+  }
+  var byProcess = false {
+    didSet {
+      if byProcess == oldValue { return }
+      filter = nil
+      readings = []
+      readingsError = nil
+      scrolling = false
+      resetSelection()
+    }
+  }
+  var readings: [ProcessReading] = []
+  var refreshReadings = 0
+  var processFocus: Identity?
+  var processDetails: Identity?
+  var readingsError: String?
+  var inspecting: Identity?
+  var trail: [Identity] = []
+  var threads: [CodexSession] = []
+  var unseenThreadFailures = Set<UUID>()
+  @ObservationIgnored var conversationWorkCache: (date: Date?, work: [UUID: ConversationWork])?
+  var expandedThreads = false
+  var expandedUnavailableThreads = false
+  var threadFilter: ConversationFilter = .all {
+    didSet { if threadFilter != oldValue { resetSelection() } }
+  }
+  var inspectingThread: UUID?
+  var selectedThread: UUID?
+  var focusedThread: UUID?
+  var showConversations: Bool {
+    didSet {
+      guard showConversations != oldValue else { return }
+      defaults?.set(showConversations, forKey: "showConversations")
+      if !showConversations {
+        sessionTask?.cancel()
+        updateConversations([])
+        if var hidden = scan {
+          hidden.clearConversationDetails()
+          scan = hidden
+        }
+        threadFilter = .all
+        resetSelection()
+      } else {
+        loadConversations(force: true)
+      }
+      refresh()
+    }
+  }
+  @ObservationIgnored var sessionTask: Task<Void, Never>?
+  @ObservationIgnored var sessionCheck = Date.distantPast
+  @ObservationIgnored var sessionHosts: [Identity] = []
+  @ObservationIgnored var sessionJobs: [UUID: Set<Identity>] = [:]
+  @ObservationIgnored var lastConversationJobs: [UUID: Set<Identity>] = [:]
+  var previewSelection: String?
+  var shelf: [SharedPreview] = []
+  @ObservationIgnored private var lastCaptureRefresh = Date.distantPast
+  var refreshShelf = 0
+  var refreshCaptures = 0
+  var captures: [ProjectCapture] = []
+  var showCaptures: Bool {
+    didSet {
+      defaults?.set(showCaptures, forKey: "showCaptures")
+      refreshCaptures += 1
+      if !showCaptures { captures = [] }
+    }
+  }
+  var showOtherJobs = false
+  var marked: Set<Identity> = []
+  var plan: StopPlan?
+  var focusRequest = 0
+  var scrollRequest = 0
+  var showStats: Bool {
+    didSet { defaults?.set(showStats, forKey: "showStats") }
+  }
   /// Origin filter (Claude Code, Codex, Terminal…); nil shows everything.
-  var filter: String?
-  var scan: Scan?
+  var filter: String? { didSet { resetSelection() } }
+  var scan: Scan? {
+    didSet {
+      if let scan, oldValue?.date != scan.date {
+        threadSurge = ThreadSurge.latest(in: scan, keeping: threadSurge)
+      } else if scan == nil {
+        threadSurge = nil
+      }
+    }
+  }
+  var threadSurge: ThreadSurge?
+  @ObservationIgnored var reviewCache:
+    (stamp: Date?, pins: Set<String>, reasons: [Identity: String])?
   var error: String?
   var busy = false
   var selected: Identity?
-  var showTree = false
   var renaming: Identity?
   var renameText = ""
   /// Row whose hover button is waiting for its second click, and the signal it will send.
   var armed: (id: Identity, signal: Signal)?
+  var pendingAction: (job: Workload, action: JobAction)?
   var acting: Set<Identity> = []
   var messages: [Identity: String] = [:]
   /// Workloads that survived a Stop and now offer Force Quit prominently.
   var lingering: Set<Identity> = []
-  var listHeight: Double = 0
-  var chromeHeight: Double = 0
-  var historyVersion = 0
   /// Counts panel openings, so the search field can take focus each time.
   var opened = 0
   var visible = false
   @ObservationIgnored let history = History()
   @ObservationIgnored let notifier = Notifier()
   var isQuiet: Bool {
-    scan?.workloads.allSatisfy { $0.section == .system || $0.section == .apps } == true
+    scan?.workloads.allSatisfy { ($0.section == .system && !$0.isSimulator) || $0.section == .apps }
+      == true
       && error == nil
       && history.recent.isEmpty
   }
-  /// The panel's natural height: everything above and below the list, plus the list itself.
-  var desiredHeight: Double { chromeHeight + listHeight }
   @ObservationIgnored private var refreshPending = false
-  @ObservationIgnored private var refreshDeferred = false
-  @ObservationIgnored var scrolling = false {
-    didSet {
-      guard !scrolling, refreshDeferred else { return }
-      refreshDeferred = false
-      refresh()
+  @ObservationIgnored private var deferredRefresh: Task<Void, Never>?
+  @ObservationIgnored var scrolling = false
+  @ObservationIgnored var lastMovement = ContinuousClock.now - .seconds(1)
+  // Keyboard navigation, the scroll thumb and accessibility actions can move a list
+  // without a trackpad phase. Keep re-sorting and graph updates out of those gestures too.
+  var moving: Bool {
+    visible && (scrolling || lastMovement.duration(to: .now) < .milliseconds(200))
+  }
+  private func refreshAfterMovement() {
+    guard deferredRefresh == nil else { return }
+    deferredRefresh = Task { [weak self] in
+      while self?.moving == true {
+        do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+      }
+      self?.deferredRefresh = nil
+      self?.refresh()
     }
   }
   @ObservationIgnored private var armTimer: Task<Void, Never>?
@@ -103,79 +241,57 @@ enum WorkloadSort: String, CaseIterable {
   @ObservationIgnored private var ownStops: [Identity: Date] = [:]
 
   init() {
-    sort = WorkloadSort(rawValue: defaults.string(forKey: "sort") ?? "Name") ?? .name
+    showConversations = defaults?.object(forKey: "showConversations") as? Bool ?? true
+    showCaptures = defaults?.object(forKey: "showCaptures") as? Bool ?? !isHarness
+    showStats = defaults?.object(forKey: "showStats") as? Bool ?? true
+    sort = WorkloadSort(rawValue: defaults?.string(forKey: "sort") ?? "Memory") ?? .memory
     collapsed = Set(
-      defaults.stringArray(forKey: "collapsed.4") ?? [
+      defaults?.stringArray(forKey: "collapsed.4") ?? [
         "Agent commands", "System & tools", "Recent",
       ])
     readouts = Set(
-      (defaults.stringArray(forKey: "readouts") ?? ["servers"]).compactMap(Readout.init))
-    notify = defaults.object(forKey: "notify") as? Bool ?? true
-    hotkeyEnabled = defaults.object(forKey: "hotkey") as? Bool ?? true
+      (defaults?.stringArray(forKey: "readouts") ?? ["servers"]).compactMap(Readout.init))
+    notify = !isHarness && (defaults?.object(forKey: "notify") as? Bool ?? !isPreview)
+    hotkeyEnabled = !isHarness && (defaults?.object(forKey: "hotkey") as? Bool ?? true)
+    welcoming = !isHarness && defaults?.bool(forKey: "welcomed.4") == false
   }
 
   // MARK: Rows
 
   func name(_ w: Workload) -> String { history.displayName(w) }
   func pinned(_ w: Workload) -> Bool { history.isPinned(w) }
-  var rows: [Workload] {
-    (scan?.workloads ?? []).filter { w in
-      (filter == nil || w.origin == filter)
-        && (search.isEmpty
-          || "\(name(w)) \(w.name) \(w.detail) \(w.kind.name) \(w.ports.map { ":\(String($0))" }.joined(separator: " ")) \(w.provenance) \(w.origin) \(w.branch ?? "") \(w.root.pid)"
-            .localizedCaseInsensitiveContains(search))
-    }.sorted { a, b in
-      let pa = pinned(a)
-      let pb = pinned(b)
-      if pa != pb { return pa }
-      switch sort {
-      case .name: return (name(a).lowercased(), a.root.pid) < (name(b).lowercased(), b.root.pid)
-      case .port: return (a.ports.first ?? .max, a.root.pid) < (b.ports.first ?? .max, b.root.pid)
-      case .memory: return a.memory == b.memory ? a.root.pid < b.root.pid : a.memory > b.memory
-      case .cpu: return a.cpu == b.cpu ? a.root.pid < b.root.pid : a.cpu > b.cpu
-      case .uptime: return a.root.identity.start < b.root.identity.start
-      }
-    }
-  }
-  func lane(_ section: Lane) -> [Workload] { rows.filter { $0.section == section } }
-  var servers: [Workload] { lane(.servers) }
   var recent: [RecentServer] {
-    let live = Set((scan?.workloads ?? []).map(History.key))
-    return history.recent.filter {
-      !live.contains($0.id) && FileManager.default.fileExists(atPath: $0.directory)
-    }
+    history.inactive(in: all)
   }
-  /// Launchers present among dev workloads, with counts, for the filter pills.
-  var origins: [(name: String, count: Int)] {
-    let dev = (scan?.workloads ?? []).filter { $0.section == .servers || $0.section == .background }
-    return Dictionary(grouping: dev, by: \.origin).map { ($0.key, $0.value.count) }.sorted {
-      $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1
-    }
-  }
-  func open(_ section: Lane) -> Bool { !collapsed.contains(section.rawValue) || !search.isEmpty }
   func toggle(_ section: String) {
-    if collapsed.contains(section) { collapsed.remove(section) } else { collapsed.insert(section) }
-  }
-  /// Rows in display order, for keyboard navigation.
-  var visibleRows: [Workload] {
-    Lane.allCases.flatMap { section in open(section) ? lane(section) : [] }
-  }
-  func select(_ w: Workload) {
-    selected = selected == w.id ? nil : w.id
+    selected = nil
     armed = nil
+    if collapsed.contains(section) { collapsed.remove(section) } else { collapsed.insert(section) }
   }
   func workload(_ id: Identity) -> Workload? { scan?.workloads.first { $0.id == id } }
   var current: Workload? { selected.flatMap(workload) }
 
   // MARK: Scanning
 
+  func refreshNow() {
+    if showsProcesses { refreshReadings += 1 }
+    if page == .previews {
+      refreshCaptures += 1
+      refreshShelf += 1
+    }
+    sessionCheck = .distantPast
+    refresh()
+  }
+
   func refresh() {
     // A new scan redraws every row. While the list is moving that shows up as a dropped frame,
     // so it waits for the scroll to settle.
-    guard !scrolling else {
-      refreshDeferred = true
+    guard !moving else {
+      refreshAfterMovement()
       return
     }
+    deferredRefresh?.cancel()
+    deferredRefresh = nil
     guard !busy else {
       refreshPending = true
       return
@@ -190,16 +306,40 @@ enum WorkloadSort: String, CaseIterable {
         }
       }
       do {
-        let next = try await monitor.scan(sampling: visible, apps: openApplications())
+        let (apps, accessories) = applicationRoster()
+        var next = try await monitor.scan(
+          sampling: visible, apps: apps,
+          titles: showConversations, browserActivity: true)
+        if !showConversations { next.clearConversationDetails() }
+        for i in next.workloads.indices
+        where next.workloads[i].section == .apps && accessories.contains(next.workloads[i].root.pid)
+        {
+          next.workloads[i].detail = "Menu bar app"
+          next.workloads[i].blocked = "Manage this background app from its own menu."
+        }
+        guard !moving else {
+          refreshAfterMovement()
+          return
+        }
         let previous = scan
         scan = next
+        loadConversations()
         error = nil
         let ids = Set(next.workloads.map(\.id))
         if let id = selected, !ids.contains(id) { selected = nil }
+        if let id = inspecting, !ids.contains(id) { back() }
+        if !marked.isEmpty { marked.formIntersection(ids) }
         if let a = armed, !ids.contains(a.id) { armed = nil }
         if let r = renaming, !ids.contains(r) { renaming = nil }
         messages = messages.filter { ids.contains($0.key) }
         lingering = lingering.intersection(ids)
+        if visible && page == .previews {
+          refreshShelf += 1
+          if showCaptures && next.date.timeIntervalSince(lastCaptureRefresh) >= 15 {
+            lastCaptureRefresh = next.date
+            refreshCaptures += 1
+          }
+        }
         if let previous { reconcile(previous, next) }
         observeExits(next.workloads)
       } catch { self.error = error.localizedDescription }
@@ -212,7 +352,6 @@ enum WorkloadSort: String, CaseIterable {
     ownStops = ownStops.filter { Date().timeIntervalSince($0.value) < 30 }
     for (id, w) in before where !after.contains(id) {
       history.remember(w)
-      historyVersion += 1
       if notify, w.section == .servers, ownStops[id] == nil {
         notifier.post(
           title: "\(name(w)) stopped",
@@ -245,7 +384,29 @@ enum WorkloadSort: String, CaseIterable {
 
   // MARK: Actions
 
+  func bringForward(_ w: Workload) {
+    guard w.section == .apps, let app = NSRunningApplication(processIdentifier: w.root.pid),
+      Native.generation(w.root.pid) == w.id.version, app.bundleURL?.path == w.root.outerBundle,
+      !app.isTerminated
+    else {
+      notice = "This application has changed."
+      refresh()
+      return
+    }
+    guard app.activate() else {
+      notice = "No window to bring forward."
+      return
+    }
+    (NSApp.delegate as? AppDelegate)?.close(reason: "activate")
+  }
+
   func arm(_ w: Workload, _ signal: Signal) {
+    if page == .review {
+      if plan == nil && canMark(w) { prepare([w], signal: signal) }
+      return
+    }
+    guard canControl(w), !acting.contains(w.id), pendingAction == nil else { return }
+    if w.section == .agents && inspecting != w.id { select(w) }
     if let a = armed, a.id == w.id, a.signal == signal {
       armed = nil
       act(w, signal)
@@ -259,19 +420,38 @@ enum WorkloadSort: String, CaseIterable {
       self?.armed = nil
     }
   }
-  func act(_ w: Workload, _ signal: Signal) {
-    guard !acting.contains(w.id) else { return }
+  private func act(_ w: Workload, _ signal: Signal) {
+    guard !acting.contains(w.id), canControl(w) else { return }
     ownStops[w.id] = Date()
-    if w.section == .apps, let app = NSRunningApplication(processIdentifier: w.root.pid) {
-      let ok = signal == .kill ? app.forceTerminate() : app.terminate()
-      notice =
-        ok
-        ? "\(signal == .kill ? "Force quit" : "Asked to quit") \(name(w))."
-        : "\(name(w)) refused to quit."
-      messages[w.id] = nil
+    if w.section == .apps {
+      acting.insert(w.id)
       Task {
+        defer {
+          acting.remove(w.id)
+          refresh()
+        }
+        do {
+          try await Task.detached(priority: .userInitiated) {
+            try Policy.validateAppQuit(w, live: Native.snapshot())
+          }.value
+        } catch {
+          notice = error.localizedDescription
+          return
+        }
+        guard let app = NSRunningApplication(processIdentifier: w.root.pid),
+          Native.generation(w.root.pid) == w.id.version,
+          app.bundleURL?.path == w.root.outerBundle, !app.isTerminated
+        else {
+          notice = "Application changed. Refresh and try again."
+          return
+        }
+        let ok = signal == .kill ? app.forceTerminate() : app.terminate()
+        notice =
+          ok
+          ? "\(signal == .kill ? "Force quit" : "Asked to quit") \(name(w))."
+          : "\(name(w)) refused to quit."
+        messages[w.id] = nil
         try? await Task.sleep(for: .seconds(1.5))
-        refresh()
       }
       return
     }
@@ -304,8 +484,63 @@ enum WorkloadSort: String, CaseIterable {
       }
     }
   }
-  func act(_ p: Proc, in w: Workload, _ signal: Signal) {
-    guard !acting.contains(w.id) else { return }
+  enum JobAction {
+    case process(Proc, Signal)
+    case restart
+    case unload
+    var title: String {
+      switch self {
+      case .process(let p, let signal): "\(signal.rawValue) PID \(String(p.pid))"
+      case .restart: "Restart in Terminal"
+      case .unload: "Stop Service"
+      }
+    }
+    var detail: String {
+      switch self {
+      case .process(let p, _): "Only \(p.comm) will receive the signal."
+      case .restart: "Stop this job and run its command again."
+      case .unload: "Remove this service from launchd."
+      }
+    }
+  }
+  func request(_ action: JobAction, for w: Workload) {
+    guard canControl(w), !acting.contains(w.id), w.section != .agents, w.section != .apps else {
+      return
+    }
+    switch action {
+    case .process(let p, _):
+      guard w.controller == nil, w.members.contains(where: { $0.identity == p.identity }) else {
+        return
+      }
+    case .restart: guard w.restartReason == nil else { return }
+    case .unload: guard w.launchdLabel != nil, w.controller == nil else { return }
+    }
+    select(w)
+    pendingAction = (w, action)
+  }
+  func confirmAction() {
+    guard let request = pendingAction else { return }
+    pendingAction = nil
+    let job = request.job
+    guard let live = workload(job.id), inspecting == job.id, !acting.contains(job.id),
+      canControl(live), live.root.cwd == job.root.cwd, live.root.args == job.root.args,
+      live.section == job.section, job.controller == live.controller,
+      job.launchdLabel == live.launchdLabel,
+      Set(live.members.map(\.identity)) == Set(job.members.map(\.identity))
+    else {
+      notice = "This job changed. Review it again."
+      return
+    }
+    switch request.action {
+    case .process(let p, let signal): act(p, in: job, signal)
+    case .restart: restart(job)
+    case .unload: unload(job)
+    }
+  }
+  private func act(_ p: Proc, in w: Workload, _ signal: Signal) {
+    guard canControl(w), !acting.contains(w.id), w.section != .agents, w.section != .apps else {
+      return
+    }
     acting.insert(w.id)
     Task {
       defer {
@@ -323,14 +558,22 @@ enum WorkloadSort: String, CaseIterable {
       } catch { messages[w.id] = error.localizedDescription }
     }
   }
-  /// Stops every server currently shown, so the origin filter and search decide the scope.
-  func stopAll(_ signal: Signal) {
-    let targets = servers.filter { $0.blocked == nil && !acting.contains($0.id) }
-    guard !targets.isEmpty else {
-      notice = "No servers to stop."
+  func confirmPlan() {
+    guard let plan else { return }
+    self.plan = nil
+    let targets = plan.validated(
+      in: scan?.workloads ?? [], excluding: acting, pinned: history.containsPin)
+    guard targets.count == plan.targets.count, !targets.isEmpty else {
+      notice = "The selection changed. Review it again before stopping."
+      refresh()
       return
     }
-    for t in targets { ownStops[t.id] = Date() }
+    let signal = plan.signal
+    marked = []
+    for t in targets {
+      ownStops[t.id] = Date()
+      messages[t.id] = nil
+    }
     acting.formUnion(targets.map(\.id))
     Task {
       defer {
@@ -338,7 +581,7 @@ enum WorkloadSort: String, CaseIterable {
         refresh()
       }
       let results = await Task.detached(priority: .userInitiated) {
-        Controller.stopAll(targets, signal)
+        Controller.stopAll(targets, signal, verifyInactivity: true)
       }.value
       var stopped = 0
       for (id, result) in results {
@@ -352,16 +595,17 @@ enum WorkloadSort: String, CaseIterable {
             messages[id] =
               "Still running: " + outcome.remaining.map { "\($0.pid)" }.joined(separator: ", ")
           }
-        case .failure(let error): messages[id] = error.message
+        case .failure(let error):
+          ownStops[id] = nil
+          messages[id] = error.message
         }
       }
-      notice =
-        "Stopped \(stopped) of \(targets.count) server\(targets.count == 1 ? "" : "s")"
-        + (filter.map { " from \($0)" } ?? "") + "."
+      let failed = targets.compactMap { messages[$0.id] }.first
+      notice = "Stopped \(stopped) of \(targets.count)." + (failed.map { " " + $0 } ?? "")
     }
   }
-  func unload(_ w: Workload) {
-    guard let label = w.launchdLabel else { return }
+  private func unload(_ w: Workload) {
+    guard w.blocked == nil, !acting.contains(w.id), let label = w.launchdLabel else { return }
     ownStops[w.id] = Date()
     acting.insert(w.id)
     Task {
@@ -370,21 +614,22 @@ enum WorkloadSort: String, CaseIterable {
         refresh()
       }
       do {
+        try await Task.detached(priority: .userInitiated) { try Controller.stopService(w) }.value
         if let service = w.brewService {
-          try await Task.detached { try Controller.brewStop(service) }.value
           notice = "brew services stopped \(service)."
         } else {
-          try await Task.detached { try Controller.unloadLaunchAgent(label) }.value
           notice = "Unloaded \(label) from launchd."
         }
       } catch { messages[w.id] = error.localizedDescription }
     }
   }
-  func restart(_ w: Workload) {
+  private func restart(_ w: Workload) {
+    guard !acting.contains(w.id), w.section != .agents else { return }
     if let reason = w.restartReason {
       messages[w.id] = reason
       return
     }
+    messages[w.id] = nil
     ownStops[w.id] = Date()
     acting.insert(w.id)
     Task {
@@ -393,17 +638,17 @@ enum WorkloadSort: String, CaseIterable {
         refresh()
       }
       do {
-        let outcome = try await Task.detached(priority: .userInitiated) {
-          try Controller.stop(w, .terminate)
-        }.value
-        guard outcome.done else {
+        guard try await Launcher.restart(w) else {
           lingering.insert(w.id)
-          messages[w.id] = "Not restarted: the old process is still running. Force Quit it first."
+          messages[w.id] = "The original job is still running. No new copy was launched."
           return
         }
-        try await Launcher.relaunch(w)
         notice = "Launch command opened in Terminal for \(name(w))."
-      } catch { messages[w.id] = error.localizedDescription }
+      } catch {
+        ownStops[w.id] = nil
+        messages[w.id] = error.localizedDescription
+        notice = error.localizedDescription
+      }
     }
   }
   func launch(_ r: RecentServer) {
@@ -416,13 +661,17 @@ enum WorkloadSort: String, CaseIterable {
   }
   func forget(_ r: RecentServer) {
     history.forget(r.id)
-    historyVersion += 1
   }
   func togglePin(_ w: Workload) {
+    guard !acting.contains(w.id) else { return }
     history.togglePin(w)
-    historyVersion += 1
+    if pinned(w) {
+      marked.remove(w.id)
+      armed = nil
+    }
   }
   func beginRename(_ w: Workload) {
+    select(w)
     renaming = w.id
     renameText = name(w)
     selected = w.id
@@ -430,7 +679,6 @@ enum WorkloadSort: String, CaseIterable {
   func commitRename(_ w: Workload) {
     history.rename(w, to: renameText)
     renaming = nil
-    historyVersion += 1
   }
   func agentHere(_ path: String, _ w: Workload) {
     Task {
@@ -439,11 +687,24 @@ enum WorkloadSort: String, CaseIterable {
       }
     }
   }
-  func open(port: Int) { NSWorkspace.shared.open(URL(string: "http://localhost:\(port)")!) }
   /// Return in the search field: open the selected or first server in the browser, else expand it.
   func activate() {
+    if showsProcesses {
+      inspectProcess()
+      return
+    }
+    if page == .previews {
+      openSelectedPreview()
+      return
+    }
+    if page == .sessions, current == nil,
+      let thread = selectedThread.flatMap(thread) ?? visibleConversations.first
+    {
+      showConversation(thread)
+      return
+    }
     guard let w = current ?? visibleRows.first else { return }
-    if let url = w.url { NSWorkspace.shared.open(url) } else { selected = w.id }
+    if w.url != nil { openSite(w) } else { select(w) }
   }
   func copy(_ s: String, note: String = "Copied.") {
     NSPasteboard.general.clearContents()
@@ -458,20 +719,94 @@ enum WorkloadSort: String, CaseIterable {
     // Arrow keys carry the function and numeric-pad flags; only the real modifiers matter here.
     let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
     if renaming != nil { return false }
-    let rows = visibleRows
+    guard plan == nil, !welcoming else { return false }
+    if event.keyCode == 37, flags == [.command] {
+      page = .previews
+      filter = nil
+      search = ""
+      resetSelection()
+      focusRequest += 1
+      return true
+    }
+    if inspecting != nil && event.window?.firstResponder is NSTextView { return false }
+    if showsProcesses && inspecting == nil {
+      if flags.isEmpty && [125, 126].contains(event.keyCode) {
+        focusProcess(event.keyCode == 125 ? 1 : -1)
+        return true
+      }
+      if event.keyCode == 34 && flags == [.command] {
+        inspectProcess()
+        return true
+      }
+      if flags.contains(.command) && [31, 35, 51].contains(event.keyCode) { return true }
+    }
+    if page == .sessions && inspecting == nil {
+      if inspectingThread == nil && (event.keyCode == 125 || event.keyCode == 126) && flags.isEmpty
+      {
+        moveInSessions(event.keyCode == 125 ? 1 : -1)
+        return true
+      }
+      if let thread = focusedThread.flatMap(thread) ?? conversation
+        ?? selectedThread.flatMap(thread)
+      {
+        if event.keyCode == 31 && flags == [.command] {
+          openChat(thread)
+          return true
+        }
+        if event.keyCode == 34 && flags == [.command] {
+          if conversation == nil { showConversation(thread) } else { back() }
+          return true
+        }
+        if event.keyCode == 51 && flags.contains(.command) { return true }
+      }
+      if inspectingThread != nil {
+        if flags.isEmpty && [125, 126].contains(event.keyCode) { return false }
+        if flags.contains(.command) && [35, 51].contains(event.keyCode) { return true }
+      }
+    }
+    if page == .previews && inspecting == nil {
+      if event.keyCode == 125 && flags.isEmpty {
+        movePreview(1)
+        return true
+      }
+      if event.keyCode == 126 && flags.isEmpty {
+        movePreview(-1)
+        return true
+      }
+      if event.keyCode == 31 && flags == [.command] {
+        openSelectedPreview(safari: true)
+        return true
+      }
+    }
+    if event.keyCode == 51, flags.contains(.command) {
+      if event.isARepeat { return true }
+      if inspecting == nil, let w = current {
+        guard visibleRows.contains(where: { $0.id == w.id }), page != .review || canMark(w) else {
+          return true
+        }
+      }
+    }
     switch (event.keyCode, flags) {
-    case (125, []): move(1, in: rows)
-    case (126, []): move(-1, in: rows)
+    case (125, []) where inspecting == nil: move(1, in: visibleRows)
+    case (126, []) where inspecting == nil: move(-1, in: visibleRows)
+    case (34, [.command]):
+      guard let w = current ?? visibleRows.first else { return false }
+      if inspecting != nil { back() } else { select(w) }
+    case (18, [.command]): page = .activity
+    case (19, [.command]): page = .previews
+    case (20, [.command]): page = .sessions
+    case (21, [.command]): page = .projects
+    case (23, [.command]): page = .review
     case (51, [.command]):
       guard let w = current, w.blocked == nil else { return false }
-      act(w, .terminate)
+      arm(w, .terminate)
     case (51, [.command, .shift]):
       guard let w = current, w.blocked == nil else { return false }
-      act(w, .kill)
+      arm(w, .kill)
     case (31, [.command]):
-      guard let url = current?.url else { return false }
-      NSWorkspace.shared.open(url)
-    case (15, [.command]): refresh()
+      guard let w = current, w.url != nil else { return false }
+      openSite(w)
+    case (15, [.command]): refreshNow()
     case (35, [.command]):  // ⌘P pin
       guard let w = current else { return false }
       togglePin(w)
@@ -484,6 +819,7 @@ enum WorkloadSort: String, CaseIterable {
     var index: Int = delta > 0 ? 0 : rows.count - 1
     if let current = rows.firstIndex(where: { $0.id == selected }) { index = current + delta }
     index = max(0, min(rows.count - 1, index))
+    armed = nil
     selected = rows[index].id
   }
 }

@@ -28,11 +28,15 @@ public enum Native {
       return p
     }
     guard dp_identity(e.pid, &raw) == 1 else { return nil }
+    var tags = DPThreadTags()
     let argv = [CChar](unsafeUninitializedCapacity: argumentCapacity) { buffer, count in
-      count = max(0, Int(dp_args(e.pid, buffer.baseAddress!, Int32(buffer.count))))
+      count = max(0, Int(dp_args(e.pid, buffer.baseAddress!, Int32(buffer.count), &tags)))
     }
-    let args = argv.split(separator: 0).map {
-      String(decoding: $0.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    let args = argv.withUnsafeBytes { bytes -> [String] in
+      // Each argument, including an empty one, has its own NUL terminator.
+      guard !bytes.isEmpty else { return [] }
+      return bytes.dropLast().split(separator: 0, omittingEmptySubsequences: false)
+        .map { String(decoding: $0, as: UTF8.self) }
     }
     var p = Proc(
       pid: e.pid, parent: e.ppid, start: e.start, unique: raw.unique, version: raw.version,
@@ -40,29 +44,40 @@ public enum Native {
       cwd: cwd(e.pid), args: args)
     p.status = e.status
     p.foreground = e.foreground != 0
+    p.hasTerminal = e.tty != 0
+    if tags.codex.0 != 0 { p.codexThread = UUID(uuidString: cString(&tags.codex)) }
+    if tags.t3.0 != 0 { p.t3Thread = cString(&tags.t3) }
+    p.t3Terminal = tags.t3_terminal != 0
+    if tags.simulator.0 != 0 && p.traits.contains(.simulator) {
+      p.simulatorID = UUID(uuidString: cString(&tags.simulator))
+    }
     p.responsible = dp_responsible(e.pid)
     if p.comm.isEmpty { p.comm = name }
     return p
   }
   /// The process generation, which exec advances. 0 when the process is gone.
-  static func generation(_ pid: Int32) -> Int32 { dp_generation(pid) }
+  package static func generation(_ pid: Int32) -> Int32 { dp_generation(pid) }
   static func cwd(_ pid: Int32) -> String {
     var buffer = [CChar](repeating: 0, count: 4096)
     guard dp_cwd(pid, &buffer, Int32(buffer.count)) == 1 else { return "" }
-    return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    return buffer.withUnsafeBytes { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
   }
-  static func usage(_ pid: Int32) -> (memory: UInt64, cpu: UInt64)? {
+  package static func usage(_ pid: Int32) -> (memory: UInt64, resident: UInt64, cpu: UInt64)? {
     var raw = DPUsage()
-    return dp_usage(pid, &raw) == 1 ? (raw.memory, raw.cpu) : nil
+    guard dp_usage(pid, &raw) == 1 else { return nil }
+    return (raw.footprint == 0 ? raw.resident : raw.footprint, raw.resident, raw.cpu)
   }
   /// A complete uncached snapshot for control paths, which must not trust a cached scan.
   public static func snapshot() throws -> [Int32: Proc] {
     let me = getuid()
     var all: [Int32: Proc] = [:]
-    for e in try table() where e.pid > 0 {
+    let entries = try table()
+    all.reserveCapacity(entries.count)
+    for e in entries where e.pid > 0 {
       guard var p = proc(e, me: me) else { continue }
       if let u = usage(e.pid) {
         p.memory = u.memory
+        p.resident = u.resident
         p.cpuTime = u.cpu
       }
       all[e.pid] = p
@@ -70,12 +85,11 @@ public enum Native {
     return all
   }
   /// Every socket this user's processes can be reached on, one record per holding process.
-  /// Uncached: one system call per socket descriptor on the machine. The scanner asks per process
-  /// and only when that process's descriptors have changed.
   public static func sockets() throws -> [Listener] {
     let me = getuid()
     return try table().filter { $0.uid == me && $0.pid > 0 }.flatMap { sockets(of: $0.pid) }
   }
+  static func hasNoListeners(_ pid: Int32) -> Bool { dp_no_listeners(pid) == 1 }
   static func sockets(of pid: Int32) -> [Listener] {
     var raw: UnsafeMutablePointer<DPSocket>?
     let count = dp_sockets(pid, &raw)
@@ -90,10 +104,6 @@ public enum Native {
         wildcard: s.wildcard != 0, pid: s.pid, transport: transport,
         path: transport == .unix ? cString(&s.path) : "", socket: s.socket)
     }
-  }
-  static func descriptors(_ pid: Int32) -> UInt64 {
-    var signature: UInt64 = 0
-    return dp_descriptors(pid, &signature) > 0 ? signature : 0
   }
   static func addressText<T>(_ address: inout T, _ family: UInt8) -> String {
     withUnsafeBytes(of: &address) { bytes in
@@ -160,88 +170,99 @@ public struct Scan: Sendable {
   public var count: Int
   public var duration: Double
   public var date: Date
+  public var sites: [LocalSite] = []
+  package mutating func clearConversationDetails() {
+    for i in workloads.indices {
+      workloads[i].conversations.removeAll()
+      workloads[i].session = nil
+      workloads[i].t3 = nil
+    }
+  }
+  package init(
+    workloads: [Workload], listeners: [Listener], count: Int, duration: Double, date: Date,
+    sites: [LocalSite] = []
+  ) {
+    self.workloads = workloads
+    self.listeners = listeners
+    self.count = count
+    self.duration = duration
+    self.date = date
+    self.sites = sites
+  }
 }
 
 /// Builds a process snapshot cheaply: one kernel call for the table, one descriptor walk for
 /// sockets, and the per-process reads only for generations not seen before.
 public final class Scanner {
-  private struct Key: Hashable {
-    let pid: Int32
-    let start: UInt64
-  }
-  /// Records by generation, with the kernel's name for the process at the time it was read.
-  private var known: [Key: (proc: Proc, comm: String)] = [:]
-  /// What each process holds, with the descriptor signature it was read under. A process is asked
-  /// again when its descriptors change, and every `socketRefresh` scans regardless, because a
-  /// socket can start listening without the descriptor table changing.
-  private var held: [Key: (signature: UInt64, sockets: [Listener], age: Int)] = [:]
-  private static let socketRefresh = 15
+  /// One record per PID. Reuse it only while generation, parent and credentials still match.
   private var previous: [Int32: Proc] = [:]
-  private var time = Date()
   private var orphans = Set<Identity>()
+  private var ownership = AgentOwnership()
+  private var threadTitles = ThreadTitles()
+  private var t3Sessions = T3Sessions()
+  private var sites = SiteCatalog()
+  private var activities: [Identity: (date: Date, cpu: UInt64, activity: Activity)] = [:]
   private var launcherCache = LaunchOwnershipCache()
   private var history: [Identity: [Sample]] = [:]
+  private var generationBucket = 0
   public init() {}
 
-  /// `sampling` is off while the panel is closed: the menu bar only needs to know which servers
-  /// exist, so memory, CPU and working directories are left for the scan that opens it.
+  /// Closed scans measure agents, tagged jobs and surviving helpers, retaining evidence across openings.
   /// `apps` are the PIDs of the applications the user has open, which only AppKit knows.
-  public func scan(sampling: Bool = true, apps: Set<Int32> = []) throws -> Scan {
-    try scan(sampling: sampling, apps: apps, retry: true)
+  public func scan(
+    sampling: Bool = true, apps: Set<Int32> = [], titles: Bool = false,
+    browserActivity: Bool = false
+  ) throws -> Scan {
+    try scan(
+      sampling: sampling, apps: apps, titles: titles, browserActivity: browserActivity, retry: true)
   }
 
-  private func scan(sampling: Bool, apps: Set<Int32>, retry: Bool) throws -> Scan {
+  private func scan(
+    sampling: Bool, apps: Set<Int32>, titles: Bool, browserActivity: Bool, retry: Bool
+  ) throws -> Scan {
     let begin = Date()
     let entries = try Native.table()
     let me = getuid()
     var all: [Int32: Proc] = [:]
     all.reserveCapacity(entries.count)
-    var live: [Key: (proc: Proc, comm: String)] = [:]
     for e in entries where e.pid > 0 {
-      let key = Key(pid: e.pid, start: e.start)
       var comm = e.comm
       let name = Native.cString(&comm)
       // exec keeps the PID and start time but replaces the program, so a changed name means the
       // cached record describes something that no longer exists.
-      let cached = known[key].flatMap { $0.comm == name ? $0.proc : nil }
+      let cached = previous[e.pid].flatMap {
+        $0.identity.start == e.start && $0.tableName == name
+          && $0.parent == e.ppid && $0.uid == e.uid && $0.zombie == (e.status == 5) ? $0 : nil
+      }
       guard var p = cached ?? Native.proc(e, me: me) else { continue }
+      p.tableName = name
       p.parent = e.ppid
       p.pgid = e.pgid
       p.status = e.status
       p.foreground = e.foreground != 0
+      p.hasTerminal = e.tty != 0
       p.cpu = 0
-      live[key] = (p, name)
+      p.threadCount = nil
+      p.runnableThreads = nil
+      p.activity = Activity()
       all[e.pid] = p
     }
-    known = live
     guard !all.isEmpty else { throw SafetyError("Process access unavailable.") }
+    // A server can close, rebind or start listening without changing descriptor numbers or types.
+    // Read the sockets directly so the preview list follows those changes on the very next scan.
     var sockets: [Listener] = []
-    var holding: [Key: (signature: UInt64, sockets: [Listener], age: Int)] = [:]
-    for (key, entry) in live where entry.proc.uid == me && !entry.proc.zombie {
-      let signature = Native.descriptors(key.pid)
-      guard signature != 0 else { continue }
-      // Ages start spread out by PID so the periodic rereads do not all land on one scan.
-      var record = held[key] ?? (0, [], Int(key.pid) % Self.socketRefresh + Self.socketRefresh)
-      if record.signature != signature || record.age >= Self.socketRefresh {
-        record = (signature, Native.sockets(of: key.pid), Int(key.pid) % Self.socketRefresh)
-        if held[key] != nil { record.age = 0 }
-      } else {
-        record.age += 1
-      }
-      holding[key] = record
-      sockets += record.sockets
+    for p in all.values where p.uid == me && !p.zombie {
+      sockets += Native.sockets(of: p.pid)
     }
-    held = holding
     let listeners = Policy.owners(sockets, in: all)
-    let elapsed = begin.timeIntervalSince(time)
-    for (id, p) in all where p.uid == me {
-      if let old = previous[id], old.identity == p.identity, old.parent != 1, p.parent == 1,
+    for (id, p) in all where p.uid == me && p.parent == 1 {
+      if let old = previous[id], old.identity == p.identity, old.parent != 1,
         let parent = previous[old.parent], all[old.parent]?.identity != parent.identity
       {
         orphans.insert(p.identity)
       }
     }
-    orphans = orphans.intersection(Set(all.values.map(\.identity)))
+    orphans = orphans.filter { all[$0.pid]?.identity == $0 }
     let labels = launcherCache.current(in: all)
     var workloads = Policy.workloads(
       all, listeners: listeners, labels: labels, orphans: orphans, apps: apps)
@@ -256,35 +277,89 @@ public final class Scanner {
     }
     // An exec into a program of the same name is only visible in the process generation. Check it
     // for what is on display, where a stale record would mislabel a row or refuse a Stop.
-    var stale = false
-    // Runtimes re-exec themselves in their first moments, so only young processes are checked.
+    var stale = Set<Int32>()
+    // Recheck young runtimes every scan. Stagger older processes to catch a late same-name exec.
     let young = UInt64(max(0, begin.timeIntervalSince1970 - 30) * 1e6)
-    for p in workloads.flatMap(\.members) where p.identity.start > young {
+    let buckets = sampling ? 8 : 2
+    generationBucket = (generationBucket + 1) % buckets
+    for p in workloads.lazy.flatMap(\.members)
+    where p.identity.start > young || Int(p.pid) % buckets == generationBucket {
       // A process that has exited reads as generation 0. That is churn, not a stale record.
       let now = Native.generation(p.pid)
       guard now != 0, now != p.identity.version else { continue }
-      known[Key(pid: p.pid, start: p.identity.start)] = nil
-      stale = true
+      stale.insert(p.pid)
     }
-    if stale, retry { return try scan(sampling: sampling, apps: apps, retry: false) }
+    if !stale.isEmpty, retry {
+      for pid in stale { previous[pid] = nil }
+      return try scan(
+        sampling: sampling, apps: apps, titles: titles, browserActivity: browserActivity,
+        retry: false)
+    }
+    ownership.update(&workloads, live: all, now: begin)
+    if !titles {
+      threadTitles = ThreadTitles()
+      t3Sessions = T3Sessions()
+    }
+    if sampling && titles {
+      t3Sessions.update(&workloads, at: begin)
+      let ids = Set(workloads.flatMap { $0.members.compactMap(\.codexThread) })
+      let names = threadTitles.update(ids: ids, at: begin)
+      if !names.isEmpty {
+        for i in workloads.indices {
+          for id in Set(workloads[i].members.compactMap(\.codexThread)) {
+            workloads[i].conversations[id] = names[id]
+          }
+        }
+      }
+    }
+    // Keep measuring agents while the menu is closed. An idle host may have one busy helper.
+    activities = activities.filter { all[$0.key.pid]?.identity == $0.key }
     // Resource sampling only for processes that are displayed.
-    var sampled: [Int32: Proc] = [:]
-    for index in workloads.indices where sampling {
+    var sampled = Set<Int32>()
+    sampled.reserveCapacity(activities.count)
+    for index in workloads.indices {
+      let agent = workloads[index].section == .agents
+      let simulator = workloads[index].isSimulator
+      if simulator, let device = SimulatorDevice.read(workloads[index]) {
+        workloads[index].simulator = device
+        workloads[index].name = device.name
+      }
+      if sampling && agent && titles {
+        workloads[index].session = AgentSession.read(workloads[index].root, at: begin)
+      }
+      let watch =
+        agent || simulator || workloads[index].formerAgent != nil
+        || (!sampling
+          && workloads[index].members.contains { $0.codexThread != nil || $0.t3Thread != nil })
+      guard sampling || watch else { continue }
       for m in workloads[index].members.indices {
         var p = workloads[index].members[m]
-        if let s = sampled[p.pid] {
+        if !sampled.insert(p.pid).inserted, let s = all[p.pid] {
           p = s
         } else {
           if let u = Native.usage(p.pid) {
             p.memory = u.memory
+            p.resident = u.resident
             p.cpuTime = u.cpu
-            if elapsed > 0, let old = previous[p.pid], old.identity == p.identity,
-              u.cpu >= old.cpuTime
-            {
-              p.cpu = Double(u.cpu - old.cpuTime) / 1e9 / elapsed * 100
-            }
+            let old = activities[p.identity]
+            let interval = old.map { begin.timeIntervalSince($0.date) } ?? 0
+            let measured = old.map { interval > 0 && interval <= 90 && u.cpu >= $0.cpu } ?? false
+            if let old, measured { p.cpu = Double(u.cpu - old.cpu) / 1e9 / interval * 100 }
+            var running: Int32 = -1
+            let threads = dp_thread_count(p.pid, &running)
+            p.threadCount = threads < 0 ? nil : Int(threads)
+            p.runnableThreads = running >= 0 && running <= threads ? Int(running) : nil
+            p.activity = old?.activity ?? Activity()
+            p.activity.record(
+              cpu: measured ? p.cpu : nil, threads: p.threadCount, memory: u.memory, at: begin)
+            activities[p.identity] = (begin, u.cpu, p.activity)
+          } else {
+            activities[p.identity] = nil
+            p.activity = Activity()
+            p.threadCount = nil
+            p.runnableThreads = nil
           }
-          sampled[p.pid] = p
+          all[p.pid] = p
         }
         workloads[index].members[m] = p
         if p.pid == workloads[index].root.pid { workloads[index].root = p }
@@ -296,25 +371,27 @@ public final class Scanner {
       if samples.count > 60 { samples.removeFirst(samples.count - 60) }
       history[w.id] = samples
       workloads[index].history = samples
+      guard sampling else { continue }
       // Directories can change after launch; reread the ones on display for the next scan.
-      for p in [w.root, w.lead] {
+      for p in (w.root.pid == w.lead.pid ? [w.root] : [w.root, w.lead]) {
         let cwd = Native.cwd(p.pid)
-        if !cwd.isEmpty { known[Key(pid: p.pid, start: p.identity.start)]?.proc.cwd = cwd }
+        if !cwd.isEmpty { all[p.pid]?.cwd = cwd }
       }
     }
     let shown = Set(workloads.map(\.id))
     history = history.filter { shown.contains($0.key) }
-    for (pid, p) in sampled {
-      all[pid] = p
-      known[Key(pid: pid, start: p.identity.start)]?.proc.memory = p.memory
-      known[Key(pid: pid, start: p.identity.start)]?.proc.cpuTime = p.cpuTime
-    }
     previous = all
-    // CPU is the time used since the last sampling scan, however many lean scans came between.
-    if sampling { time = begin }
+    for pid in stale { previous[pid] = nil }
+    Workload.preparePages(&workloads, listeners: listeners)
+    let ports = browserActivity ? Set(workloads.flatMap(\.pagePorts)) : []
+    let clients =
+      browserActivity && !ports.isEmpty
+      ? BrowserConnections.read(
+        processes: all, listeners: listeners.filter { ports.contains($0.port) }) : [:]
+    let previews = sites.update(rows: workloads, browsers: clients, at: begin)
     return Scan(
       workloads: workloads, listeners: listeners, count: all.count,
-      duration: Date().timeIntervalSince(begin), date: Date())
+      duration: Date().timeIntervalSince(begin), date: Date(), sites: previews)
   }
 }
 
@@ -322,7 +399,10 @@ public final class Scanner {
 public actor ProcessMonitor {
   private let scanner = Scanner()
   public init() {}
-  public func scan(sampling: Bool, apps: Set<Int32>) throws -> Scan {
-    try scanner.scan(sampling: sampling, apps: apps)
+  public func scan(sampling: Bool, apps: Set<Int32>, titles: Bool, browserActivity: Bool) throws
+    -> Scan
+  {
+    try scanner.scan(
+      sampling: sampling, apps: apps, titles: titles, browserActivity: browserActivity)
   }
 }

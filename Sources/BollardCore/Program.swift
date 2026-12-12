@@ -21,12 +21,40 @@ public struct Program: Sendable, Equatable {
   public var repl = false
   /// Exists only to start something else: `npm run`, `uv run`, `zsh -c`, `env`.
   public var wrapper = false
+  /// These lookups are shared across the scanner, helper groups and search for the full process lifetime.
+  private(set) var names: [String] = []
+  private(set) var mcpName: String?
 
   static let runtimes: [(prefix: String, name: String)] = [
     ("python", "Python"), ("node", "Node.js"), ("bun", "Bun"), ("deno", "Deno"), ("ruby", "Ruby"),
     ("php", "PHP"), ("java", "Java"), ("perl", "Perl"), ("dotnet", ".NET"), ("elixir", "Elixir"),
-    ("beam.smp", "Erlang"), ("rscript", "R"), ("lua", "Lua"),
+    ("beam.smp", "Erlang"), ("rscript", "R"), ("lua", "Lua"), ("julia", "Julia"),
   ]
+  /// Match executable aliases and actual version suffixes. A prefix alone also
+  /// matches unrelated tools such as bundler, javac and python-build.
+  static func runtime(for executable: String) -> (prefix: String, name: String)? {
+    let exe: String
+    switch executable {
+    case "nodejs": exe = "node"
+    case "pypy", "pypy3", "pythonw": exe = "python"
+    case "php-fpm": return nil
+    default: exe = executable
+    }
+    guard let match = runtimes.first(where: { exe.hasPrefix($0.prefix) }) else { return nil }
+    var suffix = exe.dropFirst(match.prefix.count)
+    if suffix.isEmpty { return match }
+    if match.prefix == "python" && suffix.first == "w" { suffix = suffix.dropFirst() }
+    if match.prefix == "python" && suffix.last == "t" { suffix = suffix.dropLast() }
+    if suffix.first == "-" { suffix = suffix.dropFirst() }
+    guard (1...15).contains(suffix.utf8.count) else { return nil }
+    let components = suffix.split(separator: ".", omittingEmptySubsequences: false)
+    guard components.count <= 4,
+      components.allSatisfy({
+        (1...3).contains($0.utf8.count) && $0.utf8.allSatisfy { (48...57).contains($0) }
+      })
+    else { return nil }
+    return match
+  }
   static let runners: Set<String> = [
     "npm", "pnpm", "yarn", "npx", "pnpx", "bunx", "uv", "uvx", "pipx", "poetry", "pipenv", "pdm",
     "hatch", "rye", "cargo", "go", "make", "just", "task", "mise", "doppler", "dotenvx", "env",
@@ -48,7 +76,7 @@ public struct Program: Sendable, Equatable {
   ]
 
   /// Parsed once per process, when its record is created; see `Proc.program`.
-  init(base: String, comm: String, args: [String]) {
+  package init(base: String, comm: String, args: [String]) {
     var args = args
     var exe = base
     // Node's process.title and setproctitle collapse the command line into argv[0].
@@ -76,7 +104,7 @@ public struct Program: Sendable, Equatable {
       } else {
         repl = true
       }
-    } else if let hosted = Self.runtimes.first(where: { exe.hasPrefix($0.prefix) }) {
+    } else if let hosted = Self.runtime(for: exe) {
       runtime = hosted.name
       parseRuntime(family: hosted.prefix, exe: exe, rest: rest)
     } else if Self.runners.contains(exe) {
@@ -88,6 +116,8 @@ public struct Program: Sendable, Equatable {
       summary = ([args.first.map(Self.name) ?? comm] + rest.prefix(3)).joined(separator: " ")
     }
     if summary.count > 60 { summary = String(summary.prefix(59)) + "…" }
+    names = lookupNames()
+    mcpName = names.first(where: Kinds.mentionsMCP)
   }
 
   private mutating func parseRuntime(family: String, exe: String, rest: [String]) {
@@ -96,6 +126,15 @@ public struct Program: Sendable, Equatable {
     while index < rest.count {
       let a = rest[index]
       index += 1
+      if family == "php", a == "-S", index < rest.count {
+        summary = "-S \(rest[index])"
+        index += 1
+        if index + 1 < rest.count && rest[index] == "-t" { index += 2 }
+        if index < rest.count && !rest[index].hasPrefix("-") {
+          adopt(script: rest[index], after: rest.dropFirst(index + 1))
+        }
+        return
+      }
       if family == "python", a == "-m", index < rest.count {
         target = rest[index].lowercased()
         summary = "-m \(rest[index])"
@@ -177,14 +216,31 @@ public struct Program: Sendable, Equatable {
         if let end = text.range(of: tail) { text = String(text[..<end.lowerBound]) }
       }
     }
-    return text.split(whereSeparator: \.isNewline).first.map {
-      $0.trimmingCharacters(in: .whitespaces)
-    } ?? text
+    // Agent scripts commonly change directory and set shell options before the actual command.
+    for raw in text.split(whereSeparator: \.isNewline) {
+      var line = raw.trimmingCharacters(in: .whitespaces)
+      guard !line.isEmpty, !line.hasPrefix("#") else { continue }
+      if line.hasPrefix("cd ") || line.hasPrefix("set -") || line.hasPrefix("export ") {
+        if let next = line.range(of: " && ") ?? line.range(of: "; ") {
+          line = String(line[next.upperBound...])
+        } else if !line.contains(";") && !line.contains("&&") {
+          continue
+        }
+      }
+      if let equal = line.firstIndex(of: "="), equal != line.startIndex,
+        line[..<equal].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }),
+        !line.contains(where: \.isWhitespace)
+      {
+        continue
+      }
+      return line
+    }
+    return "Shell script"
   }
 
   /// Names to look this program up by: its target, the words a wrapper passes on, and for scoped
   /// or versioned packages the bare name (`@playwright/mcp@1.2` gives `@playwright/mcp` and `mcp`).
-  var names: [String] {
+  private func lookupNames() -> [String] {
     var result: [String] = []
     for raw in [target] + (wrapper ? Array(words.prefix(2)) : []) {
       var name = raw

@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.0.0 — 2026-12-12
+
+- First launch opens the panel under the menu bar icon with a welcome: where Bollard lives, its shortcut, what each page is for, and switches for login, notifications and the global shortcut. Updating from 3.x shows it once.
+- Activity, Previews, Sessions, Projects and Review share a keyboard-driven panel with native glass, system graphs and per-job inspectors.
+- Right-click the status item to find local sites, recent browser activity, project screenshots and explicit agent handoffs. Open WebKit at full width or 390 points, or go straight to Safari.
+- Press ⌘L to open a local route. Test three viewport widths, pin the window above the editor or save a route. Refuse stale handoffs when a port changes hands.
+- Inspect Codex conversation families and Claude Code sessions. See attached helper groups and their processes. Direct ownership evidence connects a job to a conversation. Shared services remain protected.
+- Associate live T3 Code jobs and local sites with their original thread. Surface newly failed Codex turns and completed conversations with surviving sites or busy helpers.
+- Group booted Simulator runtimes, distinguish runnable threads from totals, add one-minute load and read-only process metrics, and offer on-demand simulator snapshots.
+- Follow project screenshot updates with a scoped filesystem watcher. Handle a new file, atomic replacement and pause when stepping back.
+- Keep framework Python children in the proper server or job group and hide dynamic browser debug ports from Previews.
+- Review sustained CPU, memory and thread growth, duplicates and detached work. Auto Clean requires a witnessed owner exit, at least one minute of inactivity and a fresh check of the reviewed tree.
+- Correct process CPU time on Apple silicon. Distinguish physical footprint from resident memory and whole-Mac memory pressure. Track network counter wraps separately per interface.
+- Keep server pins and aliases independent across scripts in the same folder. Skip opaque and sensitive commands when saving restart history.
+- Add explicit port and PID targeting, the local preview CLI and the MCP handoff tool. Protect agents and apps from MCP stop requests.
+- Build a separate preview beside the installed app. The regular installer now targets the GUI process and verifies a replacement before swapping bundles.
+
 ## 3.2.0 — 2026-11-19
 
 - Choose what the menu bar item shows, in ⋯ → Show in Menu Bar: the server count, how many agent sessions are running, CPU, memory and network. Any combination; servers alone is the default, as before.

@@ -1,42 +1,29 @@
 # Verification
 
-What was checked for 3.0.0 on 2026-11-18, macOS 27.2 (26B123), Xcode 27.2, Apple silicon. Earlier
-records are in the git history of this file.
+Bollard 4.0, tested on 12 December 2026 on Apple silicon with macOS 27.2.1 and Xcode 27.2. Earlier results are in Git history.
 
-## Automated
+## Reproduce the checks
 
-`swift build && .build/debug/BollardChecks` passes:
+```sh
+swift build --jobs 2
+swift format lint --strict -r Sources Tests Package.swift
+.build/debug/BollardChecks --policy-only
+.build/debug/Bollard --check-ui
+.build/debug/BollardChecks
+.build/debug/BollardChecks --auto-clean-only
+python3 -B scripts/test_coverage.py -q
+python3 -B scripts/coverage_lab.py .build/debug/Bollard
+```
 
-- 16 policy checks on synthetic process tables: discovery of unrecognised programs, the settle
-  time, program parsing and kinds, wrappers, agents and helpers, applications and helpers, terminal
-  sessions, launchd jobs, socket owners and origins, project names, kill-set validation, launchd
-  label caching, git checkouts, controller scripts and panel placement.
-- Port and binary checks: `--free-port`, `--wait-port`, MCP initialize, tool listing and calls
-  through the built binary.
-- 12 rounds of socket-walk against `lsof` parity, about 120 listener comparisons.
-- Live fixtures the checks create and remove: three servers, a stale identity refused, SIGTERM
-  stop, a SIGTERM-ignoring server reported then force quit, siblings untouched; a user launch
-  agent discovered, cautioned and unloaded; a scripted .app listed under Apps and force quit; stop
-  all across three servers.
+The live suite creates disposable servers, a launch agent and an application. It exercises signaling and removes the fixtures. The separate cleanup check needs over a minute to observe quiet time. See [the reference](docs/reference.md) for tool requirements.
 
-`swift format lint -r Sources Tests Package.swift` is clean.
+- **Policy and binary** passed 19 policy cases, port lifecycle, CLI, MCP, local handoffs, privacy, session matching and control-scope checks.
+- **Discovery** passed 12 comparisons against `lsof` over 194 listeners in one run. A fixture changed ports on an existing descriptor. The runtime lab passed 14 long-running cases. See [coverage and scope](docs/performance/coverage.md).
+- **Native UI** exercised panel navigation, exact search, pins, aliases, history, conversations, gallery updates, a private WebKit store, three widths, window reuse, stale handoffs, Safari resolution and off-origin navigation refusal. An optional `--check-ui --check-booted-device` run captured one already-running Simulator device.
+- **Cleanup** refused stale identities, kept unrelated siblings alive, reported a resistant process, checked the controller survivor and required a fresh tree. The closed-panel test stopped a quiet detached helper while sparing its reactivated sibling after 68 seconds in one run.
+- **Installer** exercised a fresh install and an atomic replacement inside a disposable directory. This check left the existing installation and agent bridges running.
+- **Website** passed six viewport sizes per engine in Chromium, WebKit and Firefox. To repeat with Playwright available, serve `site/` over HTTP and run `node scripts/test-site.cjs http://127.0.0.1:8080/ webkit` for each engine. Native captures on the site use fictional projects from the debug-only demo.
 
-## By hand
+## Limits
 
-- A lab of 13 processes started from a Claude Code shell: an HTTP server, a UDP listener, a
-  Unix-socket listener, an IPv6-only Node server, `python -c`, `node -e`, a bash loop, a compiled
-  binary, plain scripts, and two in a folder named `my-mcp-app`. 2.2.0 listed 7 of the 11 that
-  stayed up and showed the UDP and Unix-socket servers as portless scripts. 3.0.0 lists all 11,
-  each with what it runs, and attributes every one to Claude Code after its shell exited.
-- Every lab process was then stopped with `bollard --stop <port|pid>` from the release binary.
-- The panel was reviewed in dark and light appearance through the debug renderer
-  (`swift run Bollard --render out.png`) and on screen over Liquid Glass.
-
-## Not verified
-
-- VoiceOver, Increase Contrast and Reduce Transparency were not exercised.
-- Restart in Terminal, "Claude Code Here" and brew services were not exercised in this pass.
-- macOS 26 was not available to test on; the build targets it and uses no API newer than 26.
-- Root's and other users' sockets are invisible to the descriptor walk, as they are to `lsof`.
-  `port_owner` says so when a port is held by a process Bollard cannot inspect.
-- Policy runs once or twice per scan at about 6 ms each. It is not optimised further.
+These runs do not establish coverage on every Mac, every agent version or every workload. They do not measure other accounts or prove that a page is currently visible to an agent. The mobile browser tests use desktop engines at phone viewport sizes. The minimum deployment target is macOS 26. The recorded native runs were on macOS 27.

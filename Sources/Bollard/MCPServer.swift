@@ -12,7 +12,7 @@ enum MCPServer {
       [
         "name": "list_servers",
         "description":
-          "List everything left running on this Mac: dev servers, background jobs and scripts, coding-agent sessions with their helpers, listening apps and system ports. Each has its project, what it runs, ports and sockets, PIDs, directory, git branch, the agent or tool that started it, and cautions. Optional query filters by name, command, port, PID, kind, branch or origin.",
+          "List detected dev servers, background jobs, scripts, agents and apps on this Mac. Includes process IDs, ports, sockets, paths, eligible command lines and cautions. Filter by project, branch, launcher, :port or pid:PID.",
         "annotations": [
           "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true,
           "openWorldHint": false,
@@ -27,7 +27,7 @@ enum MCPServer {
       [
         "name": "port_owner",
         "description":
-          "Who is listening on a TCP port: process, PID, project directory, command and whether Bollard may stop it.",
+          "Find observed TCP or UDP owners of a local port, including the process, project directory, command where available and applicable stop restrictions.",
         "annotations": [
           "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true,
           "openWorldHint": false,
@@ -69,9 +69,27 @@ enum MCPServer {
         ],
       ],
       [
+        "name": "share_preview",
+        "description":
+          "Share one preview in Bollard on this Mac for 24 hours. Use an HTTP(S) loopback URL with the exact route, without credentials or auth parameters, or an absolute path to a local PNG, JPEG or WebP screenshot. Stores only a reference. Nothing opens or uploads.",
+        "annotations": [
+          "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false,
+          "openWorldHint": false,
+        ],
+        "inputSchema": [
+          "type": "object",
+          "properties": [
+            "target": [
+              "type": "string", "description": "Loopback URL or absolute screenshot path",
+            ],
+            "title": ["type": "string", "maxLength": 120, "description": "Short preview name"],
+          ], "required": ["target"], "additionalProperties": false,
+        ],
+      ],
+      [
         "name": "stop_server",
         "description":
-          "Stop a dev server or workload by port, PID or project name. Sends SIGTERM and waits 4 s by default; signal can be terminate, interrupt (Ctrl-C) or kill (SIGKILL). Reports exactly what exited and what is still running. Never touches agents, editors, terminals, shells or system processes.",
+          "Stop a workload and its process tree, including noninteractive launch wrappers. Targets can be :port, pid:ROOT or an exact project name. Inspect the group first. A port shared across independent jobs needs an explicit root PID. SIGTERM is the default. Does not end agent sessions, quit apps or target interactive shells or system services.",
         "annotations": [
           "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false,
           "openWorldHint": false,
@@ -79,9 +97,11 @@ enum MCPServer {
         "inputSchema": [
           "type": "object",
           "properties": [
-            "target": ["type": "string", "description": "Port, PID or project directory name"],
+            "target": [
+              "type": "string", "description": ":5173, pid:1234 or an exact workload name",
+            ],
             "signal": ["type": "string", "enum": ["terminate", "interrupt", "kill"]],
-          ], "required": ["target"],
+          ], "required": ["target"], "additionalProperties": false,
         ],
       ],
     ]
@@ -109,9 +129,20 @@ enum MCPServer {
       case "ping": response = [:]
       case "tools/list": response = ["tools": tools]
       case "tools/call":
+        // A notification has no response channel. Never run a tool for one.
+        guard let id, message["jsonrpc"] as? String == "2.0",
+          id is String || (id is NSNumber && CFGetTypeID(id as CFTypeRef) != CFBooleanGetTypeID())
+        else { continue }
         let name = params["name"] as? String ?? ""
-        let arguments = params["arguments"] as? [String: Any] ?? [:]
-        response = call(name, arguments, scanner)
+        if let arguments = (params["arguments"] ?? [String: Any]()) as? [String: Any] {
+          response = call(name, arguments, scanner)
+        } else {
+          emit([
+            "jsonrpc": "2.0", "id": id,
+            "error": ["code": -32602, "message": "Expected a tool argument object."],
+          ])
+          continue
+        }
       default:
         if let id {
           emit([
@@ -131,24 +162,61 @@ enum MCPServer {
     func text(_ s: String, error: Bool = false) -> [String: Any] {
       ["content": [["type": "text", "text": s]], "isError": error]
     }
+    func number(_ key: String) -> NSNumber? {
+      guard let n = arguments[key] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else {
+        return nil
+      }
+      return n
+    }
+    func port(_ key: String) -> Int? {
+      guard let n = number(key) as? Int, (1...Ports.dynamicEnd).contains(n) else { return nil }
+      return n
+    }
     switch name {
+    case "share_preview":
+      guard let target = arguments["target"] as? String,
+        arguments["title"] == nil || arguments["title"] is String,
+        arguments.keys.allSatisfy({ $0 == "target" || $0 == "title" })
+      else { return text("Provide a target and optionally a text title.", error: true) }
+      do {
+        try PreviewShelf.record(target, title: arguments["title"] as? String)
+        return text("Preview shared in Bollard for 24 hours.")
+      } catch { return text(error.localizedDescription, error: true) }
     case "free_port":
-      let start = arguments["start"] as? Int ?? 3000
+      guard let start = arguments["start"] == nil ? 3000 : port("start") else {
+        return text("start must be 1-65535", error: true)
+      }
       guard let port = Ports.firstFree(from: start) else {
         return text("No free port from \(start).", error: true)
       }
       return text(String(port))
     case "wait_for_port":
-      guard let port = arguments["port"] as? Int, (1...Ports.dynamicEnd).contains(port) else {
+      guard let port = port("port") else {
         return text("port is required and must be 1-65535", error: true)
       }
-      let listening = (arguments["state"] as? String ?? "listening") != "free"
-      let timeout = min(max(arguments["timeout_seconds"] as? Double ?? 30, 0), 120)
+      guard let state = (arguments["state"] ?? "listening") as? String,
+        ["listening", "free"].contains(state),
+        let seconds = arguments["timeout_seconds"] == nil
+          ? 30.0 : number("timeout_seconds")?.doubleValue,
+        seconds.isFinite, seconds >= 0
+      else { return text("Use listening or free and a nonnegative timeout.", error: true) }
+      let listening = state == "listening"
+      let timeout = min(seconds, 120)
       let reached = Ports.wait(for: port, listening: listening, timeout: timeout)
       return text(
         "{\"port\": \(port), \"state\": \"\(listening ? "listening" : "free")\", \"reached\": \(reached)}"
       )
-    default: break
+    case "list_servers":
+      guard arguments["query"] == nil || arguments["query"] is String else {
+        return text("query must be text", error: true)
+      }
+    case "port_owner":
+      guard port("port") != nil else { return text("port must be 1-65535", error: true) }
+    case "stop_server":
+      guard arguments.keys.allSatisfy({ $0 == "target" || $0 == "signal" }) else {
+        return text("Only target and signal are accepted.", error: true)
+      }
+    default: return text("Unknown tool \(name)", error: true)
     }
     do {
       let scan = try scanner.scan(apps: openApplications())
@@ -164,24 +232,25 @@ enum MCPServer {
         let rows = scan.workloads.filter { $0.ports.contains(port) }
         if rows.isEmpty {
           return text(
-            Ports.isListening(port)
-              ? "Port \(port) is in use by a process Bollard cannot inspect: it belongs to root or another user."
-              : "Nothing is listening on \(port).")
+            Ports.isFree(port)
+              ? "No observed owner of port \(port). TCP is available."
+              : "TCP port \(port) is unavailable. Bollard could not verify an owner.")
         }
         return text(try CLI.json(rows))
       case "stop_server":
         guard let target = arguments["target"] as? String else {
           return text("target is required", error: true)
         }
-        let signal: Signal = {
-          switch arguments["signal"] as? String {
-          case "kill": return .kill
-          case "interrupt": return .interrupt
-          default: return .terminate
-          }
-        }()
+        let signal: Signal
+        switch (arguments["signal"] ?? "terminate") as? String {
+        case "kill": signal = .kill
+        case "interrupt": signal = .interrupt
+        case "terminate": signal = .terminate
+        default: return text("Use terminate, interrupt or kill.", error: true)
+        }
         let result = CLI.stop(target, signal, in: scan, agents: false)
-        return text(result.report.joined(separator: "\n"), error: !result.found)
+        return text(
+          result.report.joined(separator: "\n"), error: !result.found || result.stillRunning)
       default:
         return text("Unknown tool \(name)", error: true)
       }

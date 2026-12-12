@@ -81,6 +81,31 @@ struct PolicyTests {
       kind(node, ["node", "/Users/me/invite/astro-notes/remix-paper-/mcp/server.js"]) == "Node.js",
       "paths never classify")
     check(kind(python, ["python3", "-m", "uvicorn", "app:app"]) == "Uvicorn", "module")
+    for (binary, label) in [
+      ("python3.14t", "Python"), ("pypy3", "Python"), ("nodejs", "Node.js"),
+      ("lua-5.5", "Lua"), ("julia", "Julia"), ("ruby3.3.2", "Ruby"),
+    ] {
+      check(program("/opt/bin/" + binary, [binary]).runtime == label, "versioned runtime \(binary)")
+    }
+    for binary in [
+      "node_repl", "nodebook", "python-build", "bunx", "bundle", "bundler", "javaws", "javac",
+      "php-fpm", "lua..5",
+    ] {
+      check(
+        program("/opt/bin/" + binary, [binary]).runtime == nil, "unrelated executable \(binary)")
+    }
+    check(program("/usr/local/bin/bunx", ["bunx", "vite"]).wrapper, "bunx is a runner")
+    check(
+      kind("/usr/bin/java", ["java", "-jar", "game.jar", "--nogui"]) == "Minecraft",
+      "Minecraft's long server flag")
+    for (offset, binary) in [
+      "bedrock_server", "valheim_server", "RustDedicated", "TerrariaServer", "postmaster",
+      "php-fpm",
+    ].enumerated() {
+      let proc = p(Int32(910200 + offset), 1, "/opt/bin/" + binary, [binary])
+      let server = Policy.workloads([proc.pid: proc], listeners: [l(9872, proc.pid)]).first
+      check(server?.section == .servers && server?.url == nil, "no HTTP preview for \(binary)")
+    }
     check(
       kind(python, ["python3", "/x/.venv/bin/uvicorn", "app:app"]) == "Uvicorn", "console script")
     check(kind(python, ["python3", "manage.py", "runserver"]) == "Django", "manage.py runserver")
@@ -98,6 +123,18 @@ struct PolicyTests {
       kind("/usr/bin/ssh", ["ssh", "-N", "-L", "8080:localhost:80", "host"]) == "SSH tunnel",
       "ssh -L")
     check(
+      kind("/usr/bin/ssh", ["ssh", "-fNT", "-L8080:localhost:80", "host"]) == "SSH tunnel",
+      "short forwarding options can be combined")
+    for arguments in [
+      ["ssh", "-oLogLevel=ERROR", "host"], ["ssh", "-o", "LocalCommand=none", "host"],
+      ["ssh", "host", "command", "-N"], ["ssh", "--", "host", "-W"],
+      ["ssh", "-p", "8022", "-L", "8080:localhost:80", "host"],
+    ] {
+      check(
+        Policy.protected(p(801234, 1, "/usr/bin/ssh", arguments)),
+        "options, forwarded ports and remote commands never make an interactive login disposable")
+    }
+    check(
       kind("/usr/bin/java", ["java", "-Xmx4G", "-jar", "server.jar", "nogui"]) == "Minecraft", "jar"
     )
     check(
@@ -113,6 +150,11 @@ struct PolicyTests {
       Program.shellSummary("source /x/snap.sh && eval 'npm run dev' \\< /dev/null && pwd")
         == "npm run dev",
       "agent shell preamble is stripped")
+    check(
+      Program.shellSummary(
+        "# build\nset -euo pipefail\nLOG=/tmp/log\ncd '/some path' && npm run build")
+        == "npm run build",
+      "the summary identifies the job after its shell setup")
   }
   func testWrappersLeadToTheWork() {
     let all: [Int32: Proc] = [
@@ -133,6 +175,18 @@ struct PolicyTests {
     let fan = row(rows, 30)!
     check(fan.ports == [3001, 3002] && fan.members.count == 3, "a fan-out is one workload")
     check(fan.detail == "node a.js & node b.js & wait" && fan.kind.web, "\(fan.detail)")
+    let job: [Int32: Proc] = [
+      33: p(33, 1, python, ["python3", "sweep.py"]),
+      34: p(34, 33, "/bin/bash", ["bash", "check.sh"]),
+      35: p(35, 34, node, ["node", "/x/node_modules/astro/astro.js", "build"]),
+    ]
+    let sweep = Policy.workloads(job, listeners: []).first!
+    check(
+      sweep.kind.name == "Python" && sweep.detail == "sweep.py",
+      "a transient build cannot rename its supervisor")
+    check(
+      Policy.workloads(job, listeners: [l(4321, 35)]).first?.kind.name == "Astro",
+      "a listening child still identifies the server")
   }
   func testAgentsAreRowsWithTheirHelpers() {
     let all: [Int32: Proc] = [
@@ -147,6 +201,7 @@ struct PolicyTests {
     let rows = Policy.workloads(all, listeners: [l(8000, 43)])
     check(rows.count == 3, "\(rows.map(\.root.pid))")
     let waiting = row(rows, 45)!
+    check(waiting.jobTitle == "Shell loop", "row titles never quote an inline shell command")
     check(
       waiting.section == .commands
         && waiting.detail == "until curl -sf localhost:8000; do sleep 5; done"
@@ -177,6 +232,116 @@ struct PolicyTests {
       "a script named like one is not")
     check(
       Policy.agent(p(1, 1, python, ["python3", "-m", "aider"])) == "Aider", "a hosted agent is")
+  }
+  func testDirectAgentJobs() throws {
+    let all: [Int32: Proc] = [
+      901001: p(901001, 1, "/usr/local/bin/codex", ["codex"]),
+      901002: p(901002, 901001, node, ["node", "--watch", "server.js"]),
+      901003: p(901003, 901001, "/opt/homebrew/bin/redis-server", ["redis-server"]),
+      901004: p(901004, 901001, "/usr/bin/java", ["java", "-jar", "game.jar", "nogui"]),
+      901005: p(901005, 901001, node, ["node", "tool-mcp.js"]),
+      901006: p(901006, 901001, "/usr/local/bin/chromedriver", ["chromedriver"]),
+      901007: p(901007, 901001, "/usr/local/bin/postgres", ["postgres"]),
+    ]
+    let rows = Policy.workloads(
+      all,
+      listeners: [
+        l(4173, 901002), l(6379, 901003), l(25565, 901004), l(5432, 901007),
+      ])
+    let expected: [Int32] = [901001, 901005, 901006]
+    guard let agent = row(rows, 901001) else { throw SafetyError("Missing CLI agent.") }
+    check(agent.members.map(\.pid) == expected, "only actual agent tools stay attached")
+    check(
+      try Policy.validate(agent, live: all).map(\.pid) == expected,
+      "independent services and watched sites are never part of ending an agent")
+    check(
+      row(rows, 901002)?.pagePorts == [4173] && row(rows, 901002)?.jobTitle == "server.js",
+      "a watched project file with a TCP listener remains previewable")
+    for pid: Int32 in [901003, 901004, 901007] {
+      check(
+        row(rows, pid)?.section == .servers && row(rows, pid)?.pagePorts.isEmpty == true,
+        "non-web service \(pid) is separate without a browser link")
+    }
+  }
+  func testCodexDesktopIsInspectOnly() throws {
+    let app = "/Applications/ChatGPT.app/Contents"
+    let embedded = "\(app)/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+    let standalone = "/usr/local/bin/codex"
+    var all: [Int32: Proc] = [
+      100001: p(100001, 1, "\(app)/MacOS/ChatGPT", ["ChatGPT"]),
+      100002: p(100002, 100001, embedded, ["codex", "app-server"]),
+      100003: p(100003, 100001, embedded, ["codex", "exec-server"]),
+      100004: p(100004, 100002, "/bin/zsh", ["zsh", "-c", "python3 -m http.server"]),
+      100005: p(100005, 100004, python, ["python3", "-m", "http.server"]),
+      100006: p(100006, 1, standalone, ["codex"]),
+      100007: p(100007, 1, standalone, ["codex", "app-server"]),
+      100008: p(100008, 1, "/Users/me/Applications/Codex.app/Contents/MacOS/Codex", ["Codex"]),
+    ]
+    let tools: [Int32: String] = [
+      101000: "/System/Library/PrivateFrameworks/Safari.framework/safaridriver",
+      101001: "/Applications/Xcode.app/Contents/Developer/usr/bin/mcpbridge",
+      101002: "\(app)/Resources/node_repl",
+    ]
+    for pid in Int32(101000)..<101200 {
+      let path = tools[pid] ?? node
+      all[pid] = Proc(
+        pid: pid, parent: 100002, path: path, args: [path, "tool-mcp.js"], memory: 1000)
+    }
+    all[101201] = p(101201, 101002, "\(app)/Resources/cua_node/bin/node", ["node"])
+    all[101202] = p(
+      101202, 100001,
+      NSHomeDirectory() + "/Library/Application Support/Codex/artifact-sessions/runtime/bin/node",
+      ["node"])
+    let rows = Policy.workloads(
+      all,
+      listeners: [
+        l(8000, 100005), l(9222, 101000),
+        Listener(port: 0, pid: 101202, transport: .unix, path: "/tmp/render.sock"),
+      ], apps: [100001, 100008])
+    let service = row(rows, 100002)!
+    check(
+      service.members.contains { $0.pid == 101201 }
+        && row(rows, 100001)?.endpoints == ["/tmp/render.sock"],
+      "nested Node REPL processes and the artifact renderer are accounted for by the appropriate protected host"
+    )
+    check(
+      rows.count == 7 && service.name == "Codex app server" && service.section == .agents
+        && service.detail == "200 helpers" && service.memory == 200_000 && service.ports == [9222],
+      "one shared server owns its helpers and no shell workloads")
+    check(
+      rows.filter { $0.members.contains { $0.pid == 101000 } }.map(\.id) == [service.id],
+      "a helper PID only resolves to the protected host")
+    check(
+      Set(Policy.killSet(100002, all).excluded.map(\.pid)) == Set(tools.keys),
+      "protected helpers count toward memory but never become signal targets")
+    for pid: Int32 in [100001, 100002, 100003, 100007, 100008] {
+      var protected = row(rows, pid)!
+      check(protected.blocked != nil, "the desktop and shared services are inspect-only")
+      protected.blocked = nil
+      do {
+        try Policy.validate(protected, live: all)
+        fatalError("live validation allowed a shared Codex process")
+      } catch is SafetyError {}
+    }
+    check(
+      Policy.protected(p(100009, 1, embedded, ["codex"])),
+      "an embedded CLI is protected without a subcommand")
+    check(
+      Policy.protected(p(100010, 1, standalone, ["codex", "-c", "a=b", "app-server"])),
+      "a shared service remains protected with a config override")
+    check(
+      row(rows, 100001)?.detail == "Codex desktop" && row(rows, 100008)?.section == .apps
+        && row(rows, 100003)?.name == "Codex execution server",
+      "the desktop app and its services have distinct rows")
+    let server = row(rows, 100004)!
+    check(
+      server.section == .servers && server.origin == "Codex" && server.blocked == nil,
+      "the shell server remains independently controllable")
+    check(
+      try Policy.validate(server, live: all).map(\.pid) == [100004, 100005], "only that server")
+    let cli = row(rows, 100006)!
+    check(cli.section == .agents && cli.blocked == nil, "a standalone CLI session stays separate")
+    check(try Policy.validate(cli, live: all).map(\.pid) == [100006], "only the standalone session")
   }
   func testApplicationsAndTheirHelpers() {
     let app = "/Applications/Foo.app/Contents"
@@ -216,6 +381,10 @@ struct PolicyTests {
       job.section == .background && job.name == "repo" && job.detail == "job.py",
       "a runtime shipped inside a bundle runs the user's code: \(job.name) \(job.detail)")
     check(row(rows, 56)?.blocked == "Bollard never quits a macOS system process.", "Terminal")
+    let open = Policy.workloads(all, listeners: [l(8080, 59)], apps: [58])
+    check(
+      row(open, 58)?.members.map(\.pid) == [58] && row(open, 59)?.section == .servers,
+      "an open editor and the server it launched remain separate")
   }
   func testOpenApplicationsAreListed() {
     let all: [Int32: Proc] = [
@@ -243,6 +412,29 @@ struct PolicyTests {
     check(
       row(rows, 63)?.blocked == "Bollard never quits a terminal or editor.", "a terminal cannot")
     check(Policy.protection(all[60]!) != nil, "and none of them is ever signalled as a process")
+  }
+  func testOpenApplicationsKeepTheirOwnTrees() throws {
+    let all: [Int32: Proc] = [
+      65: p(65, 1, "/bin/bash", ["bash", "run.sh"]),
+      66: p(66, 65, "/Applications/Foo.app/Contents/MacOS/Foo", ["Foo"]),
+      67: p(67, 66, "/Applications/Viewer.app/Contents/MacOS/Viewer", ["Viewer"]),
+      68: p(68, 67, "/Applications/Viewer.app/Contents/Helpers/preview", ["preview"]),
+      69: p(69, 1, "/tmp/Viewer", ["Viewer"]),
+    ]
+    let rows = Policy.workloads(all, listeners: [l(9000, 68)], apps: [66, 67, 69])
+    check(
+      Set(rows.filter { $0.section == .apps }.map(\.root.pid)) == [66, 67, 69],
+      "nested apps and unbundled open processes are listed")
+    check(
+      row(rows, 67)?.members.map(\.pid) == [67, 68] && row(rows, 67)?.ports == [9000]
+        && rows.flatMap(\.members).count == all.count,
+      "each app owns just its helpers and ports")
+    check(
+      try Policy.validate(row(rows, 65)!, live: all).map(\.pid) == [65],
+      "a script that launched an open app leaves it alone")
+    check(
+      try Policy.validate(row(rows, 66)!, live: all).map(\.pid) == [66],
+      "a nested app is also outside its parent's live kill set")
   }
   func testTerminalSessionsAreNotWorkloads() {
     func foreground(_ id: Int32, _ path: String, _ args: [String]) -> Proc {
@@ -310,6 +502,18 @@ struct PolicyTests {
     check(
       row(rows, 83)?.name == "tools" && row(rows, 83)?.detail == "relay.py", "named by its script")
     check(row(rows, 84)?.name == "dev.me.thing", "or by its launchd label when it has no place")
+    let service = p(
+      87, 1, "/opt/homebrew/Cellar/jackett/1/libexec/jackett", ["jackett"],
+      cwd: "/opt/homebrew/Cellar/jackett/1/libexec")
+    let jackett = Policy.workloads(
+      [87: service], listeners: [l(9117, 87)], labels: [87: "sh.brew.jackett"],
+      checkout: { _ in Checkout(name: "homebrew", branch: "main") }
+    ).first!
+    check(
+      jackett.name == "jackett" && jackett.brewService == "jackett" && jackett.branch == nil
+        && jackett.cautions.first?.contains("Homebrew service jackett") == true,
+      "the formula identifies a service even when its installation lives inside Homebrew's checkout"
+    )
   }
   func testSocketOwnersAndOrigins() {
     var orphan = p(92, 1, node, ["node", "server.js"])
@@ -337,8 +541,13 @@ struct PolicyTests {
     let api = p(95, 10, node, ["node", "server.js"], cwd: "/Users/me/shop/packages/api")
     let rows = Policy.workloads(
       [10: shell, 95: api], listeners: [l(3000, 95)],
-      checkout: { $0.hasPrefix("/Users/me/shop") ? Checkout(name: "shop", branch: "main") : nil })
-    check(rows[0].name == "shop" && rows[0].branch == "main", "named for its repository")
+      checkout: {
+        $0.hasPrefix("/Users/me/shop")
+          ? Checkout(name: "shop", branch: "main", directory: "/Users/me/shop") : nil
+      })
+    check(
+      rows[0].name == "shop" && rows[0].branch == "main"
+        && rows[0].projectDirectory == "/Users/me/shop", "named and grouped by its repository")
   }
   func testValidateTracksLiveTree() throws {
     let root = p(20, 10, "/opt/homebrew/bin/node", ["node", "server.js"])
@@ -356,10 +565,32 @@ struct PolicyTests {
     check(
       try Policy.validate(w, live: live).map(\.pid) == [20, 21, 22],
       "new descendant joins the kill set")
+    for child in [
+      p(22, 20, "", ["node"]), p(22, 20, node, []),
+      Proc(pid: 22, parent: 20, parentUnique: 9191, path: node, args: ["node", "other.js"]),
+    ] {
+      live[22] = child
+      check(
+        (try? Policy.validate(w, live: live)) == nil,
+        "unverified descendant stops the entire request")
+    }
+    live[22] = p(
+      22, 20, "/Applications/Third.app/Contents/XPCServices/job.xpc/Contents/MacOS/job", ["job"])
+    check(
+      try Policy.validate(w, live: live).map(\.pid) == [20, 21],
+      "XPC services stay outside signal targets")
+    live[22] = p(
+      22, 20, "/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild", ["xcodebuild"])
+    check(
+      (try? Policy.validate(w, live: live)) == nil, "a build started after discovery vetoes a stop")
     live = all
     live[23] = p(23, 20, "/usr/local/bin/claude", ["claude"])
     check(
-      try Policy.validate(w, live: live).map(\.pid) == [20, 21], "new protected child is skipped")
+      Policy.killSet(w.root.pid, live).members.map(\.pid) == [20, 21],
+      "new protected child is skipped")
+    check(
+      (try? Policy.validate(w, live: live)) == nil,
+      "even the old supervisor cannot be stopped while it is hosting the new agent")
     live = all
     live[20] = Proc(
       pid: 20, parent: 10, start: 2, unique: 22, version: 2, path: root.path, args: root.args)
@@ -424,9 +655,11 @@ struct PolicyTests {
       """.write(to: config, atomically: true, encoding: .utf8)
     }
     try write(sha)
+    let original = Controllers.file
+    defer { Controllers.file = original }
     Controllers.file = config
     let proc = Proc(
-      pid: 70, parent: 10, path: "/opt/homebrew/bin/python3", cwd: dir.path,
+      pid: 70, parent: 10, parentUnique: 10, path: "/opt/homebrew/bin/python3", cwd: dir.path,
       args: ["python3", dir.appendingPathComponent("control.py").path, "run"])
     check(Controllers.match(proc) == nil, "wrong fingerprint is not trusted")
     let real = sha256Text(script)
@@ -436,16 +669,62 @@ struct PolicyTests {
     check(
       matched?.label == "Test controller" && matched?.stopTimeout == 5,
       "matching fingerprint is trusted")
+    for argument in ["control.py", "./control.py"] {
+      let relative = p(70, 10, python, ["python3", argument, "run"], cwd: dir.path)
+      check(Controllers.match(relative) == matched, "resolve the script in the job's directory")
+    }
+    let other = p(70, 10, python, ["python3", "other.py", "run"], cwd: dir.path)
+    check(Controllers.match(other) == nil, "a different script in the same folder is not trusted")
     let server = Proc(
-      pid: 71, parent: 70, path: "/usr/bin/java", cwd: dir.path,
+      pid: 71, parent: 70, parentUnique: 70, path: "/usr/bin/java", cwd: dir.path,
       args: ["java", "-jar", "server.jar", "nogui"])
-    let rows = Policy.workloads([10: shell, 70: proc, 71: server], listeners: [l(25565, 71)])
+    let direct = [10: shell, 70: proc, 71: server] as [Int32: Proc]
+    let listeners = [l(25565, 71)]
+    let rows = Policy.workloads(direct, listeners: listeners)
     check(
       rows.count == 1 && rows[0].root.pid == 70 && rows[0].controller != nil,
       "server promotes to its controller")
     check(
       rows[0].provenance == "Test controller" && rows[0].cautions.isEmpty,
       "\(rows[0].provenance) \(rows[0].cautions)")
+    check(
+      try Controller.reviewedTargets(rows[0], live: direct).count == 2,
+      "a verified controller still tracks all children through shutdown")
+    let wrapper = p(72, 1, "/bin/bash", ["bash", "supervise.sh"], cwd: dir.path)
+    let child = Proc(
+      pid: 70, parent: 72, parentUnique: 72, path: python, cwd: dir.path,
+      args: ["python3", "control.py", "run"])
+    let nested: [Int32: Proc] = [72: wrapper, 70: child, 71: server]
+    Controllers.file = dir.appendingPathComponent("no-controllers.json")
+    let prior = Policy.workloads(nested, listeners: listeners)[0]
+    let priorDirect = Policy.workloads(direct, listeners: listeners)[0]
+    check(
+      prior.root.pid == wrapper.pid && prior.canBatchStop
+        && (try? Controller.reviewedTargets(prior, live: nested))?.count == 3,
+      "an ordinary wrapper is eligible before a controller is declared")
+    Controllers.file = config
+    let hosted = Policy.workloads(nested, listeners: listeners)
+    check(
+      row(hosted, wrapper.pid)?.blocked != nil && row(hosted, wrapper.pid)?.canBatchStop == false,
+      "a wrapper cannot stop its controller and server together")
+    check(
+      (try? Policy.validate(prior, live: nested)) == nil
+        && (try? Controller.reviewedTargets(prior, live: nested)) == nil
+        && (try? Policy.validate(priorDirect, live: direct)) == nil,
+      "a new declaration vetoes both ordinary and reviewed stops until refreshed")
+    let app = p(73, 1, "/Applications/Studio.app/Contents/MacOS/Studio", ["Studio"])
+    let open = [app.pid: app]
+    let appRow = Policy.workloads(open, listeners: [], apps: [app.pid])[0]
+    try Policy.validateAppQuit(appRow, live: open)
+    var running = nested
+    running[app.pid] = app
+    running[wrapper.pid]?.parent = app.pid
+    running[wrapper.pid]?.parentUnique = app.identity.unique
+    let appRows = Policy.workloads(running, listeners: listeners, apps: [app.pid])
+    check(
+      row(appRows, app.pid)?.blocked != nil
+        && (try? Policy.validateAppQuit(appRow, live: running)) == nil,
+      "quitting a host app cannot bypass a nested controller")
     try "print('changed')\n".write(
       to: dir.appendingPathComponent("control.py"), atomically: true, encoding: .utf8)
     var threw = false
@@ -453,6 +732,11 @@ struct PolicyTests {
       threw = true
     }
     check(threw, "an edited controller script is refused")
+    let changed = Policy.workloads(direct, listeners: listeners)[0]
+    check(
+      changed.controller == nil && changed.blocked != nil && !changed.canBatchStop
+        && (try? Policy.validate(prior, live: nested)) == nil,
+      "refreshing an edited script cannot silently revert to whole-tree signals")
   }
   func testPanelWithinEveryScreen() {
     for screen in [
@@ -482,6 +766,9 @@ struct PolicyTests {
       ],
       "rates fit four characters: \([0, 840_000, 1_240_000, 15_300_000, 999_600_000, 1_100_000_000].map(compactBytes))"
     )
+    check(SystemSampler.increment(0xffff_fc00, 1024) == 2048, "wrapped network counter")
+    check(SystemSampler.increment(850_000, 10) == 0, "interface reset")
+    check(SystemSampler.increment(154_967_897_488, 154_967_897_900) == 412, "64-bit traffic")
     let sampler = SystemSampler()
     Thread.sleep(forTimeInterval: 0.3)
     let system = sampler.sample()
@@ -503,7 +790,7 @@ struct PolicyTests {
       at: repo.appendingPathComponent("src/deep"), withIntermediateDirectories: true)
     check(
       Git.read(repo.appendingPathComponent("src/deep").path)
-        == Checkout(name: "repo", branch: "main"),
+        == Checkout(name: "repo", branch: "main", directory: repo.path),
       "repository and branch from a subdirectory")
     let worktree = root.appendingPathComponent("feature-wt")
     try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
@@ -513,25 +800,63 @@ struct PolicyTests {
       to: repo.appendingPathComponent(".git/worktrees/feature/HEAD"), atomically: true,
       encoding: .utf8)
     check(
-      Git.read(worktree.path) == Checkout(name: "repo", branch: "feature/login"),
+      Git.read(worktree.path)
+        == Checkout(name: "repo", branch: "feature/login", directory: worktree.path),
       "a linked worktree goes by its repository's name")
     try "0123456789abcdef0123456789abcdef01234567\n".write(
       to: repo.appendingPathComponent(".git/HEAD"), atomically: true, encoding: .utf8)
     check(Git.read(repo.path)?.branch == "01234567", "detached HEAD shows a short sha")
     check(Git.read(root.path) == nil, "no checkout")
+    let main = root.appendingPathComponent("Atlas/main", isDirectory: true)
+    let linked = root.appendingPathComponent("Atlas/worktrees/login", isDirectory: true)
+    let fm = FileManager.default
+    try fm.createDirectory(at: main.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try fm.moveItem(at: repo, to: main)
+    check(Git.read(main.path)?.name == "main", "keep an ordinary repository called main")
+    try fm.createDirectory(at: linked, withIntermediateDirectories: true)
+    try Data("gitdir: ../../main/.git/worktrees/feature\n".utf8).write(
+      to: linked.appendingPathComponent(".git"))
+    check(Git.read(main.path)?.name == "Atlas", "shared repository folder names the main checkout")
+    check(
+      Git.read(linked.path)
+        == Checkout(name: "Atlas", branch: "feature/login", directory: linked.path),
+      "worktree keeps its own branch and exact directory")
+    let head = main.appendingPathComponent(".git/HEAD")
+    try Data(repeating: 65, count: 8193).write(to: head)
+    check(Git.read(main.path) == nil, "reject oversized checkout metadata")
+    try fm.removeItem(at: head)
+    guard mkfifo(head.path, 0o600) == 0 else { throw SafetyError("Could not create fixture pipe.") }
+    check(Git.read(main.path) == nil, "a checkout pipe never blocks the scanner")
   }
 }
 
 @main struct Checks {
-  static func main() throws {
+  static func main() {
+    do { try runChecks() } catch {
+      FileHandle.standardError.write(
+        Data("BollardChecks failed. \(error.localizedDescription)\n".utf8))
+      exit(1)
+    }
+  }
+  private static func runChecks() throws {
+    if CommandLine.arguments.contains("--auto-clean-only") {
+      try autoCleanChecks()
+      return
+    }
     let t = PolicyTests()
     t.testEveryLongLivedTreeIsAWorkload()
     t.testOneShotCommandsSettleFirst()
     t.testProgramsAreNamedNotGuessed()
     t.testWrappersLeadToTheWork()
     t.testAgentsAreRowsWithTheirHelpers()
+    try t.testDirectAgentJobs()
+    try t.testCodexDesktopIsInspectOnly()
     t.testApplicationsAndTheirHelpers()
+    try applicationChecks()
+    try privacyChecks()
+    print("Private command and history checks passed")
     t.testOpenApplicationsAreListed()
+    try t.testOpenApplicationsKeepTheirOwnTrees()
     t.testTerminalSessionsAreNotWorkloads()
     t.testLaunchdJobs()
     t.testSocketOwnersAndOrigins()
@@ -541,12 +866,16 @@ struct PolicyTests {
     t.testTextHelpers()
     t.testPanelWithinEveryScreen()
     try t.testGitCheckouts()
+    try workspaceChecks()
+    try processReadingChecks()
+    browserChecks()
     try t.testDeclaredControllers()
     portChecks()
     try binaryChecks()
-    print("17 policy checks passed")
+    print("19 policy checks passed")
     if !CommandLine.arguments.contains("--policy-only") {
       try ownListenerChecks()
+      try browserSocketChecks()
       try socketParityChecks()
       try liveChecks()
       try serviceChecks()

@@ -1,131 +1,140 @@
-# Bollard reference
+# Bollard 4 reference
 
-The details behind the [README](../README.md), for 3.0.0.
+Bollard is a status item. The small **4** and **⌃⌥⇧B** identify the separate preview build. The regular bundle uses **⌃⌥B**. Right-click either 4.0 status item to jump straight to Previews.
 
-## Lanes
+## Finding a job
 
-Bollard lists every long-lived process tree that belongs to you, unless it is part of macOS, part of an application, or a terminal session you are sitting in. Recognising a program only improves its label.
+Activity groups your work into servers, background jobs, agents, agent commands, apps, simulators and system tools. Open a row to see its process tree, resources, listening endpoints, project, branch, launch context and available actions. Agent commands and system tools start collapsed. Expand them or search across them. Recent lists replayable servers that went away.
 
-- **Servers** are anything with a TCP or UDP port. Each row shows the project (its repository's name), what it runs (`next dev`, `worker.py`, `-m http.server`), port chips, the branch, who started it (Claude Code, Codex, Cursor, Terminal, launchd and others), memory, and CPU while it is busy.
-- **Background** is the same without a port. Scripts, workers, watchers, tunnels, launch agents. Unix-domain sockets are shown in the detail. Orphans are marked.
-- **Agent commands** is what an agent is running through its shell right now without a port: test runs, builds, the loops it waits in. Collapsed until you open it.
-- **Agents** are coding-agent sessions, with the helpers each started directly (its MCP servers) counted and summed into its memory.
-- **Apps** are the applications you have open, with their own icons, plus any other application that listens on a port. Helpers merge into their application, and Quit goes through the app. Terminals and editors are listed and never quit.
-- **System & tools** are macOS services that listen. They are shown and never signalled.
-- **Recent** holds servers that went away, with Launch to run them again in Terminal with the same command and directory.
-
-A quiet command has to live three seconds before it is listed, so one-shot commands do not flicker through. An orange port and antenna mean the port is bound to all interfaces and reachable from your network, and the count in the menu bar turns orange too.
-
-Pills under the search box filter by launcher. With a filter active, Stop All stops only that launcher's servers. A server that outlives the shell or agent that started it still says where it came from.
-
-## Actions
-
-Hover a row for Stop and click twice to confirm (hold ⌥ for Force Quit). Right-click for everything else. Expand a row for the command, directory, listeners, cautions, the process tree with per-process actions, and the buttons.
-
-| Action | What it does |
-|---|---|
-| Stop | SIGTERM to the kill set, then waits 4 s. Survivors are reported and Force Quit is offered. |
-| Force Quit | SIGKILL, then waits 1.5 s. |
-| Interrupt | SIGINT, like Ctrl-C. |
-| Restart | Stops the workload, then reruns the recorded command in a new Terminal window. |
-| Unload | Removes a user launch agent with `launchctl bootout`. Homebrew services use `brew services stop`. |
-| Stop all, Force quit all | In the ⋯ menu, scoped by the launcher filter. |
+- A bare number matches an exact PID or port. `:3000` matches only that port in Activity. Ordinary words narrow results together.
+- The menu inside the search field selects the sort order and launcher. An active launcher can be removed with one click.
+- Pinning puts a job first and keeps it out of batch actions. The key includes its directory, executable and a fingerprint of its arguments. Earlier directory-wide pins are honoured until removed.
+- Selecting a graph shows the largest jobs by CPU or memory, or the listening ports. Use **Processes** on a CPU or memory graph for a read-only list of your own processes and macOS services. These readings come from ps and use its CPU estimate and resident memory. They can differ from workload samples, which measure CPU between scans and sum physical footprints. The activity meter combines all cores. One fully used core counts as 100% in the process list. Select the same graph again to return.
+- Projects groups jobs by checkout, then by working directory when a checkout is unavailable. Separate worktrees remain separate. Use the group menu for Finder, a directory copy or a review of eligible jobs.
+- A port with an orange antenna is bound to all interfaces. Other settings, including a firewall, can still restrict access. Non-page ports copy their number instead of opening a browser.
 
 | Key | Action |
-|---|---|
-| ⌃⌥B | Open the panel from anywhere, search field focused |
-| ↑ ↓ | Select |
-| ⏎ | Open in the browser |
-| ⌘⌫ | Stop |
-| ⌘⇧⌫ | Force quit |
-| ⌘O | Open |
-| ⌘P | Pin |
-| ⌘R | Refresh |
-| Esc | Close |
+| --- | --- |
+| ⌘1 through ⌘5 | Activity, Previews, Sessions, Projects, Review |
+| ⌘F | Focus search |
+| ⌘L | Go to Previews and enter a local address such as `:5173/gallery` |
+| ↑ ↓ | Move through results |
+| Return | Open the selected or first site, gallery, conversation or job |
+| ⌘I | Inspect the selected row or go back |
+| ⌘O | Open a server, open the selected preview in Safari or jump to the focused conversation |
+| ⌘P | Pin or unpin the selected job |
+| ⌘R | Request a fresh scan |
+| ⌘⌫ | Arm Stop for the selection, press again to confirm |
+| ⌘⇧⌫ | Arm Force Quit for the selection, press again to confirm |
+| Esc | Cancel the pending action, go back, clear the filter or close the panel |
+| ⌘W | Close a preview window |
 
-## Kill set and safety
+### When the Mac feels slow
 
-The kill set is the root's tree minus protected processes and their subtrees. Protected processes are launchd, Bollard itself and whatever it is running under, other users' processes, macOS system paths, terminals and editors, login and session processes, interactive shells and the full-screen programs in them, and game clients.
+A high thread count alone can be normal. Open a row to compare its total OS threads with the ones the kernel reports as runnable. A plus sign means some processes could not be measured. Activity points to the group with the most runnable threads when at least twice the logical core count and at least 16 are runnable in one sample. Review also lists these groups. These counts change during the scan. Use the CPU graph and the one-minute load average for context. A load average is a count, not a percent.
 
-Rows carry cautions instead of refusals. Examples are a launchd label that may restart the process, protected descendants that will be left running, and a suspended process that is resumed first.
+Bollard groups each active Simulator runtime under its own launcher. Its apps and services are read-only. When two runtime processes identify the same booted device, or the launcher identifies it, the group can show its device name. The **Simulators** section in Previews can take a frame from that specific device on request. Bollard decodes the frame and removes the private temporary file before showing it. Refresh with **⌘R**. Bollard never boots a device, sends input to it or shuts it down.
 
-Ending an agent session ends the agent and its helpers. Servers it launched through its shell are their own rows and keep running. `bollard --stop <name>` never matches an agent session (use its PID), and the MCP server never ends one.
+## Seeing an agent’s work
 
-Every signal goes through `proc_signal_with_audittoken` after re-reading start time, unique id and generation, so a reused PID is never signalled. The live tree is re-derived before signalling. New descendants are included, exited ones skipped, and a changed command or owner aborts the stop.
+**Previews** brings four sources together.
+
+1. Local site candidates come from a server’s listening TCP sockets and program metadata. Control and inspector ports are filtered where recognized. Bollard can associate recent loopback connections with Safari, WebKit and Chromium-family clients. A browser label lasts up to two minutes for the same workload. It describes a connection, not a confirmed page. The scanner makes no HTTP requests.
+2. An explicit `--preview` or MCP `share_preview` handoff preserves the route or a path to an image. The shelf holds up to 24 local references for 24 hours in `~/Library/Application Support/Bollard/Previews/`. Expired references disappear from the list and are pruned on the next read or update. The regular and preview builds share this shelf. Removing an entry leaves the file and process alone. Supply HTTP(S) loopback URLs or absolute paths to local PNG, JPEG or WebP images. Omit private parameters and sensitive titles. The app rejects recognizable authorization parameters and credentials, but cannot recognize every secret.
+3. Recent screenshots come from project folders and one level of nested run directories (up to eight per project) in `~/Pictures/Screenshots`. Discovery is bounded and limited to recent local files owned by your account. It skips loose files, hidden items, symlinks and cloud placeholders. It shows up to 12 images per project from up to 12 projects in the past day. Images are checked again before decoding. Use **Show Recent Project Screenshots** to turn this off. The gallery follows new files and replacements while its window has focus. Step back to pause, or use **Follow Latest** (⌘L) to catch up.
+4. A booted Apple Simulator with a verified device ID offers an on-demand frame. This requires the active Xcode toolchain and a simulator display that supports screenshots.
+
+Click a site or press Return for WebKit. Each window uses nonpersistent browser data, with back, forward, reload, three viewport widths (⌘1, ⌘2, ⌘3 for Fit, 768 pt and 390 pt) and a Safari handoff (⌘O). Press ⌘L to edit the route, ⌘D to save it and ⇧⌘C to copy it. A saved site is tied to its listener when resolved. If another job takes the port, share a fresh link. Top-level navigation is confined to the original scheme, host and port. Subresources and embedded content can make requests. A narrow window tests viewport width, not iOS device emulation. The Safari button uses your installed Safari. Safari Technology Preview appears in the row menu when installed. Neither route attaches to an agent’s browser or copies its cookies. If a preview is stale, check the server or ask the agent to share a fresh screenshot.
+
+**Sessions** lists available Codex conversation families and local agent processes. The Codex desktop and its shared services are inspect-only. A verified writer descriptor establishes the host association. Indexed read-only lookups use local titles, family links, working directories and the latest reported turn state. They do not read conversation bodies. Missing metadata stays unknown. The local schema can change between Codex releases. Turn off **Show Agent Conversation Details** to skip this discovery. The open action uses the [Codex thread link](https://learn.chatgpt.com/docs/app/commands).
+
+A helper group is one direct child and its descendants. Attribution requires an unambiguous thread ID. A directory match alone is insufficient. Shared helpers stay under the host. A Claude Code session record is accepted only when the PID and start time agree. A completed turn, a failed turn and an archive flag describe conversation state. None establishes that an operating-system process has exited.
+
+A completed conversation stays visible when a site is still live or a linked helper has sustained activity. A newly failed turn moves up until inspected. Bollard only flags a failure this way after observing a running turn on the same host or, if a host is unavailable, the same surviving tagged job. A search or status filter preserves the parent as context and focuses the matching thread. Use **Copy Codex Link** to return to the focused conversation later.
+
+### T3 Code
+
+T3 Code marks its [agent commands](https://github.com/pingdotgg/t3code/blob/f9d13c18876182b75f222fa2b672eeb7ce415a7e/apps/server/src/preview/PortScanner.ts#L82-L86) and [terminal jobs](https://github.com/pingdotgg/t3code/blob/f9d13c18876182b75f222fa2b672eeb7ce415a7e/apps/server/src/terminal/Manager.ts#L1957-L1977) with a thread ID. Bollard recognizes the marker even after a shell exits. A single ID must agree across the job. A mixed process tree or shared host is never assigned to one T3 thread.
+
+When conversation details are enabled, Bollard looks up only marked jobs in the local T3 v2 thread and latest-run indexes. It uses title, provider, branch, archive and settlement state, run status, and the local environment ID to form a [T3 desktop link](https://github.com/pingdotgg/t3code/blob/f9d13c18876182b75f222fa2b672eeb7ce415a7e/packages/shared/src/promptLinks.ts#L234-L267). The T3 and Codex IDs stay separate. If the schema, index or environment cannot be verified, the corresponding details or link stay unavailable. No transcript search, T3 service connection or remote environment support is required. An explicit marker is a display hint and never grants permission to stop anything.
+
+## Review and cleanup
+
+Review surfaces likely leftovers, duplicate commands, sustained activity and protected hosts with many low-CPU helpers. A warning can indicate a legitimate build. Inspect the linked job before deciding. The warning thresholds are at least 50% of a CPU core for 30 seconds or growth of at least 32 threads over at least three increases in two minutes, reaching 64 threads or more. Memory growth requires at least three increases of 16 MiB or more within two minutes, totaling at least 512 MiB and 25% of the baseline. Gaps over 90 seconds reset the activity evidence.
+
+Auto Clean builds a proposal. It requires a recognized helper observed as a direct child of an agent, an observed owner exit, reparenting to PID 1, at least one minute detached, and sustained CPU below 0.5% for every member. Runnable threads, rising thread counts and memory steps of at least 16 MiB also interrupt the quiet period. There must be no listeners, attached terminal, T3 terminal marker, foreground member, protected or pinned descendant, active controller, launch service or thread-growth warning. Restarting Bollard discards that evidence. Jobs already detached when Bollard starts need manual inspection.
+
+Manual batch review accepts eligible unmanaged servers and background jobs. The review shows the proposed roots and total process count. Confirmation rechecks pins, process identities, ownership, arguments, membership, listeners and launch labels. For a surviving agent helper, it also checks recent CPU time just before signalling. Stale samples, siblings that woke up and changed trees are refused. Batch progress reports the actual outcome. Estimated memory is never a guarantee of how much RAM will be released.
+
+### Per-job controls
+
+- Stop sends SIGTERM and normally waits four seconds. Interrupt uses SIGINT. Force Quit sends SIGKILL and waits 1.5 seconds. Unsaved work may be lost. Apps in the menu use native quit requests.
+- A normal single-job stop follows the current tree under its verified root. Protected branches and their descendants stay out. A reviewed batch requires the exact reviewed tree. Each process signal uses `proc_signal_with_audittoken` and rechecks the process generation. A suspended process may first be resumed.
+- Eligible standalone agents require deliberate inspection. Servers they launched as separate jobs remain separate. A helper PID or port cannot select its host. The app, execution service and shared app server for Codex are protected.
+- Restart stops the job, then opens the original command and directory in a new Terminal window. It does not preserve the source shell’s environment. Inline source, recognizable sensitive flags, oversized arguments and unavailable commands are excluded from replay. Recent stores up to 15 replayable entries in local history. Forget removes an entry.
+- Unloading a service checks the user’s active launchd label first. Ordinary agents use `launchctl bootout`. Homebrew services use `brew services stop`. Stopping a process without unloading its service can let launchd restart it.
 
 ## Command line
 
 ```sh
-bollard                        # the app
-bollard --list [query]         # every lane, optionally filtered
-bollard 3000                   # who owns port 3000
-bollard --json [query]         # the same as JSON
-bollard --stop <port|pid|name> # SIGTERM, wait 4 s, exit 2 if still running
-bollard --interrupt <target>   # SIGINT
-bollard --kill <target>        # SIGKILL
-bollard --free-port [start]    # first free port from start (default 3000), exit 3 if none
-bollard --wait-port <port> [s] # wait until the port accepts connections, exit 2 on timeout
-bollard --wait-free <port> [s] # wait until the port can be bound again, exit 2 on timeout
-bollard --mcp                  # MCP server on stdio
-bollard --login-status         # launch-at-login state
+bollard
+bollard --version
+bollard --list [query]
+bollard --json [query]
+bollard :3000
+bollard --preview <url-or-absolute-image-path> [title]
+bollard --stop <target>
+bollard --interrupt <target>
+bollard --kill <target>
+bollard --free-port [start]
+bollard --wait-port <port> [seconds]
+bollard --wait-free <port> [seconds]
+bollard --mcp
+bollard --login-status
 ```
 
-Exit codes are 0 for success, 1 for bad usage, 2 for still running or timed out, and 3 for nothing matched.
+Use `:3000` or `port:3000` to target the verified listener and `pid:1234` to target a workload root. Exact project names and bare numbers must be unambiguous. Standalone agents and apps require an explicit root PID. Exit codes are 0 for success, 1 for usage or other errors, 2 for refusal, survivors or timeout and 3 for a stop, interrupt or kill with no match or for no available port. An empty listing succeeds. Free-port discovery starts at 3000 by default. Waits default to 30 seconds.
 
-`bollard --json` is the stable shape. Each row includes `name`, `runs`, `kind`, `section`, `pid`, `ports`, `listeners` (with `transport`), `sockets`, `provenance`, `origin`, `branch`, `directory`, `command`, `cautions`, `blocked`, `launchd` and `url`. `url` is `http://localhost:<port>` for web servers and `null` otherwise.
+`--json` returns rows with `name`, `runs`, `kind`, `section`, `pid`, `processes`, `ports`, `listeners`, `sockets`, `provenance`, `origin`, `branch`, `directory`, `command`, `cautions`, `blocked`, `launchd`, `exposed`, `orphan`, `url`, `memory` (resident bytes), `footprint`, `threads`, `runnableThreads`, `threadsMeasuredProcesses`, `threadsComplete`, `cpu` and `uptime`. A single scan lacks a previous CPU sample. Private or opaque commands can be empty. Treat the output as local diagnostic data.
 
 ## MCP server
 
-`bollard --mcp` speaks the Model Context Protocol over stdio with five tools.
+`bollard --mcp` speaks JSON-RPC over stdio. The six tools are `list_servers`, `port_owner`, `free_port`, `wait_for_port`, `share_preview` and `stop_server`. MCP will not quit apps or end agent sessions. The wait timeout is capped at 120 seconds. Port checks can contact loopback when requested.
 
-- `list_servers`, `port_owner` and `stop_server` find and stop things.
-- `free_port` returns an unused port.
-- `wait_for_port` blocks until a server is ready or gone, for at most 120 s.
-
-Every tool carries MCP annotations (read-only, destructive, idempotent). The server speaks protocol 2025-06-18 and falls back to older versions a client asks for. `free_port` and `wait_for_port` probe sockets directly rather than the process list, so they see listeners on loopback and wildcard addresses, not one bound only to a LAN address.
-
-In the panel, the ⋯ menu copies the JSON command. "Copy for agent" on any row puts a Markdown summary (URL, PID, directory, branch, command, how to stop it) on the clipboard. "Claude Code here" and "Codex here" open a terminal in the project with the agent running.
+Use the full path to the executable you intend to run. The **⋯** menu can copy a Claude Code setup command. The new tools require a 4.0 server. Launching the preview leaves existing MCP processes and settings unchanged. **Copy for Agent** provides a short summary without the raw command.
 
 ## Controller scripts
 
-Some services should be stopped by a script of their own, such as a game server that saves and backs up or a database with a flush step. Declare it in `~/Library/Application Support/Bollard/controllers.json`.
+For services with their own shutdown routine, declare the controller in `~/Library/Application Support/Bollard/controllers.json`.
 
 ```json
 {"controllers": [{"directory": "~/servers/world", "script": "control.py", "sha256": "…", "label": "Saves and backs up", "timeout": 60}]}
 ```
 
-A process running `python control.py run` in that directory becomes the workload's root, and Stop signals the script and waits for it to finish. The script's SHA-256 must match, so an edited script loses the integration until you update the fingerprint.
+The Python executable, script, `run` argument, directory and script fingerprint must match. A regular Stop signals the controller and waits for it and its children to exit. If the script changes, review its contents before updating the fingerprint.
 
-## Discovery
+## Sampling and scope
 
-Each scan makes two reads. `KERN_PROC_ALL` gives the process table. A walk over the descriptors of every process Bollard may inspect gives the sockets (TCP in LISTEN, bound UDP and listening Unix-domain sockets), each with the process that actually holds it. macOS 27 no longer hands the kernel's socket table to apps, so descriptors are the one source that works everywhere. Bollard never runs lsof, and like lsof it sees your own processes' sockets, not root's or other users'.
+The process table and same-user descriptors are local system calls. A listening TCP socket, bound unconnected UDP socket or named Unix listener can be visible even when the owner cannot be stopped. Ownership is deduplicated across inherited descriptors. Other users, unreadable processes, scratch Unix paths, short-lived one-shots and private browser state are outside complete coverage. See [the comparison method](performance/coverage.md).
 
-Executable path, arguments and identity are read once per process generation and reread when a process execs. Each process gets a role from where its executable lives and what it is attached to. Its command line is parsed into the program it runs, looking through interpreters, package runners and rewritten process titles, so labels match whole names and never substrings. Who started a detached process comes from macOS's responsible-process record. Only displayed workloads are sampled for memory and CPU. Branches come from `.git/HEAD` without running git.
+The panel normally scans every two seconds while open and every 30 seconds while closed, slowing to four and 120 seconds on a quiet machine. Closed scans retain activity evidence for agents and surviving helpers. The menu bar can show server count, agent sessions, whole-Mac CPU, memory and network rates. System graphs sample every two seconds when needed. Whole-Mac CPU is a share of all cores. A process using one core shows 100%. Memory pressure is reported separately from installed memory, compression and swap. Interface rates exclude loopback and tunnels.
 
-The panel scans every 2 s while open and every 30 s while closed, slowing to 4 s and 120 s when nothing is running. A steady-state scan takes about 9 ms with 790 processes. Timings are in [performance](performance/README.md).
-
-Source for the process identity interface is Apple's [Darwin process identity ABI](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/proc_info_private.h).
-
-## Building and checks
+## Build and verification
 
 ```sh
-./scripts/build.sh      # Apple silicon, hardened runtime, build/Bollard.app
-./scripts/install.sh    # into /Applications, relaunch, link ~/.local/bin/bollard
-./scripts/dmg.sh        # build/Bollard-<version>.dmg
+swift build --jobs 2
+.build/debug/BollardChecks --policy-only
+.build/debug/BollardChecks
+.build/debug/BollardChecks --auto-clean-only
+.build/debug/Bollard --check-ui
+.build/debug/Bollard --show --scrolltest
+swift format lint --strict -r Sources Tests Package.swift
+python3 -B scripts/test_coverage.py -v
+swift build -c release --jobs 2
+.build/release/BollardBench
+./scripts/build.sh --preview
 ```
 
-Builds are ad-hoc signed by default. Set `SIGN_IDENTITY` to a Developer ID certificate and `NOTARY_PROFILE` to a notarytool keychain profile to sign and notarise for distribution.
+Run the live checks on a logged-in Mac with Node at `/opt/homebrew/bin/node`, Python 3 and Xcode. They use dedicated fixtures, including a user launch agent and disposable servers. Auto Clean takes over a minute by design. The scrolling diagnostic measures main-thread timer delays, not display refresh frames.
 
-```sh
-swift build
-.build/debug/BollardChecks --policy-only     # pure policy, git and controller checks
-.build/debug/BollardChecks                   # adds live checks, see below
-.build/release/BollardBench                  # scan timings as JSON
-swift format lint -r Sources Tests Package.swift
-```
-
-The full run adds the socket walk against `lsof` parity (lsof is only the test oracle), disposable servers, a launch agent, an app bundle and stop all. The live checks create their own fixtures and remove them, including on failure, and never touch existing workloads. CI runs the build, the policy checks and the format lint. What was checked by hand for each release is in [VERIFICATION.md](../VERIFICATION.md).
-
-## Menu bar readouts
-
-⋯ → Show in Menu Bar chooses what sits beside the icon: Servers (the count, orange when one is reachable from the network), Agent Sessions, CPU, Memory and Network. CPU is the share of all cores in use. Memory is app memory, wired memory and the compressor as a share of installed memory. Network is bytes a second received and sent on Ethernet and Wi-Fi; loopback and tunnels are left out. The system figures are read every two seconds, and not at all when none of them is shown.
+`./scripts/build.sh` creates the regular bundle, `./scripts/install.sh` replaces its installed copy and links the CLI, and `./scripts/dmg.sh` builds a release image. Signing and notarization for distribution require a Developer ID signing identity and a notarytool profile. Local preview builds are separate. See [verification](../VERIFICATION.md) and [performance](performance/README.md).

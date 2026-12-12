@@ -1,5 +1,6 @@
 #include "ProcessBridge.h"
 #include <libproc.h>
+#include <mach/mach_time.h>
 #include <sys/sysctl.h>
 #include <sys/proc_info.h>
 #include <netinet/in.h>
@@ -67,7 +68,8 @@ int32_t dp_responsible(int32_t pid) {
   return owner > 0 ? owner : 0;
 }
 
-int dp_args(int32_t pid, char *buffer, int capacity) {
+int dp_args(int32_t pid, char *buffer, int capacity, DPThreadTags *tags) {
+  memset(tags, 0, sizeof(*tags));
   int mib[3] = {CTL_KERN, KERN_PROCARGS2, pid};
   size_t size = capacity;
   if (sysctl(mib, 3, buffer, &size, NULL, 0) < 0 || size < sizeof(int)) return 0;
@@ -83,7 +85,38 @@ int dp_args(int32_t pid, char *buffer, int capacity) {
     if (p == end) return 0;
     p++;
   }
-  int length = (int)(p - first);
+  const int length = (int)(p - first);
+  // Only bounded thread markers, a device UUID and one terminal bit can cross the bridge.
+  static const char codex[] = "CODEX_THREAD_ID=";
+  static const char t3[] = "T3CODE_THREAD_ID=";
+  static const char terminal[] = "TERM_PROGRAM=t3code";
+  static const char simulator[] = "SIMULATOR_UDID=";
+  int seen_codex = 0, seen_t3 = 0;
+  while (p < end && *p) {
+    size_t n = strnlen(p, end - p);
+    if (n == (size_t)(end - p)) break;
+    if (*p == 'C' && n >= sizeof(codex)-1 && !memcmp(p, codex, sizeof(codex)-1)) {
+      const char *id = p + sizeof(codex)-1;
+      if (!seen_codex && n == sizeof(codex)-1 + 36 && strspn(id,"0123456789abcdefABCDEF-") == 36)
+        memcpy(tags->codex, id, 36);
+      else tags->codex[0] = 0;
+      seen_codex = 1;
+    } else if (*p == 'T' && n >= sizeof(t3)-1 && !memcmp(p, t3, sizeof(t3)-1)) {
+      const char *id = p + sizeof(t3)-1;
+      const size_t len = n - (sizeof(t3)-1);
+      if (!seen_t3 && len > 0 && len < sizeof(tags->t3)
+          && strspn(id,"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-._:%") == len)
+        memcpy(tags->t3, id, len);
+      else tags->t3[0] = 0;
+      seen_t3 = 1;
+    } else if (*p == 'T' && n == sizeof(terminal)-1 && !memcmp(p, terminal, n)) {
+      tags->t3_terminal = 1;
+    } else if (*p == 'S' && n == sizeof(simulator)-1 + 36 && !memcmp(p, simulator, sizeof(simulator)-1)) {
+      const char *id = p + sizeof(simulator)-1;
+      if (strspn(id, "0123456789abcdefABCDEF-") == 36) memcpy(tags->simulator, id, 36);
+    }
+    p += n + 1;
+  }
   memmove(buffer, first, length);
   return length;
 }
@@ -95,17 +128,29 @@ int dp_cwd(int32_t pid, char *buffer, int capacity) {
   return 1;
 }
 
+int dp_thread_count(int32_t pid, int *running) {
+  struct proc_taskinfo task = {0};
+  if (proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &task, sizeof(task)) != sizeof(task)) return -1;
+  *running = task.pti_numrunning;
+  return task.pti_threadnum;
+}
+
 int dp_usage(int32_t pid, DPUsage *out) {
   struct rusage_info_v2 r = {0};
   if (proc_pid_rusage(pid, RUSAGE_INFO_V2, (rusage_info_t *)&r) != 0) return 0;
-  out->memory = r.ri_resident_size;
-  out->cpu = r.ri_user_time + r.ri_system_time;
+  out->resident = r.ri_resident_size;
+  out->footprint = r.ri_phys_footprint;
+  // proc_pid_rusage returns Mach absolute ticks, not nanoseconds on Apple silicon.
+  mach_timebase_info_data_t scale;
+  if (mach_timebase_info(&scale) != KERN_SUCCESS || scale.denom == 0) return 0;
+  uint64_t ticks = r.ri_user_time + r.ri_system_time;
+  out->cpu = (uint64_t)((__uint128_t)ticks * scale.numer / scale.denom);
   return 1;
 }
 
 // The descriptors of one process, read into a buffer that grows to fit. Returns the count. One
 // system call unless the buffer turns out too small: a full buffer may be a truncated answer.
-static int dp_list_fds(int32_t pid, struct proc_fdinfo **fds, int *capacity) {
+int dp_list_fds(int32_t pid, struct proc_fdinfo **fds, int *capacity) {
   for (;;) {
     if (!*fds) {
       if (!*capacity) *capacity = 512 * (int)sizeof(**fds);
@@ -121,34 +166,25 @@ static int dp_list_fds(int32_t pid, struct proc_fdinfo **fds, int *capacity) {
   }
 }
 
-int dp_descriptors(int32_t pid, uint64_t *signature) {
-  static _Thread_local struct proc_fdinfo *fds;
-  static _Thread_local int capacity;
-  int count = dp_list_fds(pid, &fds, &capacity);
-  uint64_t hash = 1469598103934665603ull;  // FNV-1a over each descriptor's number and type
-  for (int k = 0; k < count; k++) {
-    hash = (hash ^ (uint64_t)(uint32_t)fds[k].proc_fd) * 1099511628211ull;
-    hash = (hash ^ fds[k].proc_fdtype) * 1099511628211ull;
-  }
-  *signature = hash;
-  return count;
-}
-
 // Every socket a workload can be reached on: listening TCP, bound and unconnected UDP, and
 // listening Unix-domain sockets, read from the process's descriptors. macOS 27 withholds the
 // kernel socket table (net.inet.tcp.pcblist_n) from apps, so descriptors are the one source that
 // works everywhere and they name the real holder, not the last toucher. A socket inherited across
 // fork is reported by each holder; the caller picks the owner.
-int dp_sockets(int32_t pid, DPSocket **out) {
+static int walk_sockets(int32_t pid, DPSocket **out, int strict) {
   *out = NULL;
   struct proc_fdinfo *fds = NULL;
   DPSocket *result = NULL;
   int fdcap = 0, count = 0, capacity = 0;
   int total = dp_list_fds(pid, &fds, &fdcap);
+  if (strict && !total) { free(fds); return -EIO; }
   for (int k = 0; k < total; k++) {
     if (fds[k].proc_fdtype != PROX_FDTYPE_SOCKET) continue;
     struct socket_fdinfo info;
-    if (proc_pidfdinfo(pid, fds[k].proc_fd, PROC_PIDFDSOCKETINFO, &info, sizeof(info)) != sizeof(info)) continue;
+    if (proc_pidfdinfo(pid, fds[k].proc_fd, PROC_PIDFDSOCKETINFO, &info, sizeof(info)) != sizeof(info)) {
+      if (strict) { free(fds); free(result); return -EIO; }
+      continue;
+    }
     const struct socket_info *si = &info.psi;
     DPSocket s = {0};
     const struct in_sockinfo *in = NULL;
@@ -163,7 +199,7 @@ int dp_sockets(int32_t pid, DPSocket **out) {
     } else if (si->soi_kind == SOCKINFO_UN) {
       const char *path = si->soi_proto.pri_un.unsi_addr.ua_sun.sun_path;
       // Skip the per-run scratch sockets runtimes drop in the temporary directory.
-      if (!(si->soi_options & SO_ACCEPTCONN) || !path[0] || strstr(path, "/var/folders/")) continue;
+      if (!(si->soi_options & SO_ACCEPTCONN) || (!strict && (!path[0] || strstr(path, "/var/folders/")))) continue;
       s.transport = DP_UNIX;
       strlcpy(s.path, path, sizeof(s.path));
     } else continue;
@@ -189,6 +225,15 @@ int dp_sockets(int32_t pid, DPSocket **out) {
   free(fds);
   *out = result;
   return count;
+}
+
+int dp_sockets(int32_t pid, DPSocket **out) { return walk_sockets(pid, out, 0); }
+
+int dp_no_listeners(int32_t pid) {
+  DPSocket *out = NULL;
+  int count = walk_sockets(pid, &out, 1);
+  free(out);
+  return count == 0;
 }
 
 int dp_signal(int32_t pid, uint64_t start, uint64_t unique, int32_t version, int sig) {

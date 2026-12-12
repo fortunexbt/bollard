@@ -13,6 +13,18 @@ public struct ControllerScript: Equatable, Sendable {
   public var sha256: String
   public var label: String
   public var stopTimeout: TimeInterval
+
+  fileprivate var scriptURL: URL {
+    directory.appendingPathComponent(script, isDirectory: false).standardizedFileURL
+  }
+
+  func verified() -> ControllerScript? {
+    guard let data = MetadataFile.read(scriptURL, maxBytes: 999_999, owned: false) else {
+      return nil
+    }
+    let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    return hash == sha256 ? self : nil
+  }
 }
 
 public enum Controllers {
@@ -36,7 +48,7 @@ public enum Controllers {
     return cached.controllers
   }
   private static func load() -> [ControllerScript] {
-    guard let data = try? Data(contentsOf: file),
+    guard let data = MetadataFile.read(file, maxBytes: 1_048_576),
       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       let entries = json["controllers"] as? [[String: Any]]
     else { return [] }
@@ -52,18 +64,37 @@ public enum Controllers {
         stopTimeout: e["timeout"] as? TimeInterval ?? 60)
     }
   }
+  private static func candidate(_ p: Proc) -> Bool {
+    p.args.count == 3 && p.args[2] == "run" && !p.cwd.isEmpty
+      && Program.runtime(for: p.base)?.prefix == "python"
+  }
+
+  private static func declaration(for p: Proc, in entries: [ControllerScript]) -> ControllerScript?
+  {
+    let directory = URL(fileURLWithPath: p.cwd, isDirectory: true).standardizedFileURL
+    let script = URL(fileURLWithPath: p.args[1], isDirectory: false, relativeTo: directory)
+      .absoluteURL.standardizedFileURL
+    return entries.first { $0.directory.path == directory.path && $0.scriptURL.path == script.path }
+  }
+
+  /// Read the configuration once per snapshot with a possible controller. Its ancestors must
+  /// stay protected even if the script was edited and can no longer be trusted to handle Stop.
+  static func declarations(in processes: [Int32: Proc], fresh: Bool = false) -> [Int32:
+    ControllerScript]
+  {
+    let me = getuid()
+    let candidates = processes.values.filter { candidate($0) && $0.uid == me && !$0.zombie }
+    guard !candidates.isEmpty else { return [:] }
+    let entries = fresh ? load() : all()
+    guard !entries.isEmpty else { return [:] }
+    var found: [Int32: ControllerScript] = [:]
+    for p in candidates { found[p.pid] = declaration(for: p, in: entries) }
+    return found
+  }
+
   /// The declared controller this process is, if its directory, arguments and script hash match.
   public static func match(_ p: Proc) -> ControllerScript? {
-    guard !p.cwd.isEmpty, p.args.count == 3, p.args[2] == "run" else { return nil }
-    let directory = URL(fileURLWithPath: p.cwd).standardizedFileURL
-    guard let controller = all().first(where: { $0.directory == directory }) else { return nil }
-    let script = directory.appendingPathComponent(controller.script)
-    guard URL(fileURLWithPath: p.args[1]).standardizedFileURL == script,
-      p.base.hasPrefix("python")
-        || p.path.range(of: "/python.framework/", options: .caseInsensitive) != nil,
-      let data = try? Data(contentsOf: script), data.count < 1_000_000
-    else { return nil }
-    let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    return hash == controller.sha256 ? controller : nil
+    guard candidate(p) else { return nil }
+    return declaration(for: p, in: all())?.verified()
   }
 }

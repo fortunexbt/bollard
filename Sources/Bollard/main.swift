@@ -10,6 +10,37 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 let flags = Set(arguments.filter { $0.hasPrefix("--") })
 let positional = arguments.filter { !$0.hasPrefix("--") }
 #if DEBUG
+  let isHarness = !flags.isDisjoint(with: [
+    "--render", "--render-bar", "--scrolltest", "--check-ui",
+  ])
+#else
+  let isHarness = false
+#endif
+if flags.contains("--preview") {
+  guard arguments.first == "--preview", (2...3).contains(arguments.count),
+    positional.count == arguments.count - 1
+  else { fail("Usage: bollard --preview <url-or-image-file> [title]") }
+  do {
+    try PreviewShelf.record(arguments[1], title: positional.dropFirst().first)
+    print("Preview shared in Bollard for 24 hours.")
+    exit(0)
+  } catch { fail(error.localizedDescription) }
+}
+#if DEBUG
+  if flags.contains("--check-ui") {
+    MainActor.assumeIsolated {
+      let app = NSApplication.shared
+      app.setActivationPolicy(.accessory)
+      Task { @MainActor in
+        do {
+          try await UIGates.run()
+          exit(0)
+        } catch { fail(error.localizedDescription) }
+      }
+      app.run()
+    }
+    exit(0)
+  }
   if flags.contains("--render-bar"), let path = positional.first {
     try MainActor.assumeIsolated { try Render.bar(to: path) }
     exit(0)
@@ -24,7 +55,7 @@ let positional = arguments.filter { !$0.hasPrefix("--") }
     exit(0)
   }
 #endif
-if flags.contains("--help") || flags.contains("-h") {
+if flags.contains("--help") || arguments.first == "-h" {
   print(CLI.help)
 } else if flags.contains("--version") {
   print(version)
@@ -35,7 +66,10 @@ if flags.contains("--help") || flags.contains("-h") {
     SMAppService.mainApp.status == .enabled
       ? "enabled" : "not enabled (status \(SMAppService.mainApp.status.rawValue))")
 } else if flags.contains("--free-port") {
-  guard let start = positional.first.map({ Int($0) }) ?? 3000, (1...65535).contains(start) else {
+  guard arguments.first == "--free-port", arguments.count == positional.count + 1,
+    positional.count <= 1, let start = positional.first.map({ Int($0) }) ?? 3000,
+    (1...65535).contains(start)
+  else {
     fail("Usage: bollard --free-port [start-port]")
   }
   guard let port = Ports.firstFree(from: start) else {
@@ -45,8 +79,10 @@ if flags.contains("--help") || flags.contains("-h") {
 } else if let wait = ["--wait-port": true, "--wait-free": false].first(where: {
   flags.contains($0.key)
 }) {
-  guard let port = positional.first.flatMap({ Int($0) }),
-    let seconds = positional.dropFirst().first.map({ Double($0) }) ?? 30, seconds >= 0
+  guard arguments.first == wait.key, arguments.count == positional.count + 1, positional.count <= 2,
+    let port = positional.first.flatMap({ Int($0) }), (1...65535).contains(port),
+    let seconds = positional.dropFirst().first.map({ Double($0) }) ?? 30, seconds.isFinite,
+    seconds >= 0
   else { fail("Usage: bollard \(wait.key) <port> [seconds]") }
   let reached = Ports.wait(for: port, listening: wait.value, timeout: seconds)
   print(
@@ -58,7 +94,11 @@ if flags.contains("--help") || flags.contains("-h") {
 } else if let action = ["--stop": Signal.terminate, "--interrupt": .interrupt, "--kill": .kill]
   .first(where: { flags.contains($0.key) })
 {
-  guard let target = positional.first else { fail("Usage: bollard \(action.key) <port|pid|name>") }
+  guard arguments.count == 2, arguments.first == action.key, positional.count == 1,
+    let target = positional.first
+  else {
+    fail("Usage: bollard \(action.key) <:port|pid:PID|name>")
+  }
   do {
     let result = CLI.stop(
       target, action.value, in: try BollardCore.Scanner().scan(apps: openApplications()))

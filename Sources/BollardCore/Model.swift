@@ -23,17 +23,29 @@ public struct Proc: Sendable {
   public var status: UInt32 = 0
   /// In the foreground process group of a terminal: what the user is looking at in a tab.
   public var foreground = false
+  package var hasTerminal = false
   /// The process macOS holds responsible for this one, which outlives the parent. 0 when unknown.
   public var responsible: Int32 = 0
   public var comm: String
+  /// The kernel table name can be truncated and differ from the executable name.
+  var tableName = ""
   public let path: String
   public var cwd: String
   public let args: [String]
   /// Lowercased executable name.
   public let base: String
+  /// macOS physical footprint when available. Keep RSS separate for the original JSON field.
   public var memory: UInt64
+  public var resident: UInt64?
   public var cpuTime: UInt64
   public var cpu: Double = 0
+  public var codexThread: UUID?
+  package var t3Thread: String?
+  package var t3Terminal = false
+  public var threadCount: Int?
+  public var runnableThreads: Int?
+  package var simulatorID: UUID?
+  public var activity = Activity()
   public var pid: Int32 { identity.pid }
   public var suspended: Bool { status == 4 }
   public var zombie: Bool { status == 5 }
@@ -73,7 +85,9 @@ public struct Proc: Sendable {
     base = comm.lowercased()
     argName = args.first.map { $0.split(separator: "/").last.map { $0.lowercased() } ?? "" } ?? ""
     program = Program(base: base, comm: comm, args: args)
-    let outer = path.range(of: ".app/").map { String(path[..<$0.lowerBound]) + ".app" }
+    let outer = path.range(of: ".app/", options: .literal).map {
+      String(path[..<$0.lowerBound]) + ".app"
+    }
     outerBundle = outer
     if let outer, path.contains(".xpc/") || path.contains(".appex/") {
       appBundle = outer
@@ -90,8 +104,9 @@ public struct Proc: Sendable {
 public struct Kind: Equatable, Sendable {
   public var name: String
   public var icon: String
-  /// Speaks HTTP, so its port opens in a browser.
+  /// Has a plausible HTTP endpoint. The app never probes a listener to find out.
   public var web: Bool
+  public var inferredWeb = false
   public init(name: String, icon: String, web: Bool = false) {
     self.name = name
     self.icon = icon
@@ -152,18 +167,19 @@ public struct Sample: Sendable, Equatable {
 public struct Workload: Identifiable, Sendable {
   public var id: Identity { root.identity }
   public var root: Proc
-  /// Processes a Stop signals: the root's tree minus protected processes and their subtrees.
-  public var members: [Proc]
+  /// The displayed tree. Protected hosts also account for helpers that can never be signalled.
+  public var members: [Proc] { didSet { cachedPages = nil } }
   /// Protected processes inside the tree that Stop leaves running.
   public var excluded: [Proc]
-  public var kind: Kind
+  public var kind: Kind { didSet { cachedPages = nil } }
+  var cachedPages: [PageCandidate]?
   /// The project it belongs to.
   public var name: String
   /// What it runs, short enough for a subtitle: `worker.py`, `next dev`, `-m http.server`.
   public var detail: String
   /// The process that does the work, below any shell or package-manager wrappers.
   public var lead: Proc
-  public var listeners: [Listener]
+  public var listeners: [Listener] { didSet { cachedPages = nil } }
   public var provenance: String
   public var orphan: Bool
   public var section: Lane
@@ -176,6 +192,15 @@ public struct Workload: Identifiable, Sendable {
   public var controller: ControllerScript?
   /// Git branch or worktree of the project directory, when it is a checkout.
   public var branch: String?
+  public var projectDirectory: String?
+  public var session: AgentSession?
+  public var conversations: [UUID: String] = [:]
+  public var t3: T3Thread?
+  public var simulator: SimulatorDevice?
+  /// A direct helper whose agent was observed exiting while the helper survived.
+  public var formerAgent: Identity?
+  public var formerAgentName: String?
+  public var detachedSince: Date?
   /// Who launched it: Claude Code, Codex, Terminal, launchd and so on. Drives the origin filter.
   public var origin: String
   public var history: [Sample] = []
@@ -213,14 +238,13 @@ public struct Workload: Identifiable, Sendable {
     return listeners.map(\.text).filter { seen.insert($0).inserted }
   }
   public var exposed: Bool { listeners.contains { $0.wildcard } }
-  public var url: URL? {
-    kind.web ? tcpPorts.first.flatMap { URL(string: "http://localhost:\($0)") } : nil
-  }
+  public var url: URL? { pagePorts.first.flatMap { pageURL(port: $0) } }
   public var memory: UInt64 { members.reduce(0) { $0 + $1.memory } }
+  public var resident: UInt64 { members.reduce(0) { $0 + ($1.resident ?? $1.memory) } }
   public var cpu: Double { members.reduce(0) { $0 + $1.cpu } }
   public var suspended: Bool { members.contains { $0.suspended } }
   public var brewService: String? {
-    launchdLabel.flatMap { $0.hasPrefix("homebrew.mxcl.") ? String($0.dropFirst(14)) : nil }
+    launchdLabel.flatMap(Policy.brewService)
   }
   public var uptime: TimeInterval {
     max(0, Date().timeIntervalSince1970 - Double(root.identity.start) / 1e6)
@@ -228,17 +252,28 @@ public struct Workload: Identifiable, Sendable {
   private var hasOriginalExecutable: Bool {
     guard let first = root.args.first, !first.contains(" ") else { return false }
     let name = URL(fileURLWithPath: first).lastPathComponent.lowercased()
-    return name == root.base || (name.hasPrefix("python") && root.base.hasPrefix("python"))
+    return name == root.base
+      || (Program.runtime(for: name)?.prefix == "python" && root.program.runtime == "Python")
   }
   public var restartReason: String? {
-    blocked
-      ?? (section == .apps ? "Applications restart from the Finder or Dock." : nil)
-      ?? (!hasOriginalExecutable
-        ? "The process replaced its launch arguments; the original command is unavailable." : nil)
-      ?? (launchdLabel != nil
-        ? "launchd owns this service; restart it with launchctl or brew." : nil)
-      ?? (root.args.isEmpty || root.cwd.isEmpty
-        ? "Original command or directory is unavailable." : nil)
+    if let blocked { return blocked }
+    if section == .apps { return "Applications restart from the Finder or Dock." }
+    if section == .agents || section == .system || controller != nil || formerAgent != nil
+      || !excluded.isEmpty || suspended
+    {
+      return "Restart this job from its owner."
+    }
+    guard hasOriginalExecutable else {
+      return "The process replaced its launch arguments. The original command is unavailable."
+    }
+    if launchdLabel != nil { return "Use launchctl or brew to restart this service." }
+    if root.args.isEmpty || root.cwd.isEmpty {
+      return "Original command or directory is unavailable."
+    }
+    guard CommandPrivacy.canRemember(root.args) else {
+      return "Inline code and private command arguments are excluded from history."
+    }
+    return nil
   }
 }
 

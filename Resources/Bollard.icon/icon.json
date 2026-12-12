@@ -1,8 +1,8 @@
 {
   "fill": {
     "linear-gradient": [
-      "srgb:0.17000,0.40000,0.79000,1.00000",
-      "srgb:0.05000,0.12000,0.28000,1.00000"
+      "srgb:0.61000,0.89400,0.99500,1.00000",
+      "srgb:0.08700,0.35200,0.70000,1.00000"
     ]
   },
   "fill-specializations": [
@@ -10,8 +10,8 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "srgb:0.13000,0.26000,0.52000,1.00000",
-          "srgb:0.03000,0.07000,0.17000,1.00000"
+          "srgb:0.11800,0.30100,0.49200,1.00000",
+          "srgb:0.01800,0.06300,0.14500,1.00000"
         ]
       }
     }
@@ -20,8 +20,8 @@
     {
       "layers": [
         {
-          "image-name": "rope-front.svg",
-          "name": "rope-front",
+          "image-name": "line.svg",
+          "name": "line",
           "glass": true,
           "position": {
             "scale": 1,
@@ -34,19 +34,19 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.5
+        "opacity": 0.48
       },
       "specular": true,
       "translucency": {
         "enabled": true,
-        "value": 0.12
+        "value": 0.04
       }
     },
     {
       "layers": [
         {
-          "image-name": "posts.svg",
-          "name": "posts",
+          "image-name": "bollard.svg",
+          "name": "bollard",
           "glass": true,
           "position": {
             "scale": 1,
@@ -59,7 +59,7 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.5
+        "opacity": 0.29
       },
       "specular": true,
       "translucency": {
@@ -70,8 +70,8 @@
     {
       "layers": [
         {
-          "image-name": "rope-back.svg",
-          "name": "rope-back",
+          "image-name": "base.svg",
+          "name": "base",
           "glass": true,
           "position": {
             "scale": 1,
@@ -84,12 +84,12 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.5
+        "opacity": 0.44
       },
       "specular": true,
       "translucency": {
-        "enabled": true,
-        "value": 0.12
+        "enabled": false,
+        "value": 0
       }
     }
   ],

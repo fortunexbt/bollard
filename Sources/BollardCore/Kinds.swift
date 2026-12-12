@@ -44,7 +44,12 @@ package enum Kinds {
       entries(
         ["llama-server", "mlx_lm.server", "vllm", "lms", "text-generation-launcher"], "AI service",
         "sparkles", web: true),
-      entries(["postgres"], "PostgreSQL", "cylinder.split.1x2"),
+      entries(["postgres", "postmaster"], "PostgreSQL", "cylinder.split.1x2"),
+      entries(["bedrock_server"], "Minecraft", "cube"),
+      entries(["valheim_server"], "Valheim", "gamecontroller"),
+      entries(["rustdedicated"], "Rust server", "gamecontroller"),
+      entries(["terrariaserver"], "Terraria", "gamecontroller"),
+      entries(["php-fpm"], "PHP-FPM", "gearshape.2"),
       entries(["redis-server", "valkey-server"], "Redis", "cylinder.split.1x2"),
       entries(["mysqld"], "MySQL", "cylinder.split.1x2"),
       entries(["mariadbd"], "MariaDB", "cylinder.split.1x2"),
@@ -78,39 +83,61 @@ package enum Kinds {
       entries(
         ["chromedriver", "safaridriver", "geckodriver"], "Browser driver", "macwindow"),
       entries(["caffeinate"], "Keep awake", "cup.and.saucer"),
+      entries(
+        ["swift-build", "swift-frontend", "swiftc", "swift-driver", "swift-run"], "Swift build",
+        "hammer"),
+      entries(["xcodebuild", "ibtool", "metallib"], "Xcode build", "hammer"),
+      entries(["swift-test", "xctest"], "Swift tests", "checkmark.diamond"),
+      entries(["clang", "clang++"], "Clang", "hammer"),
       entries(["tail"], "Log tail", "text.alignleft"),
     ].flatMap { $0 }, uniquingKeysWith: { first, _ in first })
 
   /// True when a dash- or slash-separated part of the name is `mcp` or carries it as an affix.
   static func mentionsMCP(_ name: String) -> Bool {
-    name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains {
+    guard name.utf8.contains(UInt8(ascii: "m")), name.utf8.contains(UInt8(ascii: "p")) else {
+      return false
+    }
+    return name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains {
       $0 == "mcp" || $0.hasSuffix("mcp") || $0.hasPrefix("mcp")
     }
   }
-  /// `ssh` that forwards ports or runs no remote command: a tunnel, not a terminal session.
+  /// Only local, noninteractive forwarding flags identify a tunnel. An option
+  /// value or a flag in the remote command never changes session protection.
   static func tunnel(_ p: Proc) -> Bool {
-    p.base == "ssh"
-      && p.args.dropFirst().contains {
-        $0.hasPrefix("-") && !$0.hasPrefix("--") && $0.contains(where: { "NLRDfW".contains($0) })
+    guard p.base == "ssh" else { return false }
+    var arguments = p.args.dropFirst().makeIterator()
+    while let argument = arguments.next() {
+      guard argument.first == "-", argument.count > 1, !argument.hasPrefix("--") else { break }
+      let flags = argument.dropFirst()
+      for i in flags.indices {
+        let letter = flags[i]
+        if letter == "N" || letter == "W" { return true }
+        if "BbcDEeFIiJLlmOoPpQRSWw".contains(letter) {
+          if flags.index(after: i) == flags.endIndex { _ = arguments.next() }
+          break
+        }
+        guard "46AaCfGgKkMNnqsTtVvXxYy".contains(letter) else { return false }
       }
+    }
+    return false
   }
 
   /// The kind of a recognised program, or nil.
   package static func known(_ program: Program, _ p: Proc) -> Kind? {
-    let words = Set(program.words)
+    let words = program.words
     if program.target == "manage", words.contains("runserver") {
       return Kind(name: "Django", icon: "network", web: true)
     }
     if program.runtime == "PHP", p.args.contains("-S") {
       return Kind(name: "PHP", icon: "network", web: true)
     }
-    if program.runtime == "Java", words.contains("nogui") {
+    if program.runtime == "Java", words.contains("nogui") || p.args.contains("--nogui") {
       return Kind(name: "Minecraft", icon: "cube")
     }
     if tunnel(p) { return Kind(name: "SSH tunnel", icon: "arrow.left.arrow.right") }
     let names = program.names
     for name in names { if let known = table[name] { return known } }
-    if names.contains(where: mentionsMCP)
+    if program.mcpName != nil
       || p.args.dropFirst().contains(where: { $0 == "--mcp" || $0 == "mcp" })
     {
       return Kind(name: "MCP server", icon: "puzzlepiece.extension")

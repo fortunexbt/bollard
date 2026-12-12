@@ -7,6 +7,23 @@ import os
 final class MenuPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
+
+  func configure(store: Store) {
+    title = isPreview ? "Bollard Preview" : "Bollard"
+    level = .popUpMenu
+    isOpaque = false
+    backgroundColor = .clear
+    hasShadow = true
+    hidesOnDeactivate = false
+    collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+    let glass = NSGlassEffectView()
+    glass.cornerRadius = Theme.radius
+    #if compiler(>=6.4)
+      if #available(macOS 27.0, *) { glass.effectIsInteractive = true }
+    #endif
+    glass.contentView = NSHostingView(rootView: Panel(store: store))
+    contentView = glass
+  }
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -21,6 +38,7 @@ final class MenuPanel: NSPanel {
   var timer: Timer?
   var sampling: Timer?
   var sampler: SystemSampler?
+  private var lastSample: Date?
   var refreshInterval: TimeInterval?
   var outsideMonitor: Any?
   var keyMonitor: Any?
@@ -30,35 +48,30 @@ final class MenuPanel: NSPanel {
 
   func applicationDidFinishLaunching(_ note: Notification) {
     NSApp.setActivationPolicy(.accessory)
+    Self.installMenu()
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    item.button?.image = Self.menuBarIcon
+    item.button?.image =
+      Self.menuBarIcon
+      ?? NSImage(systemSymbolName: "server.rack", accessibilityDescription: "Bollard")
     item.button?.target = self
-    item.button?.action = #selector(toggle)
-    item.button?.toolTip = "Bollard — servers on your Mac · \(Hotkey.description)"
-    panel.title = "Bollard"
-    panel.level = .popUpMenu
-    panel.isOpaque = false
-    panel.backgroundColor = .clear
-    panel.hasShadow = true
-    panel.hidesOnDeactivate = false
-    panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-    let glass = NSGlassEffectView()
-    glass.cornerRadius = Theme.radius
-    glass.contentView = NSHostingView(rootView: Panel(store: store))
-    panel.contentView = glass
+    item.button?.action = #selector(statusClick)
+    item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    item.button?.toolTip =
+      "Bollard \(Bollard.version)\(isPreview ? " Preview" : "") · \(Hotkey.description)"
+    panel.configure(store: store)
     observe()
     keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-      guard let self, panel.isVisible else { return event }
+      guard let self, panel.isVisible, event.window == self.panel else { return event }
       if event.keyCode == 53 {
-        if store.renaming != nil {
-          store.renaming = nil
-          return nil
-        }
+        if store.escape() { return nil }
+        store.finishWelcome()
         close(reason: "escape")
         return nil
       }
       if event.keyCode == 3, event.modifierFlags.contains(.command) {  // ⌘F
-        panel.makeFirstResponder(panel.contentView?.firstTextField)
+        guard store.plan == nil, !store.welcoming else { return nil }
+        if store.inspecting != nil || store.inspectingThread != nil { store.resetSelection() }
+        store.focusRequest += 1
         return nil
       }
       return store.handle(event) ? nil : event
@@ -68,8 +81,9 @@ final class MenuPanel: NSPanel {
     ) { [weak self] _ in
       Task { @MainActor in self?.close(reason: "space changed") }
     }
-    if store.hotkeyEnabled { hotkey.register() }
+    updateShortcut()
     if store.notify { store.notifier.prepare() }
+    scheduleSampling()
     store.refresh()
     scheduleRefresh()
     if CommandLine.arguments.contains("--enable-login") {
@@ -77,7 +91,9 @@ final class MenuPanel: NSPanel {
         store.error = "Launch at login: \(error.localizedDescription)"
       }
     }
-    if CommandLine.arguments.contains("--show") {
+    // A menu bar app opened from Finder shows nothing by default, so the first launch opens the
+    // panel under its icon with a welcome.
+    if CommandLine.arguments.contains("--show") || store.welcoming {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.toggle() }
     }
     #if DEBUG
@@ -88,6 +104,45 @@ final class MenuPanel: NSPanel {
       }
     #endif
   }
+  /// An accessory app has no visible menu bar. AppKit still needs the responder-chain commands
+  /// for editing search fields, web content and closing resizable preview windows.
+  static func installMenu() {
+    let main = NSMenu()
+    func section(_ title: String) -> NSMenu {
+      let menu = NSMenu(title: title)
+      main.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = menu
+      return menu
+    }
+    let application = section("Bollard")
+    application.addItem(
+      withTitle: isPreview ? "Quit Bollard Preview" : "Quit Bollard",
+      action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    let file = section("File")
+    file.addItem(
+      withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    file.addItem(
+      withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+    let edit = section("Edit")
+    edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+    edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+    edit.addItem(.separator())
+    edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    edit.addItem(
+      withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    NSApp.mainMenu = main
+  }
+  private func updateShortcut() {
+    if !store.hotkeyEnabled {
+      hotkey.unregister()
+      return
+    }
+    guard !hotkey.register() else { return }
+    store.hotkeyEnabled = false
+    store.error =
+      "\(Hotkey.description) is unavailable. Enable the shortcut again after freeing it."
+  }
   /// The bollard glyph as a template image, so it follows the menu bar's colours.
   static var menuBarIcon: NSImage? {
     guard let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "pdf"),
@@ -96,14 +151,24 @@ final class MenuPanel: NSPanel {
     image.isTemplate = true
     image.size = NSSize(width: 18, height: 18)
     image.accessibilityDescription = "Bollard"
-    return image
+    guard isPreview else { return image }
+    let marked = NSImage(size: NSSize(width: 26, height: 18), flipped: false) { _ in
+      image.draw(in: NSRect(x: 0, y: 0, width: 18, height: 18))
+      ("4" as NSString).draw(
+        at: NSPoint(x: 17, y: 5),
+        withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .bold)])
+      return true
+    }
+    marked.isTemplate = true
+    marked.accessibilityDescription = "Bollard 4 Preview"
+    return marked
   }
   /// Follows everything the status item and the panel's frame are derived from.
   func observe() {
     withObservationTracking {
       _ = (
-        store.scan?.date, store.desiredHeight, store.visible, store.hotkeyEnabled, store.readouts,
-        store.system
+        store.scan?.date, store.showStats, store.visible, store.hotkeyEnabled, store.readouts,
+        store.system, store.threads
       )
     } onChange: { [weak self] in
       Task { @MainActor in
@@ -114,25 +179,32 @@ final class MenuPanel: NSPanel {
   }
   func updatePanel() {
     scheduleRefresh()
-    if store.hotkeyEnabled { hotkey.register() } else { hotkey.unregister() }
+    updateShortcut()
     scheduleSampling()
     let workloads = store.scan?.workloads ?? []
     let servers = workloads.filter { $0.section == .servers }
     let title = MenuBar.title(
       store.readouts, servers: servers.count, exposed: servers.contains { $0.exposed },
-      agents: workloads.filter { $0.section == .agents }.count, system: store.system)
+      agents: workloads.filter { $0.section == .agents && !$0.sharedHost }.count
+        + store.threads.filter { $0.parent == nil }.count, system: store.system)
     if let button = item.button, !button.attributedTitle.isEqual(to: title) {
       button.attributedTitle = title
     }
-    guard store.visible, let button = item.button, let window = button.window,
-      let screen = window.screen
-    else { return }
-    let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-    // Content measures itself; before the first layout, open at a plausible size.
+    guard store.visible, let screen = clickScreen else { return }
+    let anchor: NSRect
+    if let button = item.button, let window = button.window, window.screen == screen,
+      !window.frame.isEmpty
+    {
+      anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+    } else {
+      anchor = NSRect(x: screen.visibleFrame.maxX, y: screen.visibleFrame.maxY, width: 0, height: 0)
+    }
+    // A stable frame keeps the search field and toolbar under the pointer as rows change.
     let frame = PanelPlacement.frame(
       anchor: anchor, screen: screen.visibleFrame,
-      desiredHeight: store.listHeight == 0 ? 320 : store.desiredHeight, desiredWidth: Theme.width)
-    if abs(panel.frame.height - frame.height) > 1 || abs(panel.frame.minX - frame.minX) > 1
+      desiredHeight: Theme.height, desiredWidth: Theme.width)
+    if abs(panel.frame.height - frame.height) > 1 || abs(panel.frame.minY - frame.minY) > 1
+      || abs(panel.frame.minX - frame.minX) > 1
       || abs(panel.frame.width - frame.width) > 1
     {
       panel.setFrame(frame, display: true)
@@ -140,6 +212,22 @@ final class MenuPanel: NSPanel {
   }
   /// Where the click came from: the status item that was clicked, or the menu bar's screen for the hotkey.
   var clickScreen: NSScreen? { item.button?.window?.screen ?? NSScreen.main }
+  @objc func statusClick() {
+    if NSApp.currentEvent?.type == .rightMouseUp {
+      store.page = .previews
+      store.search = ""
+      store.filter = nil
+      store.resetSelection()
+      if !panel.isVisible || !panel.isOnActiveSpace || panel.screen != clickScreen {
+        toggle()
+      } else {
+        store.refreshNow()
+        store.focusRequest += 1
+      }
+      return
+    }
+    toggle()
+  }
   @objc func toggle() {
     // A panel left open on another Space or display is invisible here; treat it as closed and reopen
     // where the user is, instead of silently closing it.
@@ -153,31 +241,43 @@ final class MenuPanel: NSPanel {
       if panel.isVisible { panel.orderOut(nil) }
       store.visible = true
       store.opened += 1
-      store.readLoginItem()
       scheduleRefresh()
-      store.refresh()
+      store.refreshNow()
       updatePanel()
       panel.makeKeyAndOrderFront(nil)
+      if !isHarness { Task { @MainActor in self.store.readLoginItem() } }
       observeOutsideClicks()
       log.info(
         "opened on \(self.panel.screen?.localizedName ?? "unknown screen", privacy: .public)")
     }
   }
-  /// The whole-Mac sampler runs only while a readout that needs it is on: every two seconds,
-  /// three system calls. The process scan keeps its own, slower timer.
+  /// The whole-Mac sampler runs while a readout is visible. Process scans have their own timer.
   func scheduleSampling() {
-    let wanted = store.readouts.contains { $0.sampled }
+    let wanted = (store.visible && store.showStats) || store.readouts.contains { $0.sampled }
     guard wanted != (sampling != nil) else { return }
     sampling?.invalidate()
     sampling = nil
-    sampler = nil
-    store.system = nil
     guard wanted else { return }
-    sampler = SystemSampler()
+    if let lastSample, Date().timeIntervalSince(lastSample) > 8 {
+      store.samples.removeAll()
+      sampler = nil
+    }
+    if sampler == nil { sampler = SystemSampler() }
+    sampleSystem()
+    let first = store.system?.hasRates == true ? 2.0 : 0.45
     sampling = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-      MainActor.assumeIsolated { self?.store.system = self?.sampler?.sample() }
+      MainActor.assumeIsolated {
+        self?.sampleSystem()
+      }
     }
     sampling?.tolerance = 0.3
+    sampling?.fireDate = Date().addingTimeInterval(first)
+  }
+  private func sampleSystem() {
+    guard let sampler, !store.moving else { return }
+    let sample = sampler.sample()
+    if sample.hasRates || store.samples.isEmpty { store.record(sample) }
+    lastSample = Date()
   }
   func scheduleRefresh() {
     let interval: TimeInterval =
@@ -186,7 +286,10 @@ final class MenuPanel: NSPanel {
     refreshInterval = interval
     timer?.invalidate()
     timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-      Task { @MainActor in self?.store.refresh() }
+      Task { @MainActor in
+        guard let self, !self.store.busy else { return }
+        self.store.refresh()
+      }
     }
     timer?.tolerance = store.visible ? 0.5 : (store.isQuiet ? 20 : 5)
   }
@@ -228,18 +331,13 @@ final class MenuPanel: NSPanel {
     }
     panel.orderOut(nil)
     store.visible = false
+    store.captures = []
+    store.readings = []
+    scheduleSampling()
     scheduleRefresh()
-    store.armed = nil
-    store.renaming = nil
+    store.resetSelection()
+    store.scrolling = false
     store.search = ""
-    store.selected = nil
-  }
-}
-
-extension NSView {
-  var firstTextField: NSView? {
-    if self is NSTextField { return self }
-    for view in subviews { if let found = view.firstTextField { return found } }
-    return nil
+    store.notice = nil
   }
 }

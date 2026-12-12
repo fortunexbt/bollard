@@ -15,7 +15,6 @@ cd "${0:A:h:h}"
 app="build/Bollard.app"
 [[ -d "$app" ]] || { echo "run scripts/build.sh first"; exit 1; }
 version=$(defaults read "$PWD/$app/Contents/Info.plist" CFBundleShortVersionString)
-dmg="build/Bollard-$version.dmg"
 
 # Window geometry in points. The background and the icon positions come from the same numbers
 # in scripts/render-dmg-background.swift.
@@ -25,8 +24,11 @@ mount_point="/Volumes/$volume"
 [[ ! -e "$mount_point" ]] || { echo "$mount_point is already mounted; eject it first"; exit 1; }
 
 work=$(mktemp -d)
+mounted=0
 cleanup() {
-  hdiutil detach "$mount_point" -force >/dev/null 2>&1 || true
+  if (( mounted )); then
+    hdiutil detach -quiet "$mount_point" || { echo "Could not eject $mount_point. Image retained in $work" >&2; return 1; }
+  fi
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -41,7 +43,8 @@ rw="$work/rw.dmg"
 # Headroom for the volume icon, which is copied in after the layout is set.
 size_mb=$(( $(du -sm "$stage" | cut -f1) + 16 ))
 hdiutil create -quiet -srcfolder "$stage" -size "${size_mb}m" -volname "$volume" -fs HFS+ -format UDRW -ov "$rw"
-hdiutil attach -quiet -readwrite -noverify -noautoopen "$rw"
+hdiutil attach -quiet -readwrite -noverify -noautoopen -mountpoint "$mount_point" "$rw"
+mounted=1
 
 # Finder writes the layout to the volume's .DS_Store: a fixed-size icon-view window with no
 # toolbar, sidebar or status bar, the background, and the two icons placed by their centres.
@@ -78,8 +81,9 @@ sync
 for _ in {1..20}; do [[ -s "$mount_point/.DS_Store" ]] && break; sleep 0.5; done
 [[ -s "$mount_point/.DS_Store" ]] || { echo "Finder did not write the window layout"; exit 1; }
 hdiutil detach -quiet "$mount_point"
+mounted=0
 
-rm -f "$dmg"
+dmg="$work/$volume-$version.dmg"
 hdiutil convert -quiet "$rw" -format UDZO -imagekey zlib-level=9 -o "$dmg"
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   codesign --force --timestamp --sign "$SIGN_IDENTITY" "$dmg"
@@ -90,4 +94,5 @@ if [[ -n "${NOTARY_PROFILE:-}" ]]; then
   xcrun stapler staple "$dmg"
   xcrun stapler validate "$dmg"
 fi
-printf '%s\n' "$dmg"
+mv "$dmg" "build/$volume-$version.dmg"
+printf '%s\n' "build/$volume-$version.dmg"

@@ -10,12 +10,13 @@ let appX: CGFloat = 180
 let applicationsX: CGFloat = 480
 let iconY: CGFloat = 195  // icon centre, measured from the top of the window
 
-// Finder draws icon labels in black even in dark mode, so the ground stays light in both
-// appearances. The navy and orange come from the app icon.
-let navy = NSColor(calibratedRed: 0.09, green: 0.17, blue: 0.33, alpha: 1)
-let mist = NSColor(calibratedRed: 0.86, green: 0.91, blue: 0.97, alpha: 1)
-let paper = NSColor(calibratedRed: 0.97, green: 0.98, blue: 1.0, alpha: 1)
-let rope = NSColor(calibratedRed: 0.93, green: 0.50, blue: 0.10, alpha: 1)
+let navy = NSColor(srgbRed: 0.043, green: 0.164, blue: 0.266, alpha: 1)
+let sky = NSColor(srgbRed: 0.85, green: 0.94, blue: 0.99, alpha: 1)
+let paper = NSColor(srgbRed: 0.998, green: 0.974, blue: 0.919, alpha: 1)
+let red = NSColor(srgbRed: 0.89, green: 0.216, blue: 0.083, alpha: 1)
+let artwork = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+  .deletingLastPathComponent().appendingPathComponent("site/assets/riviera.webp")
+guard let harbor = NSImage(contentsOf: artwork) else { fatalError("Missing installer artwork") }
 
 func draw(scale: CGFloat) -> NSBitmapImageRep {
   let rep = NSBitmapImageRep(
@@ -26,8 +27,15 @@ func draw(scale: CGFloat) -> NSBitmapImageRep {
   NSGraphicsContext.saveGraphicsState()
   NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
   let bounds = NSRect(x: 0, y: 0, width: width, height: height)
-  // Pale blue ground, lighter toward the top.
-  NSGradient(colors: [mist, paper])!.draw(in: bounds, angle: 90)
+  NSGraphicsContext.current?.imageInterpolation = .high
+  let artHeight = width * harbor.size.height / harbor.size.width
+  harbor.draw(in: NSRect(x: 0, y: 0, width: width, height: artHeight))
+  // Keep Finder's black icon labels legible in both appearances.
+  NSGradient(colorsAndLocations:
+    (paper.withAlphaComponent(0), 0), (paper.withAlphaComponent(0), 0.22),
+    (paper.withAlphaComponent(0.9), 0.33), (sky.withAlphaComponent(0.72), 0.72),
+    (sky.withAlphaComponent(0.38), 1)
+  )!.draw(in: bounds, angle: 90)
 
   func text(_ string: String, size: CGFloat, weight: NSFont.Weight, alpha: CGFloat, y: CGFloat, kern: CGFloat = 0) {
     let attributes: [NSAttributedString.Key: Any] = [
@@ -39,15 +47,14 @@ func draw(scale: CGFloat) -> NSBitmapImageRep {
     let w = s.size().width
     s.draw(at: NSPoint(x: (width - w) / 2, y: height - y))
   }
-  text("Bollard", size: 26, weight: .semibold, alpha: 0.9, y: 64, kern: 0.3)
-  text("Drag Bollard to Applications to install", size: 13, weight: .regular, alpha: 0.55, y: 92)
+  text("Bollard", size: 32, weight: .bold, alpha: 1, y: 65, kern: -0.8)
+  text("Drag Bollard to Applications to install.", size: 14, weight: .medium, alpha: 0.85, y: 90)
 
-  // A light arrow between the two icons, in the rope orange: a thin shaft with an open head.
   let y = height - iconY
-  let x0 = appX + 86
-  let x1 = applicationsX - 86
+  let x0 = appX + 102
+  let x1 = applicationsX - 102
   let arrow = NSBezierPath()
-  arrow.lineWidth = 2
+  arrow.lineWidth = 3
   arrow.lineCapStyle = .round
   arrow.lineJoinStyle = .round
   arrow.move(to: NSPoint(x: x0, y: y))
@@ -55,7 +62,7 @@ func draw(scale: CGFloat) -> NSBitmapImageRep {
   arrow.move(to: NSPoint(x: x1 - 12, y: y + 11))
   arrow.line(to: NSPoint(x: x1, y: y))
   arrow.line(to: NSPoint(x: x1 - 12, y: y - 11))
-  rope.withAlphaComponent(0.6).setStroke()
+  red.setStroke()
   arrow.stroke()
   NSGraphicsContext.restoreGraphicsState()
   return rep

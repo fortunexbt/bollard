@@ -3,7 +3,7 @@ import BollardCore
 
 /// One thing the menu bar item can show beside the bollard. The user picks any of them.
 enum Readout: String, CaseIterable {
-  case servers, agents, cpu, memory, network
+  case servers, agents, cpu, memory, network, load
   var title: String {
     switch self {
     case .servers: return "Servers"
@@ -11,10 +11,11 @@ enum Readout: String, CaseIterable {
     case .cpu: return "CPU"
     case .memory: return "Memory"
     case .network: return "Network"
+    case .load: return "Load Average (1 min)"
     }
   }
   /// Readouts that need the system sampled on a timer of its own.
-  var sampled: Bool { self == .cpu || self == .memory || self == .network }
+  var sampled: Bool { self == .cpu || self == .memory || self == .network || self == .load }
 }
 
 enum MenuBar {
@@ -52,7 +53,7 @@ enum MenuBar {
       case .servers: if servers > 0 { add("", "\(servers)", exposed ? .systemOrange : .labelColor) }
       case .agents: if agents > 0 { add("AI", "\(agents)") }
       case .cpu:
-        guard let system else { continue }
+        guard let system, system.hasRates else { continue }
         add(
           "CPU", padded(String(format: "%.0f%%", system.cpu), 3),
           system.cpu >= 90 ? .systemOrange : .labelColor)
@@ -61,11 +62,18 @@ enum MenuBar {
         let share = Double(system.memoryUsed) / Double(system.memoryTotal) * 100
         add(
           "MEM", padded(String(format: "%.0f%%", share), 3),
-          share >= 90 ? .systemOrange : .labelColor)
+          system.pressure == .critical
+            ? .systemRed : system.pressure == .warning ? .systemOrange : .labelColor)
       case .network:
-        guard let system else { continue }
+        guard let system, system.hasRates else { continue }
         add("↓", padded(compactBytes(system.received), 4))
         add("↑", padded(compactBytes(system.sent), 4))
+      case .load:
+        guard let load = system?.oneMinuteLoad else { continue }
+        add(
+          "LOAD", padded(String(format: "%.1f", load), 4),
+          load >= Double(ProcessInfo.processInfo.activeProcessorCount) * 2
+            ? .systemOrange : .labelColor)
       }
     }
     return result

@@ -74,13 +74,18 @@ func portChecks() {
     require(Ports.wait(for: port, listening: true, timeout: 1), "wait for a ready port")
     require(!Ports.wait(for: port, listening: false, timeout: 0.3), "wait for free must time out")
     require((Ports.firstFree(from: port) ?? 0) > port, "firstFree must skip a busy port")
+    let proposed = Ports.suggestion(for: port)
+    require(proposed?.free == false && proposed?.available != port, "a busy port is never offered")
     held.close()
     require(Ports.isFree(port), "must be free once closed")
     require(!Ports.isListening(port), "must stop accepting once closed")
     require(Ports.wait(for: port, listening: false, timeout: 1), "wait for a freed port")
     require(Ports.firstFree(from: port) == port, "firstFree returns a free start port")
+    require(
+      Ports.suggestion(for: port)?.available == port, "an available port can be copied directly")
   }
   precondition(!Ports.isFree(0) && !Ports.isFree(65536), "out of range ports are never free")
   precondition(Ports.firstFree(from: 65536) == nil, "no port above 65535")
+  precondition(Ports.suggestion(for: Int.max) == nil && Ports.suggestion(for: 0) == nil)
   print("Port checks passed: busy, listening, wait, first free, freed, out of range")
 }

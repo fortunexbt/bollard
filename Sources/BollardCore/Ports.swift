@@ -5,6 +5,18 @@ import Foundation
 public enum Ports {
   public static let dynamicEnd = 65535
 
+  package struct Suggestion: Sendable {
+    package let free: Bool
+    package let available: Int?
+  }
+
+  /// Bound the search in a live field. A wider search remains available from the CLI.
+  package static func suggestion(for port: Int) -> Suggestion? {
+    guard (1...dynamicEnd).contains(port) else { return nil }
+    let available = (port...min(dynamicEnd, port + 32)).first(where: isFree)
+    return Suggestion(free: available == port, available: available)
+  }
+
   /// True when nothing holds the port on loopback or the wildcard addresses. Binding with
   /// SO_REUSEADDR ignores TIME_WAIT leftovers, the same way a dev server would bind.
   public static func isFree(_ port: Int) -> Bool {
@@ -67,7 +79,7 @@ public enum Ports {
 
   private static func canBind(_ port: Int, _ family: Int32, _ host: String) -> Bool {
     let fd = socket(family, SOCK_STREAM, 0)
-    guard fd >= 0 else { return true }
+    guard fd >= 0 else { return false }
     defer { close(fd) }
     var on: Int32 = 1
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))

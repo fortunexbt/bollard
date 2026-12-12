@@ -12,36 +12,95 @@
       throws
     {
       _ = NSApplication.shared
+      NSApp.setActivationPolicy(.accessory)
+      NSApp.finishLaunching()
       let store = Store()
       func spin(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
       }
-      // Two scans as an open panel makes them, so memory is sampled and CPU has a baseline.
-      store.visible = true
-      store.refresh()
-      spin(1.2)
-      store.refresh()
-      spin(0.4)
+      let demo = flags.contains("--demo")
+      if demo {
+        // Public screenshots must be reproducible without observing the machine.
+        SiteDemo.install(store)
+      } else {
+        // The second scan measures CPU relative to the first.
+        store.visible = true
+        let sampler = SystemSampler()
+        store.refresh()
+        for _ in 0..<(flags.contains("--glass") ? 12 : 4) {
+          spin(flags.contains("--glass") ? 0.65 : 0.44)
+          store.record(sampler.sample())
+        }
+        store.refresh()
+        let deadline = Date().addingTimeInterval(30)
+        while store.busy && Date() < deadline { spin(0.1) }
+      }
+      guard store.scan != nil else { throw SafetyError(store.error ?? "No scan available.") }
+      if flags.contains("--previews") {
+        store.page = .previews
+        if !demo, ProcessInfo.processInfo.environment["BOLLARD_RENDER_CAPTURES"] != nil {
+          store.showCaptures = true
+        }
+      }
+      if flags.contains("--welcome") { store.welcoming = true }
+      if flags.contains("--sessions") { store.page = .sessions }
+      if flags.contains("--review") { store.page = .review }
+      if flags.contains("--projects") { store.page = .projects }
+      if flags.contains("--cpu") { store.metric = .cpu }
+      if flags.contains("--memory") { store.metric = .memory }
+      if flags.contains("--processes") { store.byProcess = true }
+      if demo && store.showsProcesses {
+        SiteDemo.installReadings(store)
+      } else if store.showsProcesses {
+        Task { await store.loadProcessReadings() }
+        let deadline = Date().addingTimeInterval(25)
+        while store.readings.isEmpty && store.readingsError == nil && Date() < deadline {
+          spin(0.05)
+        }
+        guard !store.readings.isEmpty else {
+          throw SafetyError(store.readingsError ?? "No process readings.")
+        }
+      }
+      if flags.contains("--conversation") {
+        store.page = .sessions
+        let deadline = Date().addingTimeInterval(6)
+        while store.threads.isEmpty && Date() < deadline { spin(0.1) }
+        guard let thread = store.conversationGroups.first?.root else {
+          throw SafetyError("No conversations observed.")
+        }
+        store.showConversation(thread)
+      }
       store.search = search
       // Expanding lanes for the picture must not outlive it: the set is saved as a preference.
       let collapsed = store.collapsed
       defer { store.collapsed = collapsed }
       if let target {
         store.collapsed = []
-        store.selected =
-          store.visibleRows.first {
-            $0.name == target || String($0.root.pid) == target || $0.section.rawValue == target
-          }?.id
+        if let w = store.visibleRows.first(where: {
+          $0.name == target || String($0.root.pid) == target || $0.section.rawValue == target
+        }) {
+          store.select(w)
+        } else {
+          throw SafetyError("Row unavailable.")
+        }
+      }
+      if flags.contains("--glass") {
+        try captureGlass(store: store, path: path, light: light)
+        return
       }
       let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: Theme.width, height: 600), styleMask: [.borderless],
         backing: .buffered, defer: false)
       window.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+      let background =
+        flags.contains("--transparent") ? Color.clear : Color(nsColor: .windowBackgroundColor)
+      window.isOpaque = false
+      window.backgroundColor = .clear
       let host = NSHostingView(
-        rootView: Panel(store: store).background(Color(nsColor: .windowBackgroundColor)))
+        rootView: Panel(store: store).background(background))
       window.contentView = host
       spin(0.5)
-      window.setContentSize(NSSize(width: Theme.width, height: min(store.desiredHeight, 1600)))
+      window.setContentSize(NSSize(width: Theme.width, height: Theme.height))
       spin(0.5)
       guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
         throw SafetyError("Could not allocate the bitmap.")
@@ -52,6 +111,74 @@
   }
 
   extension Render {
+    /// Exercise the shipping window and its system material over a controlled, opaque background.
+    static func captureGlass(store: Store, path: String, light: Bool) throws {
+      guard let screen = NSScreen.screens.first, CGPreflightScreenCaptureAccess() else {
+        throw SafetyError("Capturing a live panel requires screen capture access.")
+      }
+      let width = Theme.width + 84
+      let height = Theme.height + 84
+      let region = NSRect(
+        x: screen.visibleFrame.maxX - width - 18,
+        y: screen.visibleFrame.maxY - height - 12, width: width, height: height
+      ).integral
+      guard screen.visibleFrame.contains(region) else { throw SafetyError("Screen too small.") }
+      let backdrop = NSPanel(
+        contentRect: region, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+        defer: false)
+      backdrop.level = .init(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
+      backdrop.hidesOnDeactivate = false
+      backdrop.isOpaque = true
+      backdrop.backgroundColor = .windowBackgroundColor
+      let image = NSImageView(frame: NSRect(origin: .zero, size: region.size))
+      let wallpaper =
+        ProcessInfo.processInfo.environment["BOLLARD_RENDER_BACKDROP"]
+        ?? "/System/Library/Desktop Pictures/Mac Blue.heic"
+      guard let background = NSImage(contentsOfFile: wallpaper) else {
+        throw SafetyError("The rendering backdrop is unavailable.")
+      }
+      image.image = background
+      image.wantsLayer = true
+      image.layer?.contentsGravity = .resizeAspectFill
+      image.layer?.contents = image.image
+      image.imageScaling = .scaleAxesIndependently
+      backdrop.contentView = image
+      let panel = MenuPanel(
+        contentRect: region.insetBy(dx: 42, dy: 42),
+        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+      panel.configure(store: store)
+      panel.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+      panel.setFrame(region.insetBy(dx: 42, dy: 42), display: true)
+      backdrop.ignoresMouseEvents = true
+      panel.ignoresMouseEvents = true
+      defer {
+        panel.orderOut(nil)
+        backdrop.orderOut(nil)
+      }
+      backdrop.orderFrontRegardless()
+      panel.orderFrontRegardless()
+      panel.contentView?.layoutSubtreeIfNeeded()
+      panel.display()
+      CATransaction.flush()
+      RunLoop.main.run(until: Date().addingTimeInterval(store.showCaptures ? 1.4 : 0.9))
+      guard backdrop.isVisible, backdrop.frame == region, panel.isVisible, panel.windowNumber > 0
+      else {
+        throw SafetyError("No visible panel.")
+      }
+      let shot = Process()
+      shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+      // Capture only our own window, even if a different Space is visible or another app moves.
+      shot.arguments = ["-x", "-o", "-l\(panel.windowNumber)", path]
+      try shot.run()
+      shot.waitUntilExit()
+      guard shot.terminationStatus == 0,
+        let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+        let bitmap = NSBitmapImageRep(data: data),
+        let center = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2),
+        center.alphaComponent > 0
+      else { throw SafetyError("Could not capture glass.") }
+    }
+
     /// Draws the menu bar item with every readout on, from live figures, on a dark and a light bar.
     static func bar(to path: String) throws {
       _ = NSApplication.shared

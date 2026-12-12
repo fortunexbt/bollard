@@ -1,5 +1,11 @@
 # Discovery performance
 
+## 2026-12-12 · 4.0 development measurements
+
+[Release-mode benchmark](scan-2026-12-12.json) on an Apple silicon Mac with 1,553 processes, 143 listeners and 42 workload rows. Over 15 samples, the median scanning-thread CPU cost was **22.25 ms** per warm scan and **18.68 ms** per closed-panel scan. The first scan took 104.77 ms of CPU. The screenshot listing and session lookup are separate measurements. These figures exclude time waiting to run, window rendering and page loads.
+
+Run `swift run -c release BollardBench` to collect a fresh sample. The process mix, inspection permissions and native hardware affect these numbers. Compare like-for-like snapshots using [the coverage check](coverage.md). Earlier versions below used different workloads and discovery rules.
+
 ## 2026-11-19 scan cost under load (3.0.1)
 
 `BollardBench` now reports CPU time on the scanning thread, because wall time on a busy Mac measures the other work. 3.0.0 and 3.0.1 were built and run minutes apart on the same Mac while it was saturated (10 cores, load average about 150, 900 to 930 processes, about 76 workloads and 74 sockets). `scan-2026-11-19.json` is the 3.0.1 run.

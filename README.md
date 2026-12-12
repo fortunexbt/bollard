@@ -1,59 +1,73 @@
 # Bollard
 
-Bollard is a macOS menu bar app that lists every server, script, background job and coding-agent session you've left running, and stops any of them with one click. It's for people who run a lot of local work, much of it started by agents they aren't watching.
+A native Mac menu bar app for seeing what your tools and coding agents have running. Find the site an agent is building, trace a busy helper back to its session or review the jobs a project left behind.
 
-![Bollard panel](docs/screenshot.png)
+[![Bollard 4 showing sample projects and local servers](site/assets/share.jpg)](https://getbollard.pages.dev/)
+
+[Download Bollard 4.0 for Mac](https://github.com/fortunexbt/bollard/releases/download/v4.0.0/Bollard-4.0.0.dmg) · [Try the interactive tour](https://getbollard.pages.dev/#tour) · [Release notes](CHANGELOG.md)
 
 ## Install
+
+On Apple silicon with macOS 26 or later, open the disk image and drag Bollard to Applications. Open Bollard and press **⌃⌥B**. Right-click the menu bar icon to jump straight to local previews. For the CLI on your path, install with Homebrew.
 
 ```sh
 brew trust --cask fortunexbt/tap/bollard
 brew install --cask fortunexbt/tap/bollard
 ```
 
-Homebrew 7 only loads casks from official taps and taps you trust, so the first command is needed once per machine. You can also download `Bollard-<version>.dmg` from [Releases](https://github.com/fortunexbt/bollard/releases) and drag Bollard to Applications. Releases are signed with a Developer ID and notarised. Bollard needs macOS 26 or later on Apple silicon.
+Try `bollard --version`, `bollard --list` or `bollard --json`.
 
-Click the bollard in the menu bar or press ⌃⌥B. The Homebrew cask also puts `bollard` on your path, so `bollard 3000` tells you what owns port 3000 and `bollard --list` prints what the panel shows.
+## Five views
 
-## What it shows
+| View | What you can do |
+| --- | --- |
+| Activity · ⌘1 | Find a server by exact port, inspect a process tree, bring an app forward or click a graph to switch between workloads and read-only process metrics. |
+| Previews · ⌘2 | Open a local site in a separate WebKit window, switch to a 390-point viewport or jump to Safari. Follow new project screenshots, open links from agents or view a booted simulator. |
+| Sessions · ⌘3 | See Codex families, Claude Code sessions, T3-linked jobs, previews and helper groups. Unattributed helpers stay with their shared host. |
+| Projects · ⌘4 | See jobs together by checkout or folder. Open the project or review eligible jobs together. |
+| Review · ⌘5 | Inspect duplicate commands, orphaned jobs, activity after a turn finishes and sustained CPU, memory or thread growth. Auto Clean shows a proposed list before sending anything. |
 
-Each row is named after its git repository and shows what it runs (`next dev`, `worker.py`, `-m http.server`), its ports, branch and memory, and who started it, such as Claude Code, Codex, Terminal or launchd. Bollard doesn't match against a list of known programs. Any long-lived process tree of yours appears, a `python -c` one-liner or a compiled binary included, unless it belongs to macOS, to an application, or to a terminal session you're sitting in. An orange port is reachable from your network.
+Press **⌘L** and enter `:5173/gallery` to open a local route. Use **↑ ↓** to select, **⌘I** to inspect and **Esc** to go back. The filter menu sits inside search. The **⋯** menu has the running version, settings, menu bar readouts and actions for the current view.
 
-The pills under the search box filter by launcher, and Stop All follows the filter, so stopping everything Claude Code left running takes one menu item.
+### Share what an agent is seeing
 
-## Stopping safely
-
-Stop sends SIGTERM and waits four seconds, then tells you what survived and offers Force Quit. Before any signal, Bollard re-reads the whole process tree.
-
-- A reused PID is never signalled. Every signal goes through `proc_signal_with_audittoken` with the identity Bollard recorded, and the stop aborts if a process's command or owner has changed.
-- Bollard leaves launchd, itself, other users' processes, macOS system paths, terminals, editors, login sessions and interactive shells out of every stop, along with everything under them.
-- Ending an agent session leaves the servers that agent launched running. `bollard --stop <name>` never matches an agent session, and the MCP server can't end one.
-- When a stop may not stick, for example a launchd job that will restart, the row warns you instead of refusing.
-
-Bollard makes no network requests, sends no telemetry, has no runtime dependencies and installs no privileged helper. Like `lsof`, it can only see sockets owned by your own processes.
-
-## For agents
-
-`bollard --mcp` is a Model Context Protocol server over stdio. Its tools list what's running, name a port's owner, stop a server, return a free port and wait for a port to open or close, so an agent doesn't have to guess with `lsof`, `kill` and `sleep`.
+Bollard discovers local listeners passively. A connection can identify a browser, but cannot reveal the route, page content or a hidden tab. For the exact page or a screenshot from a headless run, use **Copy agent instructions** in Previews. An agent running the 4.0 MCP server can call `share_preview`. The same handoff works without configuring MCP.
 
 ```sh
-claude mcp add -s user bollard -- /Applications/Bollard.app/Contents/MacOS/Bollard --mcp
+preview="/Applications/Bollard.app/Contents/MacOS/Bollard"
+"$preview" --preview "http://localhost:5173/settings" "Atlas · Settings"
+"$preview" --preview "/absolute/path/to/mobile.png" "Atlas · Mobile"
 ```
 
-`bollard --json` gives scripts the same rows in a stable shape.
+An explicit share stores a local reference for up to 24 hours. Previews can also find recent images in project subfolders of `~/Pictures/Screenshots`. Links open on demand. WebKit uses an independent, nonpersistent store. A page you open may fetch its own resources. Bollard has no telemetry, privileged helper or remote dashboard.
 
-## Building
+### Stop with a known scope
+
+- Stop asks the job to exit. If a process survives, Bollard shows the survivors and offers Force Quit. A second click confirms the action.
+- Shared Codex services, recognized terminals and editors, and system processes are protected. A finished conversation is never permission to stop its host.
+- Auto Clean requires an observed agent exit and a surviving, quiet, recognized helper without listeners. Attached, pinned, busy and uncertain work stays out. The process tree is checked again at confirmation.
+- The CLI requires explicit root PIDs for eligible standalone agents and apps. MCP cannot end an agent session or quit an app.
+
+## Development
 
 ```sh
-./scripts/build.sh && ./scripts/install.sh
+swift build --jobs 2
+.build/debug/BollardChecks --policy-only
+.build/debug/Bollard --check-ui
+swift format lint --strict -r Sources Tests Package.swift
 ```
 
-This needs the Xcode command-line tools. It installs into `/Applications` and links the command to `~/.local/bin/bollard`. Run `swift build && .build/debug/BollardChecks` for the checks.
+The [reference](docs/reference.md) covers shortcuts, safety, local data, CLI, MCP, controllers and the longer live checks. See [coverage](docs/performance/coverage.md), [timings](docs/performance/README.md), [verification](VERIFICATION.md) and [changes](CHANGELOG.md).
 
-## More
+### Separate local build
 
-- [Reference](docs/reference.md) has the shortcuts, CLI flags, JSON fields, controller scripts and discovery internals.
-- [Performance](docs/performance/README.md) has scan timings. A steady scan takes about 9 ms with 790 processes.
-- [Verification](VERIFICATION.md) records what was tested for 3.0.0, gaps included, and the [changelog](CHANGELOG.md) covers each version.
+The preview runs alongside the installed release, with its own bundle identifier, preferences, history and global shortcut. Build on Apple silicon with Xcode and the macOS SDK. The deployment target is macOS 26, with additional native glass interaction on macOS 27.
 
-Bollard is released under the [MIT licence](LICENSE).
+```sh
+./scripts/build.sh --preview
+open "build/Bollard Preview.app"
+```
+
+Look for the bollard with the small **4**. Click it or press **⌃⌥⇧B**. Right-click it to go directly to **Previews**. The build is locally signed by default. This command leaves the installed app, CLI and agent configuration in place.
+
+[MIT licence](LICENSE)
