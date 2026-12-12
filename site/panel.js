@@ -183,11 +183,14 @@ class Panel extends EventTarget {
       const tab = e.target.closest(".bp-tab");
       // A mouse switches on press, like the app. A finger switches on release, so a scroll that
       // starts on the page bar doesn't change pages.
-      if (tab && e.button === 0 && e.pointerType === "mouse") { e.preventDefault(); this.setPage(tab.dataset.page) }
+      // The click that follows can't tell: WebKit reports a tap's click as a mouse click.
+      this.pressedTab = !!tab && e.button === 0 && e.pointerType === "mouse";
+      if (this.pressedTab) { e.preventDefault(); this.setPage(tab.dataset.page) }
     });
     root.addEventListener("click", (e) => {
       if (e.target.closest(".bp-tab")) {
-        if (e.detail === 0 || e.pointerType !== "mouse") this.setPage(e.target.closest(".bp-tab").dataset.page);
+        if (!this.pressedTab) this.setPage(e.target.closest(".bp-tab").dataset.page);
+        this.pressedTab = false;
         return;
       }
       const el = e.target.closest("[data-action]");

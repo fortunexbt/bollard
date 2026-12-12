@@ -51,6 +51,11 @@ async function inspect(browser, width, height) {
       assert.equal(await view(), name);
       assert.ok(await el("#live-panel .bp-content").evaluate(list => list.children.length > 0), "Empty " + name);
     }
+    // A finger switches pages too. WebKit reports a tap's click as a mouse click.
+    if (width < 900) {
+      await el("#live-panel .bp-tab[data-page=sessions]").tap();
+      assert.equal(await view(), "sessions");
+    }
     await tab("activity");
     await click("#live-panel .bp-meter[data-metric=cpu]");
     assert.equal(await view(), "cpu");
