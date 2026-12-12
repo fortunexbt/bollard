@@ -6,6 +6,21 @@
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const sf = (name, size, cls = "") => `<i class="sf sf-${name.replaceAll(".", "-")} ${cls}" style="font-size:${size}px" aria-hidden="true"></i>`;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+// The order kept, cut into at most `cols` runs so that the tallest is as short as it can be.
+function split(units, cols) {
+  const n = units.length;
+  const tall = (a, b) => units.slice(a, b).reduce((t, u) => t + u.h, 0);
+  let best = null;
+  // From the latest cuts back, so a tie keeps the pieces in the leading columns.
+  for (let i = n; i >= 0; i--) {
+    for (let j = n; j >= (cols === 3 ? i : n); j--) {
+      const cut = cols === 3 ? [0, i, j, n] : [0, i, n];
+      const most = Math.max(...cut.slice(1).map((end, at) => tall(cut[at], end)));
+      if (!best || most < best.most - 0.5) best = { most, cut };
+    }
+  }
+  return best.cut.slice(1).map((end, at) => units.slice(best.cut[at], end));
+}
 // SwiftUI's spring(duration:bounce:) as a CSS linear() easing, sampled until it settles, so the
 // panel's transitions keep the app's own curves and overshoot. .snappy is bounce 0.15, .smooth 0.
 const springs = new Map();
@@ -23,7 +38,9 @@ function spring(duration, bounce = 0) {
   let settle = duration;
   for (let t = 0; t < duration * 4; t += step) if (Math.abs(1 - x(t)) > 0.002) settle = t + step;
   const points = Array.from({ length: 61 }, (_, i) => i === 60 ? 1 : +x(settle * i / 60).toFixed(4));
-  const curve = { easing: linearEasing ? `linear(${points.join(", ")})` : "cubic-bezier(.2,.9,.3,1)", duration: Math.round(settle * 1000) };
+  const curve = { easing: linearEasing ? `linear(${points.join(", ")})` : "cubic-bezier(.2,.9,.3,1)", duration: Math.round(settle * 1000),
+    // How long, in milliseconds, until it first covers `share` of the way.
+    reach: (share) => { let t = 0; while (x(t) < share && t < settle) t += step; return Math.round(t * 1000) } };
   springs.set(key, curve);
   return curve;
 }
@@ -347,7 +364,10 @@ class Panel extends EventTarget {
       ], { x: e.clientX, y: e.clientY });
     });
     // The layout follows the panel's own width in points, whatever it is scaled to on the page.
-    new ResizeObserver(() => this.layout()).observe(this.root);
+    // The list's own width too: it eases when an inspector opens beside it or closes.
+    const sized = new ResizeObserver(() => this.layout());
+    sized.observe(this.root);
+    sized.observe(this.scroll);
   }
 
   // Screen pixels per panel point.
@@ -486,16 +506,17 @@ class Panel extends EventTarget {
   // Redraws the list with the sections sliding from their old places into their new ones.
   flipSections(change) {
     const k = this.scale();
-    const before = new Map([...this.content.querySelectorAll(".bp-group[data-section]")].map((g) => [g.dataset.section, g.getBoundingClientRect().top]));
+    const before = new Map([...this.content.querySelectorAll(".bp-group[data-section]")].map((g) => [g.dataset.section, g.getBoundingClientRect()]));
     change();
     this.render();
     if (reduced.matches) return;
     const { easing, duration } = snappy(0.28);
     for (const g of this.content.querySelectorAll(".bp-group[data-section]")) {
-      const top = before.get(g.dataset.section);
-      if (top === undefined) continue;
-      const dy = (top - g.getBoundingClientRect().top) / k;
-      if (Math.abs(dy) > 0.5) g.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration, easing });
+      const was = before.get(g.dataset.section);
+      if (!was) continue;
+      const now = g.getBoundingClientRect();
+      const dx = (was.left - now.left) / k, dy = (was.top - now.top) / k;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) g.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration, easing });
     }
   }
   dragSection(e) {
@@ -516,7 +537,7 @@ class Panel extends EventTarget {
     this.chip.style.translate = `${(e.clientX - box.left) / k + 10}px ${(e.clientY - box.top) / k + 8}px`;
     const over = [...this.content.querySelectorAll(".bp-group[data-section]")].find((g) => {
       const r = g.getBoundingClientRect();
-      return e.clientY >= r.top && e.clientY < r.bottom;
+      return e.clientY >= r.top && e.clientY < r.bottom && e.clientX >= r.left && e.clientX < r.right;
     });
     const target = over?.dataset.section;
     if (target && target !== d.id && this.arrangeable(target) && !over.getAnimations().length) this.moveSection(d.id, target);
@@ -566,6 +587,7 @@ class Panel extends EventTarget {
       this.floating = floating;
       this.morph(floating, first);
     } else this.moveCapsule();
+    this.flow();
   }
   // Every piece carries on from where it is drawn now, so flipping back and forth mid-flight never
   // jumps: the tabs and the capsule slide from their current places along the dock spring, the
@@ -637,6 +659,215 @@ class Panel extends EventTarget {
       requestAnimationFrame(frame);
     };
     frame();
+  }
+  // MARK: Columns
+  // Given the room, the list flows into columns of at least 360 points, up to three, rather than
+  // stretching rows across the panel. Sections keep their order down one column and on into the
+  // next, split where the columns come out most even; a ranking (CPU, memory, processes) runs down
+  // each column in turn under its header. A count holds until the room is 16 points past its
+  // threshold, so a hand resting on the edge doesn't flicker between layouts.
+  columns() {
+    if (this.side || !this.root.getClientRects().length) return 1;
+    const cs = getComputedStyle(this.content);
+    const room = this.content.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const was = this.cols;
+    let n = 1;
+    for (let m = 2; m <= 3; m++) if (room >= m * 372 - 12 + (!was ? 0 : m > was ? 16 : -16)) n = m;
+    return n;
+  }
+  pieces() { return [...this.content.children, ...this.content.querySelectorAll(":scope > .split > .bp-row")].filter((el) => !el.classList.contains("bp-ghost")) }
+  // A piece's identity across redraws: its section or row, else its place among its kind.
+  key(el, i) { return el.dataset.section || el.dataset.row || `${el.className.split(" ")[0]}:${i}` }
+  // Where each piece is drawn this frame, mid-flight or not, with its column and how faded it is.
+  drawn() {
+    return new Map(this.pieces().map((el, i) => [this.key(el, i), { el, rect: el.getBoundingClientRect(), col: el.col ?? 0, faded: +getComputedStyle(el).opacity }]));
+  }
+  // When the count changes, nothing crosses anything. A piece that keeps its column springs from
+  // where it is drawn to its new place and width; all of them share one curve, so neighbours keep
+  // their gap the whole way. A piece that changes column never travels: it fades out where it is,
+  // then grows into its new place once the rows around it have cleared it. Each frame of a drag
+  // re-places the pieces under their springs, so they follow the edge, and a reversal mid-flight
+  // starts from what is on screen.
+  flow(fresh = false, carry = null) {
+    const cols = this.columns();
+    const changed = cols !== (this.cols || 1);
+    if (!changed && !carry) { this.place(cols); return }
+    const then = reduced.matches ? null : carry || (fresh ? null : this.drawn());
+    const top = this.scroll.getBoundingClientRect().top;
+    // The row at the top of the view stays at the top of the view.
+    const anchor = changed && this.scroll.scrollTop > 0 && this.pieces().find((el) => !el.classList.contains("echo") && el.getBoundingClientRect().bottom > top + 1);
+    const y = anchor && anchor.getBoundingClientRect().top - top;
+    // Column headers no longer needed (the processes list) fade where they stood.
+    const ghosts = changed && !reduced.matches ? [...this.content.querySelectorAll(":scope > .echo")].slice(Math.max(0, cols - 1)).map((h) => ({ h, r: h.getBoundingClientRect(), o: +getComputedStyle(h).opacity })).filter((g) => g.o > 0.05) : [];
+    for (const a of this.flows || []) a.cancel();
+    this.flows = [];
+    this.cols = cols;
+    this.place(cols);
+    if (anchor) this.scroll.scrollTop += anchor.getBoundingClientRect().top - top - y;
+    if (!then) return;
+    this.choreograph(then, ghosts);
+  }
+  choreograph(then, ghosts) {
+    const k = this.scale();
+    // No bounce: a row must never swing back over the place a neighbour is landing in.
+    const move = spring(0.36);
+    const out = 110, rise = 300;
+    const box = this.content.getBoundingClientRect();
+    const now = this.pieces().map((el, i) => ({ el, was: then.get(this.key(el, i)), rect: el.getBoundingClientRect() }));
+    const at = new Map(now.map((p) => [p.el, p]));
+    const leaving = (p) => !p.was || p.was.faded < 0.98 || (p.was.col !== p.el.col && p.was.col >= 0 && p.el.col >= 0);
+    const movers = now.filter(leaving);
+    // The rows that stay wait for the leaving ones to be mostly gone. An arriving one waits until no
+    // staying row, on its way home, will cross its place again.
+    const shown = ghosts.length > 0 || movers.some((p) => p.was?.faded > 0.05);
+    const wait = shown ? 70 : 0;
+    const stayers = now.filter((p) => p.was && !leaving(p));
+    // It starts at 96% of its size, so its first frame is that much inside its place.
+    const clear = (place) => {
+      const r = { left: place.left + place.width * 0.02, right: place.right - place.width * 0.02, top: place.top + place.height * 0.02, bottom: place.bottom - place.height * 0.02 };
+      let share = 0;
+      for (const s of stayers) {
+        const a = s.was.rect, b = s.rect;
+        for (let t = 1; t >= share; t -= 0.01) {
+          const l = a.left + (b.left - a.left) * t, w = a.width + (b.width - a.width) * t;
+          const y = a.top + (b.top - a.top) * t, h = a.height + (b.height - a.height) * t;
+          if (Math.min(l + w, r.right) - Math.max(l, r.left) > 0 && Math.min(y + h, r.bottom) - Math.max(y, r.top) > 0) { share = t + 0.01; break }
+        }
+      }
+      return Math.max(out, wait + (share > 0 ? move.reach(Math.min(share, 0.999)) : 0));
+    };
+    // A row inside a split group moves with its group, so only its own share is animated here.
+    const delta = (p) => {
+      const d = { x: (p.was.rect.left - p.rect.left) / k, y: (p.was.rect.top - p.rect.top) / k };
+      const g = p.el.parentElement.classList.contains("split") && at.get(p.el.parentElement);
+      if (g?.was) { d.x -= (g.was.rect.left - g.rect.left) / k; d.y -= (g.was.rect.top - g.rect.top) / k }
+      return d;
+    };
+    for (const p of now) {
+      if (leaving(p) || !p.was) continue;
+      const d = delta(p);
+      if (Math.abs(d.x) < 0.5 && Math.abs(d.y) < 0.5 && Math.abs(p.was.rect.width - p.rect.width) < 0.5) continue;
+      // Only the start is given (offset 0), so the end is wherever the next frame of a drag puts it.
+      this.flows.push(p.el.animate([{ offset: 0, transform: `translate(${d.x}px, ${d.y}px)`, width: `${p.was.rect.width / k}px` }],
+        { duration: move.duration, delay: wait, easing: move.easing, fill: "backwards" }));
+    }
+    movers.sort((a, b) => a.el.col - b.el.col || a.rect.top - b.rect.top);
+    movers.forEach((p, i) => {
+      // It grows into its place from its centre, so it never reaches past it into a neighbour's.
+      this.flows.push(p.el.animate([{ opacity: 0, transform: "scale(.96)", filter: "blur(3px)" }, { opacity: 1, transform: "none", filter: "none" }],
+        { duration: rise, delay: clear(p.rect) + Math.min(i * 18, 140), easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }));
+      if (!(p.was?.faded > 0.05)) return;
+      const d = delta(p);
+      const hold = { transform: `translate(${d.x}px, ${d.y}px)`, width: `${p.was.rect.width / k}px` };
+      this.flows.push(p.el.animate([{ ...hold, opacity: p.was.faded, filter: "none" }, { ...hold, opacity: 0, filter: "blur(3px)" }],
+        { duration: out * p.was.faded, easing: "cubic-bezier(.2,0,0,1)" }));
+    });
+    for (const { h, r, o } of ghosts) {
+      Object.assign(h.style, { translate: `${(r.left - box.left) / k}px ${(r.top - box.top) / k}px`, width: `${r.width / k}px` });
+      h.className = "bp-prochead bp-ghost";
+      this.content.append(h);
+      h.animate([{ opacity: o }, { opacity: 0, filter: "blur(3px)" }], { duration: out * o, easing: "cubic-bezier(.2,0,0,1)", fill: "forwards" }).onfinish = () => h.remove();
+    }
+  }
+  place(cols) {
+    const c = this.content;
+    const s = this.state;
+    const unset = (el) => { el.style.removeProperty("translate"); el.style.removeProperty("width"); el.style.removeProperty("height") };
+    const echoes = [...c.querySelectorAll(":scope > .echo")];
+    if (cols === 1) {
+      echoes.forEach((e) => e.remove());
+      if (!c.classList.contains("flow")) return;
+      c.classList.remove("flow");
+      unset(c);
+      for (const el of c.children) if (!el.classList.contains("bp-ghost")) { unset(el); el.col = 0 }
+      for (const g of c.querySelectorAll(":scope > .split")) { g.classList.remove("split"); for (const r of g.children) { unset(r); r.col = 0 } }
+      return;
+    }
+    c.classList.add("flow");
+    const cs = getComputedStyle(c);
+    const left = parseFloat(cs.paddingLeft), top = parseFloat(cs.paddingTop);
+    const room = c.clientWidth - left - parseFloat(cs.paddingRight);
+    const gap = parseFloat(cs.rowGap) || 0;
+    const width = (room - 12 * (cols - 1)) / cols;
+    const x = (i) => left + i * (width + 12);
+    // `col` is the column a piece sits in, -1 for one spanning them all.
+    const put = (el, px, py, w, col) => { el.style.width = `${w}px`; el.style.translate = `${px}px ${py}px`; el.col = col };
+    let end = top;
+    // A ranking: its header spans the columns and its rows run down each column in turn.
+    // `ox` and `at` place the rows in their parent's coordinates: the list's, or their group's.
+    const rank = (rows, ox, at) => {
+      const per = Math.ceil(rows.length / cols);
+      const ys = Array(cols).fill(at);
+      for (const r of rows) r.style.width = `${width}px`;
+      const hs = rows.map((r) => r.offsetHeight);
+      rows.forEach((r, i) => {
+        const col = Math.floor(i / per);
+        put(r, x(col) - ox, ys[col], width, col);
+        ys[col] += hs[i] + gap;
+      });
+      return Math.max(...ys) - gap;
+    };
+    if (s.metric && s.byProcess) {
+      const head = c.querySelector(":scope > .bp-prochead");
+      const rows = [...c.children].filter((e) => e.classList.contains("bp-proc"));
+      // The header repeats over each column; the copies are kept from frame to frame of a drag.
+      echoes.slice(Math.max(0, cols - 1)).forEach((e) => e.remove());
+      if (head) {
+        for (let i = 0; i < cols; i++) {
+          let h = i ? echoes[i - 1] : head;
+          if (!h) { h = Object.assign(head.cloneNode(true), { ariaHidden: "true" }); h.classList.add("echo"); c.append(h) }
+          put(h, x(i), top, width, i);
+        }
+      }
+      end = rank(rows, 0, top + (head ? head.offsetHeight + gap : 0));
+    } else if (s.metric) {
+      for (const g of c.children) {
+        const rows = [...g.querySelectorAll(":scope > .bp-row")];
+        g.classList.add("split");
+        put(g, left, end, room, -1);
+        const bottom = rank(rows, left, g.firstElementChild.offsetHeight + gap);
+        g.style.height = `${bottom}px`;
+        end += bottom + gap;
+      }
+      end -= gap;
+    } else {
+      // Pieces that belong together move as one: a previews heading and its rows.
+      const units = [];
+      for (const el of c.children) {
+        if (el.matches(".bp-psec, .bp-caphead") || !units.length || s.page !== "previews") units.push({ els: [el], span: false });
+        else units.at(-1).els.push(el);
+        if (el.matches(".bp-strip")) units.at(-1).span = true;
+      }
+      for (const u of units) {
+        for (const el of u.els) el.style.width = `${u.span ? room : width}px`;
+      }
+      for (const u of units) {
+        u.hs = u.els.map((el) => el.offsetHeight);
+        u.h = u.hs.reduce((sum, h) => sum + h + gap, 0) - gap;
+      }
+      const stack = (list, col, py) => {
+        for (const u of list) u.els.forEach((el, i) => { put(el, u.span ? left : x(col), py, u.span ? room : width, u.span ? -1 : col); py += u.hs[i] + gap });
+        return py;
+      };
+      // Runs between the full-width pieces are split into columns as evenly as their order allows.
+      let run = [];
+      const settle = () => {
+        if (!run.length) return;
+        const cuts = split(run, cols);
+        let bottom = end;
+        cuts.forEach((list, i) => { bottom = Math.max(bottom, stack(list, i, end)) });
+        end = bottom;
+        run = [];
+      };
+      for (const u of units) {
+        if (!u.span) { run.push(u); continue }
+        settle();
+        end = stack([u], -1, end);
+      }
+      settle();
+      end -= gap;
+    }
+    c.style.height = `${end + parseFloat(cs.paddingBottom)}px`;
   }
   // The rows the dock now floats over don't appear behind the glass all at once: a frosted band
   // rises over them, then sinks 14 points and clears (DockVeil in Panel.swift). Every flip carries
@@ -801,7 +1032,10 @@ class Panel extends EventTarget {
     this.$(".bp-filterbtn").innerHTML = sf(s.filter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease", 15);
     if (vitals) this.renderVitals();
     this.renderScope();
+    // A refresh mid-reflow redraws the list: its pieces carry on from where they are drawn.
+    const carry = this.flows?.some((a) => a.playState === "running") ? this.drawn() : null;
     this.content.innerHTML = this.page();
+    this.flow(true, carry);
     this.renderFoot();
     this.renderCover();
   }

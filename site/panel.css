@@ -110,7 +110,7 @@
 /* Lists */
 .bp-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; outline: none }
 .bp-scroll::-webkit-scrollbar { display: none }
-.bp-content { padding: 1px 9px 8px; display: flex; flex-direction: column; gap: 1px }
+.bp-content { position: relative; padding: 1px 9px 8px; display: flex; flex-direction: column; gap: 1px }
 .bp-ghead { display: flex; align-items: center; white-space: nowrap }
 .bp-gbtn { flex: 1; min-width: 0; display: flex !important; align-items: center; gap: 6px; height: 28px; padding: 0 10px !important; font-size: 11px; font-weight: 500; color: color-mix(in srgb, var(--fg) 88%, transparent) }
 .bp-gbtn .t { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft) }
@@ -121,7 +121,9 @@
 .bp-ghead .bp-btn.small { margin-left: 6px }
 
 .bp-row, .bp-trow, .bp-prow { position: relative; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 9px; border-radius: 11px }
+/* WorkTable: 47-point rows with a point between every line, header included. */
 .bp-row { height: 47px }
+.bp-group > .bp-row { margin-top: 1px }
 .bp-row:hover, .bp-trow:hover, .bp-prow:hover { background: var(--hover) }
 .bp-row.selected, .bp-trow.selected, .bp-prow.selected { background: color-mix(in srgb, var(--accent) 15%, transparent) }
 .bp-rowmain { flex: 1; min-width: 0; display: flex !important; align-items: center; gap: 9px; height: 100% }
@@ -201,9 +203,9 @@
 .bp-prochead span:first-child { display: inline-flex; gap: 5px; align-items: center }
 .bp-prochead .c, .bp-proc .c { width: 60px; text-align: right; flex: none }
 .bp-prochead .r, .bp-proc .r { width: 64px; text-align: right; flex: none }
-.bp-proc { border-radius: 10px; padding: 0 8px }
+.bp-proc { border-radius: 9px; padding: 0 10px }
 .bp-proc:hover { background: var(--hover) }
-.bp-procmain { display: flex !important; align-items: center; gap: 8px; height: 40px; width: 100%; font-size: 11px; font-variant-numeric: tabular-nums }
+.bp-procmain { display: flex !important; align-items: center; gap: 8px; height: 39px; width: 100%; font-size: 11px; font-variant-numeric: tabular-nums }
 .bp-procmain .sf { width: 21px; flex: none }
 .bp-procmain .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px }
 .bp-procmain .txt b { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -571,6 +573,12 @@ html[data-resizing=tr], html[data-resizing=bl] { cursor: nesw-resize }
 .bp-veil { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 112px; pointer-events: none; background: color-mix(in srgb, var(--solid) 30%, transparent);
   -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
   -webkit-mask: linear-gradient(transparent, black 70%); mask: linear-gradient(transparent, black 70%) }
+
+/* Wide, the list flows into columns (flow in panel.js): every piece is placed by translate. */
+.bp-content.flow { display: block }
+.bp-content.flow > *, .bp-group.split > .bp-row { position: absolute; top: 0; left: 0; margin: 0 }
+.bp-content.flow > .echo { pointer-events: none }
+.bp-content > .bp-ghost { position: absolute; top: 0; left: 0; margin: 0; pointer-events: none }
 
 /* Wide, an inspector opens beside a 420-point list instead of over it, and you keep picking rows. */
 .bp-main { transition: transform .21s cubic-bezier(.2,.9,.3,1), width var(--bp-side-t, .3s) var(--bp-side, cubic-bezier(.2,.9,.3,1)) }
