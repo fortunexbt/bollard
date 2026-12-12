@@ -77,6 +77,17 @@ final class WorkRowView: NSView {
   override var isFlipped: Bool { true }
   override var wantsUpdateLayer: Bool { false }
 
+  // The redraw policy skips redraws on resize, and the trailer is pinned to the right edge, so a
+  // new width must lay out and redraw, or the old bitmap smears across the widened row.
+  override func setFrameSize(_ newSize: NSSize) {
+    let changed = newSize != frame.size
+    super.setFrameSize(newSize)
+    if changed {
+      needsLayout = true
+      needsDisplay = true
+    }
+  }
+
   func show(_ w: Workload, reason: String?, showPID: Bool, store: Store) {
     if self.w?.id != w.id { hovering = false }
     self.store = store
