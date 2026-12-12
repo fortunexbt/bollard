@@ -6,6 +6,33 @@
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const sf = (name, size, cls = "") => `<i class="sf sf-${name.replaceAll(".", "-")} ${cls}" style="font-size:${size}px" aria-hidden="true"></i>`;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+// SwiftUI's spring(duration:bounce:) as a CSS linear() easing, sampled until it settles, so the
+// panel's transitions keep the app's own curves and overshoot. .snappy is bounce 0.15, .smooth 0.
+const springs = new Map();
+const linearEasing = CSS.supports("transition-timing-function", "linear(0, 1)");
+function spring(duration, bounce = 0) {
+  const key = duration + "/" + bounce;
+  if (springs.has(key)) return springs.get(key);
+  const w = 2 * Math.PI / duration;
+  const z = bounce >= 0 ? 1 - bounce : 1 / (1 + bounce);
+  const wd = w * Math.sqrt(Math.max(0, 1 - z * z));
+  const x = (t) => z < 1
+    ? 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + z * w / wd * Math.sin(wd * t))
+    : 1 - Math.exp(-w * t) * (1 + w * t);
+  const step = duration / 200;
+  let settle = duration;
+  for (let t = 0; t < duration * 4; t += step) if (Math.abs(1 - x(t)) > 0.002) settle = t + step;
+  const points = Array.from({ length: 61 }, (_, i) => i === 60 ? 1 : +x(settle * i / 60).toFixed(4));
+  const curve = { easing: linearEasing ? `linear(${points.join(", ")})` : "cubic-bezier(.2,.9,.3,1)", duration: Math.round(settle * 1000) };
+  springs.set(key, curve);
+  return curve;
+}
+const snappy = (duration, extra = 0) => spring(duration, 0.15 + extra);
+// Transitions in panel.css read these, each with a plain curve to fall back on.
+if (linearEasing) for (const [name, curve] of Object.entries({ snappy: snappy(0.24), dock: spring(0.55, 0.32), drop: spring(0.4, 0.35), squish: spring(0.4, 0.45), side: snappy(0.3, 0.04), zoom: snappy(0.3) })) {
+  document.documentElement.style.setProperty(`--bp-${name}`, curve.easing);
+  document.documentElement.style.setProperty(`--bp-${name}-t`, curve.duration + "ms");
+}
 const mb = (n) => n >= 1000 ? (n / 1000).toFixed(1) + " GB" : n + " MB";
 
 // MARK: Sample workspace
@@ -75,6 +102,13 @@ const pages = [
   ["projects", "Projects", "folder", "Search projects, branches and jobs"],
   ["review", "Review", "checklist", "Search jobs and helpers"],
 ];
+const defaultOrder = pages.map((p) => p[0]);
+// The sections you can drag into your own order on each page (Store.sectionIDs).
+const sectionIds = {
+  activity: ["Servers", "Background", "Agents", "Agent commands", "Apps", "System & tools"],
+  sessions: ["Agent sessions", "Shared hosts", "Commands"],
+  review: ["ready", "look", "other"],
+};
 
 // MARK: Panel
 
@@ -87,6 +121,8 @@ class Panel extends EventTarget {
       collapsed: new Set(["Agent commands", "Apps", "System & tools", "settled"]),
       stopped: new Set(), pinned: new Set(), marked: new Set(), armed: null, selected: null,
       cover: null, light: false, includeOther: false, tick: 0, captures: true, stats: true,
+      // The tab and section order you drag into, as in Store.pageOrder and sectionOrder.
+      order: pages.map((p) => p[0]), sections: {},
       // Settings that act on the Mac. The demo keeps their checkmarks and says what they would do.
       prefs: { conversations: true, notify: true, hotkey: true, login: true, update: true, readouts: new Set(["Servers"]) },
     };
@@ -97,6 +133,7 @@ class Panel extends EventTarget {
     root.classList.add("bp");
     root.innerHTML = `
       <div class="bp-main">
+        <button type="button" class="bp-pin" data-action="pin-window" hidden><span class="sym">${sf("pip.enter", 13)}${sf("pip.exit", 13)}</span></button>
         <div class="bp-vitals"></div>
         <div class="bp-searchrow">
           <label class="bp-search">${sf("magnifyingglass", 13, "dim")}
@@ -109,7 +146,10 @@ class Panel extends EventTarget {
         <div class="bp-scope"></div>
         <div class="bp-scroll" tabindex="-1"><div class="bp-content"></div></div>
         <div class="bp-foot"></div>
+        <div class="bp-room" aria-hidden="true"></div>
+        <span class="bp-glass" aria-hidden="true"></span>
         <nav class="bp-pagebar" aria-label="Bollard pages">
+          <span class="bp-well" aria-hidden="true"></span>
           <span class="bp-capsule" aria-hidden="true"></span>
           ${pages.map(([id, title, symbol], i) => `<button type="button" class="bp-tab" data-page="${id}" title="${title} · ⌘${i + 1}" aria-label="${title}">
             <span class="sym">${sf(symbol, 15)}${sf(symbol === "macwindow" ? "macwindow" : symbol + (symbol.startsWith("waveform") || symbol === "checklist" ? "" : ".fill"), 15, "on")}</span><span class="lbl">${title}</span></button>`).join("")}
@@ -124,6 +164,8 @@ class Panel extends EventTarget {
     this.content = this.$(".bp-content");
     this.tabs = [...root.querySelectorAll(".bp-tab")];
     this.bind();
+    this.arrange();
+    this.placeTabs();
     this.render();
     this.startTicking();
   }
@@ -235,10 +277,397 @@ class Panel extends EventTarget {
     new ResizeObserver(() => { traceSizes = new WeakMap(); this.drawTraces() }).observe(this.$(".bp-vitals"));
   }
 
+  // MARK: Arranging, the dock and the split view
+
+  // Drag a tab sideways to reorder the page bar, or a section by its header, like PageBar and
+  // WorkList in Panel.swift. A right-click offers the same moves.
+  arrange() {
+    const bar = this.$(".bp-pagebar");
+    bar.addEventListener("pointerdown", (e) => {
+      const tab = e.target.closest(".bp-tab");
+      if (!tab || e.button !== 0) return;
+      this.nod(tab);
+      if (e.pointerType !== "mouse") return;
+      this.tabDrag = { tab, x: e.clientX, id: e.pointerId, lifted: false, offset: 0 };
+      tab.setPointerCapture(e.pointerId);
+    });
+    bar.addEventListener("pointermove", (e) => this.dragTab(e));
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) bar.addEventListener(type, (e) => this.dropTab(e));
+    bar.addEventListener("contextmenu", (e) => {
+      const tab = e.target.closest(".bp-tab");
+      if (!tab) return;
+      e.preventDefault();
+      const id = tab.dataset.page;
+      const order = this.state.order;
+      const i = order.indexOf(id);
+      this.openMenu([
+        { title: "Move Left", disabled: i === 0, run: () => this.moveTab(id, i - 1) },
+        { title: "Move Right", disabled: i === order.length - 1, run: () => this.moveTab(id, i + 1) },
+        "-",
+        { title: "Reset Tab Order", disabled: order.join() === defaultOrder.join(), run: () => this.setOrder(defaultOrder) },
+      ], { x: e.clientX, y: e.clientY });
+    });
+
+    this.content.addEventListener("pointerdown", (e) => {
+      const head = e.target.closest(".bp-ghead[data-arrange]");
+      if (!head || e.button !== 0 || e.pointerType !== "mouse" || !e.target.closest(".bp-gbtn")) return;
+      this.sectionDrag = { id: head.dataset.arrange, title: head.querySelector(".t").textContent, x: e.clientX, y: e.clientY, started: false };
+      const move = (m) => this.dragSection(m);
+      const up = () => {
+        removeEventListener("pointermove", move);
+        removeEventListener("pointerup", up);
+        removeEventListener("pointercancel", up);
+        this.dropSection();
+      };
+      addEventListener("pointermove", move);
+      addEventListener("pointerup", up);
+      addEventListener("pointercancel", up);
+    });
+    // The click that ends a drag doesn't also fold the section or reselect a tab.
+    this.root.addEventListener("click", (e) => {
+      if (!this.swallowClick) return;
+      this.swallowClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+    this.content.addEventListener("contextmenu", (e) => {
+      const head = e.target.closest(".bp-ghead[data-arrange]");
+      if (!head) return;
+      e.preventDefault();
+      const id = head.dataset.arrange;
+      const order = this.sectionOrder();
+      const i = order.indexOf(id);
+      this.openMenu([
+        { title: "Move Up", disabled: i === 0, run: () => this.moveSection(id, order[i - 1]) },
+        { title: "Move Down", disabled: i === order.length - 1, run: () => this.moveSection(id, order[i + 1]) },
+        { title: "Move to Top", disabled: i === 0, run: () => this.moveSection(id, order[0]) },
+        { title: "Move to Bottom", disabled: i === order.length - 1, run: () => this.moveSection(id, order.at(-1)) },
+        "-",
+        { title: "Reset Section Order", disabled: !this.state.sections[this.state.page], run: () => this.flipSections(() => { delete this.state.sections[this.state.page] }) },
+      ], { x: e.clientX, y: e.clientY });
+    });
+    // The layout follows the panel's own width in points, whatever it is scaled to on the page.
+    new ResizeObserver(() => this.layout()).observe(this.root);
+  }
+
+  // Screen pixels per panel point.
+  scale() { return this.root.getBoundingClientRect().width / this.root.offsetWidth || 1 }
+  tab(id) { return this.tabs.find((t) => t.dataset.page === id) }
+
+  // A press gives the icon a short downward nod (.bounce.down in the app).
+  nod(tab) {
+    if (reduced.matches) return;
+    tab.querySelector(".sym").animate([
+      { transform: "none" }, { transform: "translateY(1.5px) scale(.88, .86)", offset: .32 },
+      { transform: "translateY(-.5px) scale(1.04)", offset: .68 }, { transform: "none" }],
+    { duration: 300, easing: "cubic-bezier(.3,.7,.4,1)" });
+  }
+  // Landing in the dock, an upward hop (.bounce.up), a beat after the tab before it.
+  hop(tab, delay) {
+    const sym = tab.querySelector(".sym");
+    // A quick flip back lets the hop already under way finish rather than starting another.
+    if (sym.getAnimations().some((a) => a.id === "hop")) return;
+    sym.animate([
+      { transform: "none" }, { transform: "translateY(-5px) scale(1.1)", offset: .38 },
+      { transform: "translateY(1px) scale(.97)", offset: .72 }, { transform: "none" }],
+    { duration: 520, delay, easing: "cubic-bezier(.3,.7,.4,1)", id: "hop" });
+  }
+
+  dragTab(e) {
+    const d = this.tabDrag;
+    if (!d || e.pointerId !== d.id) return;
+    const k = this.scale();
+    if (!d.lifted) {
+      if (Math.abs(e.clientX - d.x) <= 8 * k) return;
+      d.lifted = true;
+      this.closeMenu();
+      d.tab.classList.add("lifted");
+      this.$(".bp-pagebar").classList.add("lifting");
+    }
+    const box = this.$(".bp-pagebar").getBoundingClientRect();
+    const x = (e.clientX - box.left) / k;
+    const order = this.state.order;
+    const first = this.tab(order[0]);
+    const last = this.tab(order.at(-1));
+    const slot = (last.offsetLeft + last.offsetWidth - first.offsetLeft) / order.length;
+    const id = d.tab.dataset.page;
+    const target = Math.max(0, Math.min(order.length - 1, Math.floor((x - first.offsetLeft) / slot)));
+    if (target !== order.indexOf(id)) this.moveTab(id, target);
+    // Measured after any move, in the same frame, so the tab stays under the pointer while only
+    // its neighbours slide (the whiplash fix in PageBar).
+    d.offset = x - (d.tab.offsetLeft + d.tab.offsetWidth / 2);
+    d.tab.style.translate = `${d.offset}px 0`;
+    this.moveCapsule();
+  }
+  dropTab(e) {
+    const d = this.tabDrag;
+    if (!d || e.pointerId !== d.id) return;
+    this.tabDrag = null;
+    if (!d.lifted) return;
+    // The click that follows a release, when there is one, arrives in the same task.
+    this.swallowClick = e.type === "pointerup";
+    setTimeout(() => { this.swallowClick = false }, 0);
+    const tab = d.tab;
+    const bar = this.$(".bp-pagebar");
+    bar.classList.remove("lifting");
+    tab.classList.remove("lifted");
+    tab.style.translate = "";
+    this.placeTabs(true);
+    if (!reduced.matches) {
+      const { easing, duration } = spring(0.4, 0.35);
+      tab.animate([{ translate: `${d.offset}px 0`, scale: 1.08 }, { translate: "0 0", scale: 1 }], { duration, easing });
+      bar.classList.add("dropping");
+      clearTimeout(this.dropTimer);
+      this.dropTimer = setTimeout(() => bar.classList.remove("dropping"), duration);
+    }
+    this.moveCapsule();
+  }
+  moveTab(id, index) {
+    const order = this.state.order.filter((p) => p !== id);
+    order.splice(Math.max(0, Math.min(order.length, index)), 0, id);
+    this.setOrder(order);
+  }
+  // Neighbours slide from where they are drawn now, so a move that interrupts another carries on.
+  setOrder(order) {
+    if (order.join() === this.state.order.join()) return;
+    const lifted = this.tabDrag?.lifted ? this.tabDrag.tab : null;
+    const before = new Map(this.tabs.map((t) => [t, t.getBoundingClientRect().left]));
+    this.state.order = order.slice();
+    this.placeTabs(!lifted);
+    this.moveCapsule();
+    if (reduced.matches) return;
+    const k = this.scale();
+    const { easing, duration } = snappy(0.24);
+    for (const t of this.tabs) {
+      if (t === lifted) continue;
+      t.getAnimations().filter((a) => a.id === "slide").forEach((a) => a.cancel());
+      const dx = (before.get(t) - t.getBoundingClientRect().left) / k;
+      if (Math.abs(dx) > 0.5) t.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], { duration, easing, id: "slide" });
+    }
+  }
+  // Flex order places the tabs while one is held, since moving a node would drop its pointer
+  // capture. The document order catches up on release, for Tab and screen readers.
+  placeTabs(document = false) {
+    const bar = this.$(".bp-pagebar");
+    this.state.order.forEach((id, i) => {
+      const tab = this.tab(id);
+      tab.style.order = i + 1;
+      const title = pages.find((p) => p[0] === id)[1];
+      tab.title = `${title} · ⌘${i + 1}`;
+      if (document) bar.append(tab);
+    });
+  }
+
+  arrangeable(id) {
+    const s = this.state;
+    return !s.metric && !s.search.trim() && (sectionIds[s.page] || []).includes(id);
+  }
+  // Arrangement.apply: the saved order, with sections it doesn't know just after their neighbour.
+  sectionOrder(ids = sectionIds[this.state.page] || []) {
+    const saved = this.state.sections[this.state.page];
+    if (!saved) return ids;
+    const rank = new Map(saved.map((id, i) => [id, i]));
+    let previous = -1;
+    const keys = ids.map((id, i) => rank.has(id) ? (previous = rank.get(id)) : previous + 0.5 + i / (ids.length * 4 + 4));
+    return ids.map((id, i) => [keys[i], i, id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+  }
+  arranged(ids) {
+    if (this.state.metric || !this.state.sections[this.state.page]) return ids;
+    const order = this.sectionOrder();
+    return ids.slice().sort((a, b) => (order.indexOf(a) + 1 || 1e3) - (order.indexOf(b) + 1 || 1e3));
+  }
+  moveSection(id, target) {
+    if (!target || id === target) return;
+    const order = this.sectionOrder().filter((x) => x !== id);
+    const to = this.sectionOrder().indexOf(target);
+    order.splice(to, 0, id);
+    this.flipSections(() => { this.state.sections[this.state.page] = order });
+  }
+  // Redraws the list with the sections sliding from their old places into their new ones.
+  flipSections(change) {
+    const k = this.scale();
+    const before = new Map([...this.content.querySelectorAll(".bp-group[data-section]")].map((g) => [g.dataset.section, g.getBoundingClientRect().top]));
+    change();
+    this.render();
+    if (reduced.matches) return;
+    const { easing, duration } = snappy(0.28);
+    for (const g of this.content.querySelectorAll(".bp-group[data-section]")) {
+      const top = before.get(g.dataset.section);
+      if (top === undefined) continue;
+      const dy = (top - g.getBoundingClientRect().top) / k;
+      if (Math.abs(dy) > 0.5) g.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration, easing });
+    }
+  }
+  dragSection(e) {
+    const d = this.sectionDrag;
+    if (!d) return;
+    const k = this.scale();
+    if (!d.started) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4 * k) return;
+      d.started = true;
+      this.closeMenu();
+      this.chip = Object.assign(document.createElement("div"), { className: "bp-dragchip" });
+      this.chip.innerHTML = `${sf("line.3.horizontal", 12)}<span>${esc(d.title)}</span>`;
+      this.root.append(this.chip);
+      this.root.classList.add("arranging");
+      this.render();
+    }
+    const box = this.root.getBoundingClientRect();
+    this.chip.style.translate = `${(e.clientX - box.left) / k + 10}px ${(e.clientY - box.top) / k + 8}px`;
+    const over = [...this.content.querySelectorAll(".bp-group[data-section]")].find((g) => {
+      const r = g.getBoundingClientRect();
+      return e.clientY >= r.top && e.clientY < r.bottom;
+    });
+    const target = over?.dataset.section;
+    if (target && target !== d.id && this.arrangeable(target) && !over.getAnimations().length) this.moveSection(d.id, target);
+  }
+  dropSection() {
+    const d = this.sectionDrag;
+    this.sectionDrag = null;
+    if (!d?.started) return;
+    this.swallowClick = true;
+    setTimeout(() => { this.swallowClick = false }, 0);
+    this.root.classList.remove("arranging");
+    const chip = this.chip;
+    this.chip = null;
+    if (reduced.matches) chip.remove();
+    else chip.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: .9 }], { duration: 160, easing: "ease-out" }).onfinish = () => chip.remove();
+    this.render();
+  }
+
+  // Past 620 points the page bar lifts into a floating glass dock; past 780 an open inspector sits
+  // beside a 420-point list, like Mail, and the bar docks under that list again.
+  layout() {
+    const width = this.root.offsetWidth;
+    const breadth = width >= 780 ? "split" : width >= 620 ? "dock" : "narrow";
+    const c = this.state.cover;
+    const side = breadth === "split" && !!c && c.type !== "confirm";
+    const floating = !side && breadth !== "narrow";
+    // As the panel widens toward the dock, the tabs gather toward the middle against an elastic
+    // pull, felt only close to the release.
+    const reach = Math.min(Math.max(width, 500), 620);
+    const t = (reach - 500) / 120;
+    const tension = breadth === "narrow" ? t * t : 0;
+    const bar = this.$(".bp-pagebar");
+    bar.style.setProperty("--tension", tension.toFixed(3));
+    bar.style.setProperty("--gather", ((reach - 20 - 404) * 0.15 * tension).toFixed(1) + "px");
+    this.root.dataset.breadth = breadth;
+    const main = this.$(".bp-main");
+    if (side !== this.side) {
+      this.side = side;
+      this.root.classList.toggle("side", side);
+      if (c && c.type !== "confirm") {
+        main.classList.toggle("pushed", !side);
+        main.inert = !side;
+      }
+    }
+    if (floating !== this.floating) {
+      const first = this.floating === undefined;
+      this.floating = floating;
+      this.morph(floating, first);
+    } else this.moveCapsule();
+  }
+  // Every piece carries on from where it is drawn now, so flipping back and forth mid-flight never
+  // jumps: the tabs and the capsule slide from their current places along the dock spring, the
+  // glass closes around the gathering tabs (or opens with them as they spread) while it fades, the
+  // strip under the list springs open or shut, and the divider fades with them.
+  morph(floating, instant) {
+    const bar = this.$(".bp-pagebar");
+    const cap = this.$(".bp-capsule");
+    const glass = this.$(".bp-glass");
+    const k = this.scale();
+    const before = new Map([cap, ...this.tabs].map((t) => [t, t.getBoundingClientRect()]));
+    const scroll = this.scroll.getBoundingClientRect().bottom;
+    for (const a of this.morphs || []) a.cancel();
+    this.morphs = [];
+    const still = instant || reduced.matches || !this.root.getClientRects().length;
+    if (still) this.root.classList.add("still");
+    this.root.classList.toggle("floating", floating);
+    bar.classList.add("morphing");
+    this.moveCapsule();
+    if (still) {
+      this.root.offsetWidth;
+      this.root.classList.remove("still");
+      bar.classList.remove("morphing");
+      return;
+    }
+    const { easing, duration } = spring(0.55, 0.32);
+    for (const t of this.tabs) {
+      const a = before.get(t);
+      const b = t.getBoundingClientRect();
+      const dx = (a.left + a.width / 2 - b.left - b.width / 2) / k;
+      const dy = (a.top + a.height / 2 - b.top - b.height / 2) / k;
+      this.morphs.push(t.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration, easing }));
+    }
+    // The capsule is placed in the bar's coordinates, and the bar itself just moved: it slides by
+    // the difference, while its own place keeps following the layout underneath.
+    const box = bar.getBoundingClientRect();
+    const tab = this.tab(this.state.page);
+    const held = before.get(cap);
+    const cx = (held.left - box.left) / k - tab.offsetLeft;
+    const cy = (held.top - box.top) / k - tab.offsetTop;
+    this.morphs.push(cap.animate([{ translate: `${cx}px ${cy}px` }, { translate: "0 0" }], { duration, easing }));
+    const set = this.morphs;
+    set[0].finished.then(() => { if (this.morphs === set) bar.classList.remove("morphing") }, () => {});
+    this.wrap(glass);
+    // A flip calls off the hops still waiting; only a lift sets them off.
+    for (const t of this.tabs) for (const a of t.querySelector(".sym").getAnimations()) if (a.id === "hop" && a.effect.getComputedTiming().progress === null) a.cancel();
+    if (floating) this.state.order.forEach((id, i) => this.hop(this.tab(id), 140 + 40 * i));
+    this.veil(floating, scroll);
+  }
+  // While the tabs travel, the glass wraps them as drawn, frame by frame, so it gathers and spreads
+  // with them and never parts from them, even as the panel's width keeps changing under a drag.
+  wrap(glass) {
+    if (this.wrapping) return;
+    this.wrapping = true;
+    const frame = () => {
+      if (!glass.offsetParent || !this.morphs.some((a) => a.playState === "running")) {
+        this.wrapping = false;
+        for (const p of ["width", "height", "bottom", "translate"]) glass.style.removeProperty(p);
+        return;
+      }
+      const k = this.scale();
+      const m = glass.offsetParent.getBoundingClientRect();
+      const r = this.tabs.map((t) => t.getBoundingClientRect());
+      const l = Math.min(...r.map((b) => b.left)), w = Math.max(...r.map((b) => b.right)) - l;
+      glass.style.width = `${w / k + 12}px`;
+      glass.style.height = `${r[0].height / k + 12}px`;
+      glass.style.bottom = `${(m.bottom - r[0].bottom) / k - 6}px`;
+      glass.style.translate = `calc(-50% + ${(l + w / 2 - m.left - m.width / 2) / k}px) 0`;
+      requestAnimationFrame(frame);
+    };
+    frame();
+  }
+  // The rows the dock now floats over don't appear behind the glass all at once: a frosted band
+  // rises over them, then sinks 14 points and clears (DockVeil in Panel.swift). Every flip carries
+  // on from the veil's current strength, so quick back and forth never flashes.
+  veil(floating, scroll) {
+    let veil = this.$(".bp-veil");
+    const now = veil ? +getComputedStyle(veil).opacity : 0;
+    veil?.getAnimations().forEach((a) => a.cancel());
+    const at = (s) => ({ opacity: s, translate: `0 ${(14 * (1 - s)).toFixed(2)}px` });
+    if (!veil) {
+      // Only if there are rows to cover: below the list's end as it lifts, or under the bar as the
+      // list's end rises back above it.
+      const edge = floating ? scroll - 1 : scroll - 64 * this.scale();
+      if (![...this.content.children].some((c) => c.getBoundingClientRect().bottom > edge)) return;
+      veil = Object.assign(document.createElement("div"), { className: "bp-veil" });
+      this.$(".bp-main").append(veil);
+    }
+    const up = Math.round(140 * (1 - now));
+    // Settling back, the band holds while the list's end springs up past the rows, so they're never
+    // seen cut off behind the bar, then clears.
+    const hold = floating ? 0 : 360;
+    const total = up + hold + (floating ? 550 : 220);
+    veil.animate([{ ...at(now), easing: "ease-out" }, { ...at(1), offset: up / total }, { ...at(1), offset: (up + hold) / total, easing: "ease-out" }, at(0)],
+      { duration: total, fill: "both" }).onfinish = () => veil.remove();
+  }
+
+
   keys(e) {
     if (e.target === this.input) return;
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && /^[1-5]$/.test(e.key)) { e.preventDefault(); this.setPage(pages[e.key - 1][0]); return }
+    if (mod && /^[1-5]$/.test(e.key)) { e.preventDefault(); this.setPage(this.state.order[e.key - 1]); return }
     if (mod && e.key.toLowerCase() === "f") { e.preventDefault(); this.input.focus(); return }
     if (e.key === "Escape" && this.escape()) { e.preventDefault(); e.stopPropagation() }
   }
@@ -335,6 +764,7 @@ class Panel extends EventTarget {
       case "menu-item": this.menuChoice(data); break;
       case "submenu-item": { const it = this.subItems[Number(data.index)]; this.closeMenu(); it?.run?.(); break }
       case "reset-sample": this.resetSample(); break;
+      case "pin-window": this.win?.togglePin(); break;
       case "notice-close": this.$(".bp-notice").classList.remove("visible"); break;
     }
   }
@@ -357,6 +787,12 @@ class Panel extends EventTarget {
     this.moveCapsule();
     const vitals = s.stats && s.page !== "previews";
     this.$(".bp-vitals").hidden = !vitals;
+    const pin = this.$(".bp-pin");
+    pin.hidden = !vitals || !this.win?.enabled;
+    const pinned = !!this.win?.pinned;
+    pin.title = pinned ? "Return to the page" : "Keep on screen (picture in picture)";
+    pin.setAttribute("aria-label", pin.title);
+    pin.classList.toggle("on", pinned);
     this.$(".bp-searchrow").classList.toggle("top", !vitals);
     this.input.placeholder = s.metric && s.byProcess ? "Search processes by name or PID" : pages.find((p) => p[0] === s.page)[3];
     if (this.input.value !== s.search) this.input.value = s.search;
@@ -370,11 +806,16 @@ class Panel extends EventTarget {
     this.renderCover();
   }
 
+  // One capsule follows the selected tab, so nothing crossfades. A held tab carries it along.
   moveCapsule() {
-    const tab = this.tabs.find((t) => t.dataset.page === this.state.page);
+    const tab = this.tab(this.state.page);
     const cap = this.$(".bp-capsule");
-    cap.style.transform = `translateX(${tab.offsetLeft}px)`;
+    const d = this.tabDrag;
+    const carried = d?.lifted && d.tab === tab;
+    cap.style.transform = `translateX(${tab.offsetLeft + (carried ? d.offset : 0)}px)${carried ? " scale(1.08)" : ""}`;
     cap.style.width = tab.offsetWidth + "px";
+    cap.style.top = tab.offsetTop + "px";
+    cap.style.height = tab.offsetHeight + "px";
   }
 
   renderVitals() {
@@ -484,8 +925,10 @@ class Panel extends EventTarget {
     const s = this.state;
     const open = !s.collapsed.has(id) || !!s.search;
     const chevron = s.metric === "network" ? sf("xmark.circle.fill", 14) : !s.metric && !s.search ? sf("chevron.right", 10, "chev") : "";
-    return `<div class="bp-group ${open ? "open" : ""}">
-      <div class="bp-ghead">
+    const arrange = this.arrangeable(id);
+    const held = this.sectionDrag?.started && this.sectionDrag.id === id;
+    return `<div class="bp-group ${open ? "open" : ""} ${held ? "held" : ""}" ${arrange ? `data-section="${esc(id)}"` : ""}>
+      <div class="bp-ghead" ${arrange ? `data-arrange="${esc(id)}" title="Drag to rearrange"` : ""}>
         <button type="button" class="bp-gbtn" data-action="toggle" data-group="${esc(id)}" aria-expanded="${open}" aria-label="${esc(title)}, ${count}">
           ${folder ? sf(folder, 11, "blue") : ""}<span class="t">${esc(title)}</span><span class="n">${count}</span><span class="grow"></span>
           ${detail ? `<span class="d">${detail}</span>` : ""}${chevron}
@@ -543,7 +986,7 @@ class Panel extends EventTarget {
       return list.length ? this.group("metric", s.metric === "cpu" ? "CPU per core" : "Memory footprint", list) : this.empty();
     }
     if (s.metric === "network") list = list.filter((j) => j.port);
-    const lanes = ["Servers", "Background", "Agents", "Agent commands", "Apps", "System & tools"];
+    const lanes = this.arranged(["Servers", "Background", "Agents", "Agent commands", "Apps", "System & tools"]);
     const html = lanes.map((lane) => {
       const rows = this.sorted(list.filter((j) => j.lane === lane));
       return rows.length ? this.group(s.metric === "network" ? "net-" + lane : lane, lane, rows) : "";
@@ -639,7 +1082,8 @@ class Panel extends EventTarget {
       </div>`;
     }
     const lane = (title, filter) => { const rows = list.filter(filter); return rows.length ? this.group(title, title, rows) : "" };
-    html += lane("Agent sessions", (j) => j.id === "claude") + lane("Shared hosts", (j) => j.id === "codex") + lane("Commands", (j) => j.lane === "Agent commands");
+    const lanes = { "Agent sessions": (j) => j.id === "claude", "Shared hosts": (j) => j.id === "codex", "Commands": (j) => j.lane === "Agent commands" };
+    html += this.arranged(Object.keys(lanes)).map((title) => lane(title, lanes[title])).join("");
     return html || this.empty();
   }
 
@@ -673,9 +1117,12 @@ class Panel extends EventTarget {
         <button type="button" class="line" data-action="settled" title="Threads whose latest turn completed, failed or was interrupted">${sf("checkmark.message", 12, "dim")}<span>2 settled Codex threads</span><span class="grow"></span><span class="v">Inspect</span>${sf("chevron.right", 10, "dim")}</button>
         <button type="button" class="line" data-action="job" data-job="codex" title="Choose an owner to inspect. Low CPU means below 0.5% per process for at least three minutes.">${sf("lock", 12, "dim")}<span>5 attached helpers</span><span class="grow"></span><span class="v">3 low CPU</span>${sf("chevron.down", 10, "dim")}</button>
       </div>` : "";
-    const html = summary + (abandoned.length ? this.group("ready", "Abandoned helpers", abandoned, { review: true }) : "")
-      + (look.length ? this.group("look", "Worth a look", look, { review: true }) : "")
-      + (other.length ? this.group("other", "Other jobs", other, { review: true }) : "");
+    const groups = {
+      ready: () => abandoned.length ? this.group("ready", "Abandoned helpers", abandoned, { review: true }) : "",
+      look: () => look.length ? this.group("look", "Worth a look", look, { review: true }) : "",
+      other: () => other.length ? this.group("other", "Other jobs", other, { review: true }) : "",
+    };
+    const html = summary + this.arranged(Object.keys(groups)).map((id) => groups[id]()).join("");
     return html || this.empty();
   }
 
@@ -694,6 +1141,7 @@ class Panel extends EventTarget {
     this.closeMenu();
     this.state.selected = j.id;
     this.state.cover = { type: "job", id: j.id };
+    if (this.root.dataset.breadth === "split") this.keepRow();
     this.renderCover(true);
     this.emit();
   }
@@ -701,8 +1149,15 @@ class Panel extends EventTarget {
     this.closeMenu();
     this.state.selected = id;
     this.state.cover = { type: "thread", id };
+    if (this.root.dataset.breadth === "split") this.keepRow();
     this.renderCover(true);
     this.emit();
+  }
+  // Beside the list, the row you picked stays highlighted and keeps focus for the arrow keys and Esc.
+  keepRow() {
+    const focused = this.root.contains(document.activeElement);
+    this.render();
+    if (focused || this.engaged) this.content.querySelector(`[data-row="${CSS.escape(this.state.selected)}"] .bp-rowmain`)?.focus({ preventScroll: true });
   }
   confirm(targets, automatic) {
     if (!targets.length) return;
@@ -717,6 +1172,7 @@ class Panel extends EventTarget {
     this.state.cover = null;
     main.classList.remove("covered", "pushed");
     main.inert = false;
+    this.layout();
     if (reduced.matches || !from || from.type === "confirm") { cover.hidden = true; cover.innerHTML = ""; cover.className = "bp-cover" }
     else {
       cover.classList.remove("in");
@@ -735,13 +1191,22 @@ class Panel extends EventTarget {
     const main = this.$(".bp-main");
     if (!c) return;
     if (c.type === "job" && this.state.stopped.has(c.id)) { this.state.cover = null; cover.hidden = true; main.classList.remove("covered", "pushed"); main.inert = false; return }
+    const shown = !cover.hidden && cover.classList.contains("in");
     cover.hidden = false;
     // A redraw replaces every control, so the one with focus is found again by what it does.
     const focused = !entering && cover.contains(document.activeElement) ? controlKey(document.activeElement) : null;
     cover.innerHTML = c.type === "job" ? this.detail(byId[c.id]) : c.type === "thread" ? this.threadDetail(threads.find((t) => t.id === c.id)) : this.confirmation(c);
     if (focused) cover.querySelector(focused)?.focus({ preventScroll: true });
-    main.classList.add(c.type === "confirm" ? "covered" : "pushed");
-    main.inert = true;
+    this.layout();
+    main.classList.toggle("covered", c.type === "confirm");
+    main.classList.toggle("pushed", c.type !== "confirm" && !this.side);
+    main.inert = !this.side;
+    if (entering && this.side && shown) {
+      // Picking another row beside the inspector swaps what it shows in place.
+      if (!reduced.matches) cover.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+      this.drawTraces();
+      return;
+    }
     if (entering) {
       cover.className = "bp-cover " + (c.type === "confirm" ? "" : "slide");
       if (!reduced.matches) { void cover.offsetWidth; }
@@ -970,11 +1435,16 @@ class Panel extends EventTarget {
         if (p.readouts.has(name)) p.readouts.delete(name); else p.readouts.add(name);
         this.notice(`On your Mac, the menu bar ${p.readouts.has(name) ? "shows" : "hides"} ${name === "Servers" ? "the server count" : name}.`);
       } })) },
-      { title: "Zoom", submenu: [
+      { title: "Zoom", submenu: this.win?.enabled ? [
+        { title: "Zoom In", key: "⌘+", disabled: !this.win.canZoom(1), run: () => this.win.zoom(1) },
+        { title: "Zoom Out", key: "⌘−", disabled: !this.win.canZoom(-1), run: () => this.win.zoom(-1) },
+        { title: "Actual Size", key: "⌘0", disabled: this.win.level === 1, run: () => this.win.zoom(0) },
+      ] : [
         { title: "Zoom In", key: "⌘+", run: () => this.notice("On your Mac, ⌘+ makes the whole panel larger, up to 150%.") },
         { title: "Zoom Out", key: "⌘−", run: () => this.notice("On your Mac, ⌘− makes the whole panel smaller, down to 75%.") },
         { title: "Actual Size", key: "⌘0", disabled: true },
       ] },
+      ...(this.customLayout() ? [{ title: "Reset Panel Size and Order", run: () => this.resetLayout() }] : []),
       "-",
       pref("notify", "Notify When Servers Start or Stop", (on) => on ? "On your Mac, Bollard notifies you when a server starts or stops." : "Bollard won’t notify you about servers."),
       pref("hotkey", "Global Shortcut ⌃⌥B", (on) => on ? "⌃⌥B opens Bollard from any app on your Mac." : "⌃⌥B no longer opens Bollard."),
@@ -984,6 +1454,15 @@ class Panel extends EventTarget {
       { title: "Check for Updates…", run: () => this.notice("Bollard 4.1.1 is the latest version.") },
       { title: "Quit Bollard", key: "⌘Q", run: () => { this.resetSample(); this.notice("On your Mac, this quits Bollard. Here the sample starts over.") } },
     ], anchor);
+  }
+  customLayout() {
+    return this.state.order.join() !== defaultOrder.join() || Object.keys(this.state.sections).length > 0 || !!this.win?.resized;
+  }
+  resetLayout() {
+    this.setOrder(defaultOrder);
+    this.placeTabs(true);
+    this.flipSections(() => { this.state.sections = {} });
+    this.win?.resetSize();
   }
   resetSample() {
     const s = this.state;
@@ -1179,6 +1658,7 @@ function agentContext(j) {
 }
 
 window.BollardPanel = Panel;
+window.BollardMotion = { spring, snappy };
 window.BollardSites = sites;
 window.BollardDismiss = dismissOnOutside;
 window.BollardControlKey = controlKey;

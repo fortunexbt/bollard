@@ -80,6 +80,48 @@ async function inspect(browser, width, height) {
     assert.ok(await el("#live-panel .bp-menu:not(.bp-submenu)").isVisible());
     await page.mouse.click(outside.x, outside.y);
     assert.ok(await el("#live-panel .bp-menu:not(.bp-submenu)").isHidden());
+    // With a mouse on a Mac-sized screen the panel is a window, like the app's: tabs drag into a new
+    // order, ⌘+ zooms it, a drag keeps it on screen, and widening it floats the dock and then opens
+    // the inspector beside the list. Everything is put back afterwards.
+    if (await page.evaluate(() => matchMedia("(pointer: fine) and (min-width: 900px) and (min-height: 560px)").matches)) {
+      const center = async (s) => { const b = await el(s).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] };
+      const drag = async (from, to) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 12 }); await page.mouse.up() };
+      const order = () => page.evaluate(() => [...document.querySelectorAll("#live-panel .bp-tab")].map((t) => t.dataset.page).join());
+      const live = () => page.evaluate(() => { const p = document.querySelector("#live-panel"); return { k: +p.style.getPropertyValue("--k"), width: p.offsetWidth, pinned: p.matches(":popover-open"), cls: p.className } });
+      const [ax, ay] = await center("#live-panel .bp-tab[data-page=activity]");
+      const [sx] = await center("#live-panel .bp-tab[data-page=sessions]");
+      await drag([ax, ay], [sx + 4, ay]);
+      assert.equal(await order(), "previews,sessions,activity,projects,review");
+      await el("#live-panel .bp-tab[data-page=activity]").focus();
+      await page.keyboard.press("Control+1");
+      assert.equal(await view(), "previews");
+      await el("#live-panel .bp-tab[data-page=activity]").click({ button: "right" });
+      await page.locator("#live-panel .bp-menu .mi", { hasText: "Reset Tab Order" }).click();
+      assert.equal(await order(), panels.join());
+      await tab("activity");
+      const before = await live();
+      await page.mouse.move(...await center("#live-panel .bp-vitals"));
+      await page.keyboard.press("Control+Equal");
+      assert.ok((await live()).k > before.k * 1.05, "⌘+ zooms the panel");
+      await page.keyboard.press("Control+Digit0");
+      assert.equal((await live()).k, before.k);
+      const [gx, gy] = await center("#live-panel .bp-grabber");
+      await drag([gx, gy], [gx - 420, gy + 10]);
+      assert.ok((await live()).pinned, "dragging keeps the panel on screen");
+      const box = await el("#live-panel").boundingBox();
+      await drag([box.x + box.width - 2, box.y + box.height / 2], [box.x + box.width - 2 + 360 * before.k, box.y + box.height / 2]);
+      assert.ok((await live()).width >= 780 && /floating/.test((await live()).cls), "wide panels float the dock");
+      await click("#live-panel .bp-row[data-row=atlas] .bp-rowmain");
+      assert.match((await live()).cls, /\bside\b/);
+      assert.equal(await el("#live-panel .bp-main").evaluate((m) => m.inert), false);
+      await page.keyboard.press("Escape");
+      assert.doesNotMatch((await live()).cls, /\bside\b/);
+      await click("#live-panel [data-action=pin-window]");
+      assert.equal((await live()).pinned, false);
+      await click("#live-panel [data-action=settings-menu]");
+      await page.locator("#live-panel .bp-menu .mi", { hasText: "Reset Panel Size and Order" }).click();
+      await page.waitForFunction(() => document.querySelector("#live-panel").offsetWidth === 458);
+    }
     await click("#live-panel .bp-meter[data-metric=cpu]");
     assert.equal(await view(), "cpu");
     await click("#live-panel [data-action=close-metric]");

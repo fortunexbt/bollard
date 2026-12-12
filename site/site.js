@@ -6,6 +6,7 @@ const views = ["activity", "previews", "sessions", "projects", "review", "conver
 
 const panelRoot = select("#live-panel");
 const panel = new window.BollardPanel(panelRoot);
+new window.BollardWindow(panel, panelRoot.closest(".bp-slot"));
 const viewer = new window.BollardViewer();
 const appearance = select(".product .appearance");
 
@@ -91,6 +92,7 @@ const mounts = new IntersectionObserver((entries) => {
     const { page, thread } = target.dataset;
     const light = "light" in target.dataset;
     const story = new window.BollardPanel(target);
+    new window.BollardWindow(story, target.closest(".bp-slot"));
     if (light) story.set({ light: true });
     story.setPage(page);
     if (thread) story.openThread(thread);

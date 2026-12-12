@@ -9,20 +9,24 @@
   --bg: rgb(28 28 30 / 58%); --solid: #1f1f21; --menu: rgb(42 42 44 / 82%);
   --accent: #0a84ff; --blue: #0a84ff; --purple: #bf5af2; --teal: #40c8e0; --orange: #ff9f0a; --green: #30d158; --red: #ff453a;
   position: relative; isolation: isolate; width: 458px; height: 658px; overflow: hidden;
-  border-radius: 24px; color: var(--fg); background: var(--bg);
-  -webkit-backdrop-filter: blur(30px) saturate(1.7); backdrop-filter: blur(30px) saturate(1.7);
-  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 16%), 0 0 0 .5px rgb(0 0 0 / 30%), 0 2px 5px rgb(0 0 0 / 12%), 0 18px 40px -10px rgb(0 0 0 / 30%), 0 50px 100px -26px rgb(0 0 0 / 40%);
+  border-radius: 24px; color: var(--fg); background: transparent; --rim: rgb(255 255 255 / 16%);
+  box-shadow: 0 0 0 .5px rgb(0 0 0 / 30%), 0 2px 5px rgb(0 0 0 / 12%), 0 18px 40px -10px rgb(0 0 0 / 30%), 0 50px 100px -26px rgb(0 0 0 / 40%);
   font: 13px/1.25 var(--sys); letter-spacing: -.003em; text-align: left;
   -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none;
   transform-origin: 0 0; -webkit-tap-highlight-color: transparent;
 }
+/* The panel's material is its own layer: Chrome blurs nothing behind an element whose ancestor
+   also blurs, and the dock's glass, the veil and the menus all blur the list beneath them. */
+.bp::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--bg); box-shadow: inset 0 0 0 .5px var(--rim);
+  -webkit-backdrop-filter: blur(30px) saturate(1.7); backdrop-filter: blur(30px) saturate(1.7) }
 .bp[data-scheme=light] {
   --fg: rgb(0 0 0 / 85%); --fg2: rgb(60 60 67 / 62%); --fg3: rgb(60 60 67 / 32%);
   --soft: rgb(0 0 0 / 70%); --fill: rgb(0 0 0 / 5%); --fill2: rgb(0 0 0 / 8%);
   --hover: rgb(0 0 0 / 5.5%); --line: rgb(0 0 0 / 10%);
   --bg: rgb(246 246 246 / 66%); --solid: #f4f4f4; --menu: rgb(246 246 246 / 86%);
   --accent: #007aff; --blue: #007aff; --purple: #af52de; --teal: #30b0c7; --orange: #ff9500; --green: #28cd41; --red: #ff3b30;
-  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 60%), 0 0 0 .5px rgb(0 0 0 / 14%), 0 2px 5px rgb(0 0 0 / 8%), 0 18px 40px -10px rgb(0 30 60 / 22%), 0 50px 100px -26px rgb(0 30 60 / 30%);
+  --rim: rgb(255 255 255 / 60%);
+  box-shadow: 0 0 0 .5px rgb(0 0 0 / 14%), 0 2px 5px rgb(0 0 0 / 8%), 0 18px 40px -10px rgb(0 30 60 / 22%), 0 50px 100px -26px rgb(0 30 60 / 30%);
 }
 :where(.bp) button { all: unset; box-sizing: border-box; cursor: default; -webkit-tap-highlight-color: transparent }
 .bp button:focus-visible, .bp input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px }
@@ -474,6 +478,116 @@
 @media (prefers-reduced-motion: reduce) {
   .bp-capsule, .bp-cover, .bp-main, .bp-notice, .bp-host, .pv-return, .pv::backdrop, .pv-frame.animate, .bp .chev { transition: none !important }
   .pv-loading::after { animation-duration: 2.4s }
+}
+
+/* The panel as a window (window.js): moved, kept on screen, resized and zoomed like the app's.
+   Springs come from panel.js as linear() curves, with plain curves where that isn't supported. */
+.bp-slot > .bp.win { transform: scale(var(--k, 1)) }
+.bp-slot > .bp.win[data-anchor=right] { left: auto; right: 0; transform-origin: 100% 0 }
+.bp.win:popover-open { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; overflow: hidden; color: var(--fg); transform: scale(var(--k, 1)); transform-origin: 0 0 }
+.bp.win.settling { transition: transform var(--settle) var(--settle-ease), width var(--settle) var(--settle-ease), height var(--settle) var(--settle-ease), left var(--settle) var(--settle-ease), top var(--settle) var(--settle-ease) }
+.bp.win.pinned { box-shadow: 0 0 0 .5px rgb(0 0 0 / 34%), 0 3px 8px rgb(0 0 0 / 16%), 0 24px 54px -10px rgb(0 0 0 / 38%), 0 60px 120px -24px rgb(0 0 0 / 44%) }
+.bp.win.moving { cursor: grabbing }
+.bp.win.moving * { cursor: grabbing !important }
+html[data-resizing] body * { pointer-events: none !important; -webkit-user-select: none; user-select: none }
+html[data-resizing=l], html[data-resizing=r] { cursor: ew-resize }
+html[data-resizing=t], html[data-resizing=b] { cursor: ns-resize }
+html[data-resizing=tl], html[data-resizing=br] { cursor: nwse-resize }
+html[data-resizing=tr], html[data-resizing=bl] { cursor: nesw-resize }
+
+/* A strip across the top moves the window; its grabber shows on hover, and stays while kept on screen. */
+.bp-grabber { display: none; position: absolute; z-index: 3; top: 0; left: 56px; right: 56px; height: 12px }
+.bp.win .bp-grabber { display: block }
+.bp-grabber i { display: block; width: 36px; height: 4px; margin: 5px auto 0; border-radius: 2px; background: var(--fg); opacity: 0; transition: width .2s cubic-bezier(.3,.7,.3,1), opacity .3s ease }
+.bp-grabber:hover i { width: 44px; opacity: .38 }
+.bp.pinned .bp-grabber i { opacity: .2 }
+.bp.pinned .bp-grabber:hover i { opacity: .38 }
+
+/* Invisible strips along the edges resize. Attached, only the edges away from its anchor do. */
+.bp-resize { display: none; position: absolute; z-index: 6 }
+.bp.win .bp-resize { display: block }
+.bp.win:not(.pinned)[data-anchor=right] .bp-resize:not([data-edge=l], [data-edge=b], [data-edge=bl]),
+.bp.win:not(.pinned)[data-anchor=left] .bp-resize:not([data-edge=r], [data-edge=b], [data-edge=br]) { display: none }
+.bp-resize[data-edge=l], .bp-resize[data-edge=r] { top: 18px; bottom: 18px; width: 5px; cursor: ew-resize }
+.bp-resize[data-edge=t], .bp-resize[data-edge=b] { left: 18px; right: 18px; height: 5px; cursor: ns-resize }
+.bp-resize[data-edge=l] { left: 0 } .bp-resize[data-edge=r] { right: 0 } .bp-resize[data-edge=t] { top: 0 } .bp-resize[data-edge=b] { bottom: 0 }
+.bp-resize[data-edge*=t][data-edge$=l], .bp-resize[data-edge*=t][data-edge$=r], .bp-resize[data-edge*=b][data-edge$=l], .bp-resize[data-edge*=b][data-edge$=r] { width: 18px; height: 18px }
+.bp-resize[data-edge=tl] { top: 0; left: 0; cursor: nwse-resize } .bp-resize[data-edge=tr] { top: 0; right: 0; cursor: nesw-resize }
+.bp-resize[data-edge=bl] { bottom: 0; left: 0; cursor: nesw-resize } .bp-resize[data-edge=br] { bottom: 0; right: 0; cursor: nwse-resize }
+
+/* Keep on screen: the symbol swaps in place, and the button squishes under a press and springs back. */
+.bp-main { position: relative; width: 100% }
+.bp-pin { position: absolute; z-index: 2; top: 9px; right: 13px; width: 26px; height: 26px; border-radius: 50%; display: grid !important; place-items: center; color: var(--fg2); background: var(--fill); transition: background .18s, color .18s, scale var(--bp-squish-t, .4s) var(--bp-squish, cubic-bezier(.3,1.5,.5,1)) }
+.bp-pin:hover { background: var(--fill2); color: var(--fg) }
+.bp-pin:active { scale: .86; transition: scale .08s ease-out }
+.bp-pin.on { color: var(--accent) }
+.bp-pin .sym { display: grid; place-items: center }
+.bp-pin .sf { grid-area: 1 / 1; transition: opacity .22s ease, scale var(--bp-drop-t, .35s) var(--bp-drop, ease), filter .22s ease }
+.bp-pin .sf:last-child, .bp-pin.on .sf:first-child { opacity: 0; scale: .55; filter: blur(3px) }
+.bp-pin.on .sf:last-child { opacity: 1; scale: 1; filter: none }
+
+/* Page bar. Each tab's outline fills in place as it's chosen. */
+.bp-tab { transition: background .16s ease }
+.bp-tab .sym .sf { visibility: visible !important; transition: opacity .24s ease, scale var(--bp-drop-t, .3s) var(--bp-drop, ease), filter .24s ease }
+.bp-tab .sym .on, .bp-tab.on .sym .sf:first-child { opacity: 0; scale: .7; filter: blur(2px) }
+.bp-tab.on .sym .on { opacity: 1; scale: 1; filter: none }
+.bp-capsule { transition: transform var(--bp-snappy-t, .2s) var(--bp-snappy, cubic-bezier(.2,.9,.25,1)), width var(--bp-snappy-t, .2s) var(--bp-snappy, ease), top .2s, height .2s }
+/* A held tab lifts and brightens; it rides the pointer and the capsule rides with it. */
+.bp-tab.lifted { z-index: 2; scale: 1.08; filter: brightness(1.18); transition: scale .18s cubic-bezier(.2,.9,.3,1.2), filter .18s }
+.bp-pagebar.lifting .bp-tab.hover:not(.on) { background: none }
+.bp-pagebar.lifting .bp-capsule, .bp.resizing .bp-pagebar:not(.morphing) .bp-capsule { transition: none }
+.bp-pagebar.dropping .bp-capsule { transition: transform var(--bp-drop-t, .4s) var(--bp-drop, ease), width .2s }
+/* While the bar morphs, the capsule's place jumps with the layout and a translate carries it there
+   (panel.js, morph); only its size eases here. The divider and the well fade with the morph. */
+.bp-pagebar.morphing .bp-capsule { transition: width var(--bp-dock-t, .55s) var(--bp-dock, ease), height .3s ease }
+.bp-pagebar.morphing::before, .bp-pagebar.morphing .bp-well { transition: opacity .3s ease }
+.bp-pagebar.morphing .bp-tab { transition: background .16s ease, height .3s ease }
+/* Pulled toward the dock, the tabs gather into a faint well and the divider lets go. */
+.bp-pagebar { padding-inline: calc(10px + var(--gather, 0px)) }
+.bp-pagebar::before { opacity: calc(.7 * (1 - var(--tension, 0))) }
+.bp-well { position: absolute; left: calc(var(--gather, 0px) - 6px * var(--tension, 0)); right: calc(var(--gather, 0px) - 6px * var(--tension, 0)); top: calc(8px - 3px * var(--tension, 0)); height: calc(46px + 6px * var(--tension, 0)); border-radius: 30px; background: var(--fg); opacity: calc(.07 * var(--tension, 0)); pointer-events: none }
+/* The bar always rides over the bottom of the list. Docked, an empty strip under the list keeps
+   the rows clear of it; lifted, the strip springs shut and the list runs on beneath the dock. */
+.bp-pagebar { position: absolute; z-index: 3; left: 0; bottom: 0; width: 100% }
+.bp-room { flex: none; height: 64px; transition: height var(--bp-dock-t, .55s) var(--bp-dock, ease) }
+.bp-foot { transition: margin-bottom var(--bp-dock-t, .55s) var(--bp-dock, ease) }
+.bp.floating .bp-room { height: 0 }
+.bp.still .bp-room, .bp.still .bp-foot, .bp.still .bp-glass { transition: none !important }
+/* The glass sits at the dock's place and wraps the tabs as they gather or spread (morph). */
+.bp-glass { position: absolute; z-index: 2; left: 50%; bottom: 12px; width: 416px; height: 56px; translate: -50% 0; border-radius: 28px; pointer-events: none; opacity: 0;
+  background: color-mix(in srgb, var(--solid) 38%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.9); backdrop-filter: blur(16px) saturate(1.9);
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 20%), inset 0 1px 0 rgb(255 255 255 / 12%), 0 1px 3px rgb(0 0 0 / 18%), 0 10px 28px rgb(0 0 0 / 26%);
+  transition: opacity .3s ease }
+.bp[data-scheme=light] .bp-glass { background: color-mix(in srgb, white 46%, transparent); box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 70%), 0 0 0 .5px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 8%), 0 10px 28px rgb(0 30 60 / 16%) }
+.bp.floating .bp-pagebar { left: 50%; bottom: 12px; width: 416px; translate: -50% 0; padding: 6px; border-radius: 28px }
+/* Both are all but gone at the release, and the bar has already moved, so they leave at once. */
+.bp.floating .bp-pagebar::before, .bp.floating .bp-pagebar .bp-well { opacity: 0; transition: none }
+.bp.floating .bp-glass { opacity: 1 }
+.bp.floating .bp-tab { height: 44px; border-radius: 22px }
+.bp.floating .bp-content { padding-bottom: 84px }
+.bp.floating .bp-foot:not(:empty) { margin-bottom: 72px }
+.bp.floating .bp-notice { bottom: 84px }
+.bp-veil { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 112px; pointer-events: none; background: color-mix(in srgb, var(--solid) 30%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+  -webkit-mask: linear-gradient(transparent, black 70%); mask: linear-gradient(transparent, black 70%) }
+
+/* Wide, an inspector opens beside a 420-point list instead of over it, and you keep picking rows. */
+.bp-main { transition: transform .21s cubic-bezier(.2,.9,.3,1), width var(--bp-side-t, .3s) var(--bp-side, cubic-bezier(.2,.9,.3,1)) }
+.bp.side .bp-main { width: 420px; transform: none }
+.bp.side .bp-cover { left: 420px; border-left: 1px solid var(--line) }
+.bp.side .bp-cover.slide { transform: translateX(32px); opacity: 0; transition: transform var(--bp-side-t, .3s) var(--bp-side, ease), opacity .2s ease }
+.bp.side .bp-cover.slide.in { transform: none; opacity: 1 }
+.bp.side .bp-cover.out.slide { transform: translateX(32px); opacity: 0 }
+
+/* Sections move by their headers: the held one dims and a label follows the pointer. */
+.bp-group { position: relative }
+.bp-group.held { opacity: .4 }
+.bp.arranging, .bp.arranging * { cursor: grabbing !important }
+.bp-dragchip { position: absolute; z-index: 7; left: 0; top: 0; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 13px 0 11px; border-radius: 15px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--fg); background: var(--menu); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); box-shadow: 0 0 0 .5px rgb(0 0 0 / 25%), inset 0 0 0 .5px rgb(255 255 255 / 12%), 0 8px 22px rgb(0 0 0 / 28%); pointer-events: none; animation: bp-chip .18s ease-out }
+@keyframes bp-chip { from { opacity: 0; scale: .9 } }
+@media (prefers-reduced-motion: reduce) {
+  .bp.win.settling, .bp-grabber i, .bp-pin, .bp-pin .sf, .bp-tab, .bp-tab .sym .sf, .bp-tab.lifted, .bp-glass, .bp-main, .bp-room, .bp-foot, .bp.side .bp-cover.slide { transition: none !important }
+  .bp-dragchip { animation: none }
 }
 
 /* Slots on the page */
