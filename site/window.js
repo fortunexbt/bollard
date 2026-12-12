@@ -206,6 +206,8 @@ class PanelWindow {
       delete document.documentElement.dataset.resizing;
       this.lock = null;
       this.apply();
+      // Let go, the dock settles to whichever end the width calls for.
+      this.panel.layout();
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);

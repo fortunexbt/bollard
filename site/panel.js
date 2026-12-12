@@ -163,10 +163,9 @@ class Panel extends EventTarget {
         <div class="bp-scope"></div>
         <div class="bp-scroll" tabindex="-1"><div class="bp-content"></div></div>
         <div class="bp-foot"></div>
-        <div class="bp-room" aria-hidden="true"></div>
+        <div class="bp-veil" aria-hidden="true"></div>
         <span class="bp-glass" aria-hidden="true"></span>
         <nav class="bp-pagebar" aria-label="Bollard pages">
-          <span class="bp-well" aria-hidden="true"></span>
           <span class="bp-capsule" aria-hidden="true"></span>
           ${pages.map(([id, title, symbol], i) => `<button type="button" class="bp-tab" data-page="${id}" title="${title} · ⌘${i + 1}" aria-label="${title}">
             <span class="sym">${sf(symbol, 15)}${sf(symbol === "macwindow" ? "macwindow" : symbol + (symbol.startsWith("waveform") || symbol === "checklist" ? "" : ".fill"), 15, "on")}</span><span class="lbl">${title}</span></button>`).join("")}
@@ -382,16 +381,6 @@ class Panel extends EventTarget {
       { transform: "translateY(-.5px) scale(1.04)", offset: .68 }, { transform: "none" }],
     { duration: 300, easing: "cubic-bezier(.3,.7,.4,1)" });
   }
-  // Landing in the dock, an upward hop (.bounce.up), a beat after the tab before it.
-  hop(tab, delay) {
-    const sym = tab.querySelector(".sym");
-    // A quick flip back lets the hop already under way finish rather than starting another.
-    if (sym.getAnimations().some((a) => a.id === "hop")) return;
-    sym.animate([
-      { transform: "none" }, { transform: "translateY(-5px) scale(1.1)", offset: .38 },
-      { transform: "translateY(1px) scale(.97)", offset: .72 }, { transform: "none" }],
-    { duration: 520, delay, easing: "cubic-bezier(.3,.7,.4,1)", id: "hop" });
-  }
 
   dragTab(e) {
     const d = this.tabDrag;
@@ -563,15 +552,6 @@ class Panel extends EventTarget {
     const breadth = width >= 780 ? "split" : width >= 620 ? "dock" : "narrow";
     const c = this.state.cover;
     const side = breadth === "split" && !!c && c.type !== "confirm";
-    const floating = !side && breadth !== "narrow";
-    // As the panel widens toward the dock, the tabs gather toward the middle against an elastic
-    // pull, felt only close to the release.
-    const reach = Math.min(Math.max(width, 500), 620);
-    const t = (reach - 500) / 120;
-    const tension = breadth === "narrow" ? t * t : 0;
-    const bar = this.$(".bp-pagebar");
-    bar.style.setProperty("--tension", tension.toFixed(3));
-    bar.style.setProperty("--gather", ((reach - 20 - 404) * 0.15 * tension).toFixed(1) + "px");
     this.root.dataset.breadth = breadth;
     const main = this.$(".bp-main");
     if (side !== this.side) {
@@ -582,83 +562,73 @@ class Panel extends EventTarget {
         main.inert = !side;
       }
     }
-    if (floating !== this.floating) {
-      const first = this.floating === undefined;
-      this.floating = floating;
-      this.morph(floating, first);
-    } else this.moveCapsule();
+    // The bar spans the list, so it docks again under a list with an inspector beside it.
+    this.dockTo(main.offsetWidth, this.root.classList.contains("resizing"));
     this.flow();
   }
-  // Every piece carries on from where it is drawn now, so flipping back and forth mid-flight never
-  // jumps: the tabs and the capsule slide from their current places along the dock spring, the
-  // glass closes around the gathering tabs (or opens with them as they spread) while it fades, the
-  // strip under the list springs open or shut, and the divider fades with them.
-  morph(floating, instant) {
-    const bar = this.$(".bp-pagebar");
-    const cap = this.$(".bp-capsule");
-    const glass = this.$(".bp-glass");
-    const k = this.scale();
-    const before = new Map([cap, ...this.tabs].map((t) => [t, t.getBoundingClientRect()]));
-    const scroll = this.scroll.getBoundingClientRect().bottom;
-    for (const a of this.morphs || []) a.cancel();
-    this.morphs = [];
-    const still = instant || reduced.matches || !this.root.getClientRects().length;
-    if (still) this.root.classList.add("still");
-    this.root.classList.toggle("floating", floating);
-    bar.classList.add("morphing");
-    this.moveCapsule();
-    if (still) {
-      this.root.offsetWidth;
-      this.root.classList.remove("still");
-      bar.classList.remove("morphing");
-      return;
+  // MARK: Dock
+  // How far the bar has turned into the floating dock, from 0 docked to 1 floating (DockMorph and
+  // DockMotion in Panel.swift). While an edge is dragged it follows the width across 540–680
+  // points, so the drag scrubs the change back and forth; at rest it settles to whichever end the
+  // width calls for. It moves on a critically damped spring that keeps its velocity when retargeted,
+  // so any amount of dragging back and forth curves smoothly, without overshoot or wobble.
+  dockTo(width, live) {
+    const d = (this.dock ??= { p: 0, v: 0, to: 0, at: 0, raf: 0, placed: false });
+    this.span = width;
+    const t = Math.min(1, Math.max(0, (width - 540) / 140));
+    d.to = live ? t * t * (3 - 2 * t) : width >= 620 ? 1 : 0;
+    if (!d.placed || reduced.matches || !this.root.getClientRects().length) {
+      // The first width, or reduced motion: no journey to show.
+      d.placed = this.root.getClientRects().length > 0;
+      cancelAnimationFrame(d.raf);
+      Object.assign(d, { p: d.to, v: 0, raf: 0, at: 0 });
+    } else if (!d.raf && Math.abs(d.to - d.p) > 0.0005) {
+      this.$(".bp-pagebar").classList.add("morphing");
+      d.raf = requestAnimationFrame((now) => this.step(now));
     }
-    const { easing, duration } = spring(0.55, 0.32);
-    for (const t of this.tabs) {
-      const a = before.get(t);
-      const b = t.getBoundingClientRect();
-      const dx = (a.left + a.width / 2 - b.left - b.width / 2) / k;
-      const dy = (a.top + a.height / 2 - b.top - b.height / 2) / k;
-      this.morphs.push(t.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration, easing }));
-    }
-    // The capsule is placed in the bar's coordinates, and the bar itself just moved: it slides by
-    // the difference, while its own place keeps following the layout underneath.
-    const box = bar.getBoundingClientRect();
-    const tab = this.tab(this.state.page);
-    const held = before.get(cap);
-    const cx = (held.left - box.left) / k - tab.offsetLeft;
-    const cy = (held.top - box.top) / k - tab.offsetTop;
-    this.morphs.push(cap.animate([{ translate: `${cx}px ${cy}px` }, { translate: "0 0" }], { duration, easing }));
-    const set = this.morphs;
-    set[0].finished.then(() => { if (this.morphs === set) bar.classList.remove("morphing") }, () => {});
-    this.wrap(glass);
-    // A flip calls off the hops still waiting; only a lift sets them off.
-    for (const t of this.tabs) for (const a of t.querySelector(".sym").getAnimations()) if (a.id === "hop" && a.effect.getComputedTiming().progress === null) a.cancel();
-    if (floating) this.state.order.forEach((id, i) => this.hop(this.tab(id), 140 + 40 * i));
-    this.veil(floating, scroll);
+    this.morph(d.p);
   }
-  // While the tabs travel, the glass wraps them as drawn, frame by frame, so it gathers and spreads
-  // with them and never parts from them, even as the panel's width keeps changing under a drag.
-  wrap(glass) {
-    if (this.wrapping) return;
-    this.wrapping = true;
-    const frame = () => {
-      if (!glass.offsetParent || !this.morphs.some((a) => a.playState === "running")) {
-        this.wrapping = false;
-        for (const p of ["width", "height", "bottom", "translate"]) glass.style.removeProperty(p);
-        return;
-      }
-      const k = this.scale();
-      const m = glass.offsetParent.getBoundingClientRect();
-      const r = this.tabs.map((t) => t.getBoundingClientRect());
-      const l = Math.min(...r.map((b) => b.left)), w = Math.max(...r.map((b) => b.right)) - l;
-      glass.style.width = `${w / k + 12}px`;
-      glass.style.height = `${r[0].height / k + 12}px`;
-      glass.style.bottom = `${(m.bottom - r[0].bottom) / k - 6}px`;
-      glass.style.translate = `calc(-50% + ${(l + w / 2 - m.left - m.width / 2) / k}px) 0`;
-      requestAnimationFrame(frame);
-    };
-    frame();
+  step(now) {
+    const d = this.dock;
+    // A stalled frame advances by at most two refreshes, so a hitch never becomes a jump.
+    const dt = d.at ? Math.min(now - d.at, 33.4) / 1000 : 1 / 60;
+    d.at = now;
+    const w = 2 * Math.PI / 0.7, x0 = d.p - d.to, e = Math.exp(-w * dt);
+    const x = (x0 + (d.v + w * x0) * dt) * e;
+    d.v = (d.v - w * (d.v + w * x0) * dt) * e;
+    d.p = d.to + x;
+    if (Math.abs(x) < 0.0005 && Math.abs(d.v) < 0.002) {
+      Object.assign(d, { p: d.to, v: 0, raf: 0, at: 0 });
+      this.$(".bp-pagebar").classList.remove("morphing");
+    } else d.raf = requestAnimationFrame((n) => this.step(n));
+    this.morph(d.p);
+  }
+  // Places the bar, its glass, the divider, the veil and the list's mask for a progress, as
+  // DockLayout and PageBar do: the tab row runs from the panel's span less 20 to the dock's 404, the
+  // glass is that row outset by up to 6, and the bar grows from 64 to 68 tall.
+  morph(p) {
+    const mix = (a, b) => a + (b - a) * p;
+    const bar = this.$(".bp-pagebar");
+    const row = mix(this.span - 20, 404), tall = mix(46, 44), lift = mix(10, 18), rim = mix(0, 6);
+    Object.assign(bar.style, { height: `${mix(64, 68)}px`, paddingInline: `${(this.span - row) / 2}px`, paddingBottom: `${lift}px` });
+    bar.style.setProperty("--tab-h", `${tall}px`);
+    // Icons swell a little on the way and settle at either end.
+    bar.style.setProperty("--icon", (1 + 0.07 * Math.sin(Math.PI * p)).toFixed(4));
+    // The docked edge is gone within the first fifth, softening as it fades.
+    bar.style.setProperty("--rule", (0.7 * Math.max(0, 1 - 5 * p) ** 2).toFixed(4));
+    bar.style.setProperty("--rule-blur", `${3 * Math.min(1, 5 * p)}px`);
+    // The glass gathers in once the tabs have begun to, and is whole before they arrive.
+    Object.assign(this.$(".bp-glass").style, { width: `${row + 2 * rim}px`, height: `${tall + 2 * rim}px`, bottom: `${lift - rim}px`, opacity: Math.min(1, Math.max(0, (p - 0.15) / 0.6)) });
+    // The rows coming into view beneath the dock are seen through a clear lens while it's in flight.
+    const veil = this.$(".bp-veil");
+    const lens = 0.8 * Math.sin(Math.PI * p);
+    veil.style.opacity = lens.toFixed(4);
+    veil.style.visibility = lens > 0.001 ? "visible" : "hidden";
+    // Docked, the strip under the bar hides the rows; as the dock lifts, they come into view.
+    this.scroll.style.setProperty("--dock", p.toFixed(4));
+    this.scroll.classList.toggle("open", p > 0.9995);
+    this.root.classList.toggle("floating", p >= 0.5);
+    this.moveCapsule();
   }
   // MARK: Columns
   // Given the room, the list flows into columns of at least 360 points, up to three, rather than
@@ -868,30 +838,6 @@ class Panel extends EventTarget {
       end -= gap;
     }
     c.style.height = `${end + parseFloat(cs.paddingBottom)}px`;
-  }
-  // The rows the dock now floats over don't appear behind the glass all at once: a frosted band
-  // rises over them, then sinks 14 points and clears (DockVeil in Panel.swift). Every flip carries
-  // on from the veil's current strength, so quick back and forth never flashes.
-  veil(floating, scroll) {
-    let veil = this.$(".bp-veil");
-    const now = veil ? +getComputedStyle(veil).opacity : 0;
-    veil?.getAnimations().forEach((a) => a.cancel());
-    const at = (s) => ({ opacity: s, translate: `0 ${(14 * (1 - s)).toFixed(2)}px` });
-    if (!veil) {
-      // Only if there are rows to cover: below the list's end as it lifts, or under the bar as the
-      // list's end rises back above it.
-      const edge = floating ? scroll - 1 : scroll - 64 * this.scale();
-      if (![...this.content.children].some((c) => c.getBoundingClientRect().bottom > edge)) return;
-      veil = Object.assign(document.createElement("div"), { className: "bp-veil" });
-      this.$(".bp-main").append(veil);
-    }
-    const up = Math.round(140 * (1 - now));
-    // Settling back, the band holds while the list's end springs up past the rows, so they're never
-    // seen cut off behind the bar, then clears.
-    const hold = floating ? 0 : 360;
-    const total = up + hold + (floating ? 550 : 220);
-    veil.animate([{ ...at(now), easing: "ease-out" }, { ...at(1), offset: up / total }, { ...at(1), offset: (up + hold) / total, easing: "ease-out" }, at(0)],
-      { duration: total, fill: "both" }).onfinish = () => veil.remove();
   }
 
 

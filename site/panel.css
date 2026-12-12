@@ -238,12 +238,13 @@
 .bp-foot.review .dim { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .bp-foot.review .dim .sf { margin-right: 6px; vertical-align: -.2em }
 .bp-foot.proc { justify-content: center; padding: 7px 18px }
-.bp-pagebar { position: relative; flex: none; display: flex; gap: 2px; padding: 8px 10px 10px }
-.bp-pagebar::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--line); opacity: .7 }
-.bp-capsule { position: absolute; top: 8px; left: 0; height: 46px; border-radius: 23px; background: color-mix(in srgb, var(--fg) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent); transition: transform .2s cubic-bezier(.2,.9,.25,1), width .2s cubic-bezier(.2,.9,.25,1); pointer-events: none }
-.bp-tab { position: relative; flex: 1; min-width: 0; height: 46px; display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 23px; color: color-mix(in srgb, var(--fg) 80%, transparent) }
+/* The bar rides over the bottom of the list; panel.js (morph) sizes it between docked and floating. */
+.bp-pagebar { position: absolute; z-index: 3; left: 0; bottom: 0; width: 100%; height: 64px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 2px; padding: 0 10px 10px }
+.bp-pagebar::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--line); opacity: var(--rule, .7); filter: blur(var(--rule-blur, 0px)) }
+.bp-capsule { position: absolute; top: 8px; left: 0; height: 46px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent); transition: transform .2s cubic-bezier(.2,.9,.25,1), width .2s cubic-bezier(.2,.9,.25,1); pointer-events: none }
+.bp-tab { position: relative; flex: 1; min-width: 0; height: var(--tab-h, 46px); display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 99px; color: color-mix(in srgb, var(--fg) 80%, transparent) }
 .bp-tab.hover:not(.on) { background: var(--fill) }
-.bp-tab .sym { height: 17px; display: grid; place-items: center }
+.bp-tab .sym { height: 17px; display: grid; place-items: center; scale: var(--icon, 1) }
 .bp-tab .sym .sf { grid-area: 1 / 1 }
 .bp-tab .sym .on, .bp-tab.on .sym .sf:first-child { visibility: hidden }
 .bp-tab.on .sym .on { visibility: visible }
@@ -538,40 +539,26 @@ html[data-resizing=tr], html[data-resizing=bl] { cursor: nesw-resize }
 /* A held tab lifts and brightens; it rides the pointer and the capsule rides with it. */
 .bp-tab.lifted { z-index: 2; scale: 1.08; filter: brightness(1.18); transition: scale .18s cubic-bezier(.2,.9,.3,1.2), filter .18s }
 .bp-pagebar.lifting .bp-tab.hover:not(.on) { background: none }
-.bp-pagebar.lifting .bp-capsule, .bp.resizing .bp-pagebar:not(.morphing) .bp-capsule { transition: none }
+.bp-pagebar.lifting .bp-capsule, .bp.resizing .bp-capsule, .bp-pagebar.morphing .bp-capsule { transition: none }
 .bp-pagebar.dropping .bp-capsule { transition: transform var(--bp-drop-t, .4s) var(--bp-drop, ease), width .2s }
-/* While the bar morphs, the capsule's place jumps with the layout and a translate carries it there
-   (panel.js, morph); only its size eases here. The divider and the well fade with the morph. */
-.bp-pagebar.morphing .bp-capsule { transition: width var(--bp-dock-t, .55s) var(--bp-dock, ease), height .3s ease }
-.bp-pagebar.morphing::before, .bp-pagebar.morphing .bp-well { transition: opacity .3s ease }
-.bp-pagebar.morphing .bp-tab { transition: background .16s ease, height .3s ease }
-/* Pulled toward the dock, the tabs gather into a faint well and the divider lets go. */
-.bp-pagebar { padding-inline: calc(10px + var(--gather, 0px)) }
-.bp-pagebar::before { opacity: calc(.7 * (1 - var(--tension, 0))) }
-.bp-well { position: absolute; left: calc(var(--gather, 0px) - 6px * var(--tension, 0)); right: calc(var(--gather, 0px) - 6px * var(--tension, 0)); top: calc(8px - 3px * var(--tension, 0)); height: calc(46px + 6px * var(--tension, 0)); border-radius: 30px; background: var(--fg); opacity: calc(.07 * var(--tension, 0)); pointer-events: none }
-/* The bar always rides over the bottom of the list. Docked, an empty strip under the list keeps
-   the rows clear of it; lifted, the strip springs shut and the list runs on beneath the dock. */
-.bp-pagebar { position: absolute; z-index: 3; left: 0; bottom: 0; width: 100% }
-.bp-room { flex: none; height: 64px; transition: height var(--bp-dock-t, .55s) var(--bp-dock, ease) }
-.bp-foot { transition: margin-bottom var(--bp-dock-t, .55s) var(--bp-dock, ease) }
-.bp.floating .bp-room { height: 0 }
-.bp.still .bp-room, .bp.still .bp-foot, .bp.still .bp-glass { transition: none !important }
-/* The glass sits at the dock's place and wraps the tabs as they gather or spread (morph). */
-.bp-glass { position: absolute; z-index: 2; left: 50%; bottom: 12px; width: 416px; height: 56px; translate: -50% 0; border-radius: 28px; pointer-events: none; opacity: 0;
+/* Lists run to the bottom edge with the same inset under either bar, so the dock never lays the
+   list out again; the strip under the docked bar is masked away and fades in as the dock lifts.
+   With a bar of its own at the foot (review, previews), the list stops above it instead. */
+@property --dock { syntax: "<number>"; inherits: false; initial-value: 0 }
+.bp-main:has(> .bp-foot:empty) .bp-content { padding-bottom: 80px }
+.bp-main:has(> .bp-foot:empty) .bp-scroll:not(.open) { -webkit-mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 64px, black 64px); mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 64px, black 64px) }
+.bp-foot:not(:empty) { margin-bottom: 64px }
+/* The glass is the tab row's own rect, outset as it lifts (morph). */
+.bp-glass { position: absolute; z-index: 2; left: 50%; bottom: 10px; width: 0; height: 46px; translate: -50% 0; border-radius: 99px; pointer-events: none; opacity: 0;
   background: color-mix(in srgb, var(--solid) 38%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.9); backdrop-filter: blur(16px) saturate(1.9);
-  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 20%), inset 0 1px 0 rgb(255 255 255 / 12%), 0 1px 3px rgb(0 0 0 / 18%), 0 10px 28px rgb(0 0 0 / 26%);
-  transition: opacity .3s ease }
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 20%), inset 0 1px 0 rgb(255 255 255 / 12%), 0 1px 3px rgb(0 0 0 / 18%), 0 10px 28px rgb(0 0 0 / 26%) }
 .bp[data-scheme=light] .bp-glass { background: color-mix(in srgb, white 46%, transparent); box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 70%), 0 0 0 .5px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 8%), 0 10px 28px rgb(0 30 60 / 16%) }
-.bp.floating .bp-pagebar { left: 50%; bottom: 12px; width: 416px; translate: -50% 0; padding: 6px; border-radius: 28px }
-/* Both are all but gone at the release, and the bar has already moved, so they leave at once. */
-.bp.floating .bp-pagebar::before, .bp.floating .bp-pagebar .bp-well { opacity: 0; transition: none }
-.bp.floating .bp-glass { opacity: 1 }
-.bp.floating .bp-tab { height: 44px; border-radius: 22px }
-.bp.floating .bp-content { padding-bottom: 80px }
-.bp.floating .bp-foot:not(:empty) { margin-bottom: 72px }
 .bp.floating .bp-notice { bottom: 84px }
-.bp-veil { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 112px; pointer-events: none; background: color-mix(in srgb, var(--solid) 30%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+/* A clear lens, not a tint: the rows come in blurred and brightened under a soft glare that
+   catches across the top, as if seen through the edge of the glass. */
+.bp-veil { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 112px; pointer-events: none; visibility: hidden; opacity: 0;
+  background: linear-gradient(180deg, transparent 20%, rgb(255 255 255 / 7%) 48%, rgb(255 255 255 / 2%) 62%, rgb(255 255 255 / 4%));
+  -webkit-backdrop-filter: blur(14px) saturate(1.05) brightness(1.08); backdrop-filter: blur(14px) saturate(1.05) brightness(1.08);
   -webkit-mask: linear-gradient(transparent, black 70%); mask: linear-gradient(transparent, black 70%) }
 
 /* Wide, the list flows into columns (flow in panel.js): every piece is placed by translate. */
@@ -595,7 +582,7 @@ html[data-resizing=tr], html[data-resizing=bl] { cursor: nesw-resize }
 .bp-dragchip { position: absolute; z-index: 7; left: 0; top: 0; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 13px 0 11px; border-radius: 15px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--fg); background: var(--menu); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); box-shadow: 0 0 0 .5px rgb(0 0 0 / 25%), inset 0 0 0 .5px rgb(255 255 255 / 12%), 0 8px 22px rgb(0 0 0 / 28%); pointer-events: none; animation: bp-chip .18s ease-out }
 @keyframes bp-chip { from { opacity: 0; scale: .9 } }
 @media (prefers-reduced-motion: reduce) {
-  .bp.win.settling, .bp-grabber i, .bp-pin, .bp-pin .sf, .bp-tab, .bp-tab .sym .sf, .bp-tab.lifted, .bp-glass, .bp-main, .bp-room, .bp-foot, .bp.side .bp-cover.slide { transition: none !important }
+  .bp.win.settling, .bp-grabber i, .bp-pin, .bp-pin .sf, .bp-tab, .bp-tab .sym .sf, .bp-tab.lifted, .bp-main, .bp.side .bp-cover.slide { transition: none !important }
   .bp-dragchip { animation: none }
 }
 
