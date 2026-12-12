@@ -6,6 +6,8 @@
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const narrow = matchMedia("(max-width: 700px), (max-height: 500px)");
 const coarse = matchMedia("(pointer: coarse)");
+// A screen this short gets a full-screen window. Taller ones keep the floating window and its Back to Bollard button.
+const short = matchMedia("(max-height: 500px)");
 const sf = (name, size, cls = "") => `<i class="sf sf-${name.replaceAll(".", "-")} ${cls}" style="font-size:${size}px" aria-hidden="true"></i>`;
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const widths = { full: ["Desktop", "desktopcomputer", "⌘1"], tablet: ["Tablet · 820", "ipad", "⌘2"], phone: ["Phone · 390", "iphone", "⌘3"] };
@@ -95,7 +97,7 @@ class Viewer {
     this.d.showModal();
     history.pushState({ ...history.state, bollardPreview: true }, "");
     // Touch has no keyboard to steer, so focus rests on the window instead of ringing a button.
-    (coarse.matches ? this.win : this.d.querySelector(image ? "[data-pv=zoom]" : narrow.matches ? ".pv-home" : "[data-pv=reload]")).focus({ preventScroll: true });
+    (coarse.matches ? this.win : this.d.querySelector(image ? "[data-pv=zoom]" : narrow.matches ? (short.matches ? ".pv-home" : ".pv-return") : "[data-pv=reload]")).focus({ preventScroll: true });
     this.animateIn();
     if (detail.safari) this.toast("On your Mac, this opens in Safari. Here it stays in the sample window.");
   }
@@ -110,7 +112,8 @@ class Viewer {
       this.load(null);
       this.panel?.classList.remove("receded");
       const target = this.source?.isConnected ? this.source.closest("button, [tabindex]") || this.source : null;
-      target?.focus?.({ preventScroll: true });
+      // A tap never focused the source, so returning focus there would only ring it.
+      if (!coarse.matches) target?.focus?.({ preventScroll: true });
     };
     if (instant || reduced.matches) { finish(); return }
     this.closing = true;
