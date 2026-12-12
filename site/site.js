@@ -269,11 +269,27 @@ const traces = {
   node: ["Project · gallery branch", "Atlas Studio", "Codex conversation", "Build the photo gallery", "Local server · port 5173", "Vite dev", "486 MB"],
   claude: ["Project", "Notebook", "Claude Code session", "Organize the component library", "Agent · 2 helpers", "Claude Code", "312 MB"],
 };
+// Sample CPU history per process, percent of one core, oldest first
+const cpuHistory = {
+  python: [6, 8, 7, 22, 41, 48, 55, 52, 58, 61, 57, 63, 66, 59, 64, 71, 62, 65, 60, 64, 67, 61, 63, 63],
+  node: [3, 4, 12, 5, 3, 4, 14, 6, 4, 3, 9, 5, 4, 3, 11, 6, 4, 5, 13, 7, 4, 6, 10, 8],
+  claude: [2, 3, 2, 9, 4, 2, 3, 2, 12, 6, 3, 2, 4, 3, 2, 8, 3, 2, 5, 3, 7, 4, 3, 5],
+};
+function drawSpark(name) {
+  const values = cpuHistory[name];
+  const points = values.map((v, i) => [(i * 320 / (values.length - 1)).toFixed(1), (70 - v / 100 * 64).toFixed(1)]);
+  const line = "M" + points.map(p => p.join(" ")).join("L");
+  select(".spark .line").setAttribute("d", line);
+  select(".spark .area").setAttribute("d", line + "L320 72L0 72Z");
+  select("#spark-peak").textContent = "Peak " + Math.max(...values) + "%";
+}
+drawSpark("python");
 for (const button of all("[data-process]")) {
   button.addEventListener("click", () => {
     if (button.getAttribute("aria-pressed") === "true") return;
     for (const option of all("[data-process]")) option.setAttribute("aria-pressed", String(option === button));
     const data = [...traces[button.dataset.process], button.querySelector("small").textContent];
+    drawSpark(button.dataset.process);
     const fields = ["#checkout", "#project-name", "#provider", "#conversation", "#process-owner", "#program", ".trace-memory", "#trace-cpu"];
     fields.forEach((field, index) => {
       const el = select(field);
@@ -323,7 +339,7 @@ for (const button of all("[data-example]")) {
     const output = select("#result");
     if (button.dataset.example === "owner") output.innerHTML = result;
     else output.textContent = result;
-    output.className = button.dataset.example;
+    output.dataset.example = button.dataset.example;
   });
 }
 let toastTimer;

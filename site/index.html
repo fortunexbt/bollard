@@ -104,7 +104,7 @@
           </div>
         </div>
       </div>
-      <p class="sample-label">Atlas Studio <span>·</span> Codex <span>·</span> gallery branch</p>
+      <div class="preview-badge"><img src="/assets/mark.svg" alt="" width="34" height="34"><p><b>Atlas Studio</b><small>Codex · gallery branch</small></p><span class="status live"><i></i>:5173</span></div>
     </div>
   </section>
   <section class="after-hours" aria-labelledby="trace-title">
@@ -121,6 +121,10 @@
           <button type="button" aria-pressed="true" data-process="python">Python3 <small>63.2%</small></button>
           <button type="button" aria-pressed="false" data-process="node">node <small>8.3%</small></button>
           <button type="button" aria-pressed="false" data-process="claude">claude <small>5.2%</small></button>
+        </div>
+        <div class="spark" aria-hidden="true">
+          <p><span>CPU · last 10 min</span><b id="spark-peak">Peak 71%</b></p>
+          <svg viewBox="0 0 320 72" preserveAspectRatio="none"><defs><linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc56a" stop-opacity=".38"/><stop offset="1" stop-color="#ffc56a" stop-opacity="0"/></linearGradient></defs><path class="grid" d="M0 18H320M0 36H320M0 54H320"/><path class="area" fill="url(#spark-fill)"/><path class="line"/></svg>
         </div>
         <div class="path" aria-live="polite">
           <div>
@@ -152,6 +156,10 @@
       <p class="sample-label">Try a cleanup <span>·</span> Sample workspace</p>
       <div class="work-list">
         <div class="work-head" aria-hidden="true"><span>Sessions</span><span>3 jobs</span></div>
+        <div class="usage" aria-hidden="true">
+          <div class="bar"><i class="b-agent"></i><i class="b-site"></i><i class="b-helper"></i></div>
+          <p><span>Memory by job</span><span class="reclaim">114 MB reclaimable</span><span class="freed">114 MB freed</span></p>
+        </div>
         <div class="work-row"><span class="symbol agent"><svg class="icon" viewBox="0 0 24 24"><path d="M3 11v2m4-6v10M12 3v18m5-13v8m4-6v4"/></svg></span>
           <div><strong>Codex</strong><small>Shared host · 3 sessions</small></div>
           <span class="status locked"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>Protected</span></div>
@@ -159,7 +167,7 @@
           <div><strong>Atlas Studio</strong><small>Vite · localhost:5173</small></div>
           <span class="status live"><i></i>Serving</span></div>
         <div class="work-row spare"><span class="symbol helper"><svg class="icon" viewBox="0 0 24 24"><path d="M5 6h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm7 0V3m-3 9v2m6-2v2"/></svg></span>
-          <div><strong>Sketchpad</strong><small>MCP helper · Agent exited</small></div>
+          <div><strong>Sketchpad</strong><small>MCP helper · Agent exited 42 min ago</small></div>
           <span class="status idle">Quiet · 114 MB</span></div>
         <div class="try-clean">
           <span id="cleanup-state" role="status">1 helper ready</span>
@@ -177,17 +185,17 @@
     </div>
     <div class="commands">
       <div class="terminal" aria-label="Terminal examples">
-        <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span>Terminal</span></div>
+        <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span>atlas-studio — zsh</span></div>
+        <div class="examples" role="group" aria-label="Choose a command example">
+        <button type="button" data-example="owner" aria-pressed="true">Find a port</button>
+        <button type="button" data-example="free" aria-pressed="false">Get a free port</button>
+        <button type="button" data-example="agent" aria-pressed="false">Connect an agent</button>
+      </div>
         <div class="code">
           <div class="prompt"><span aria-hidden="true">❯</span><code id="command">bollard :5173</code><button type="button" class="copy" data-copy="command" aria-label="Copy example command"><svg class="icon"><use href="#copy"/></svg></button></div>
           <div id="result" aria-live="polite"><div class="table"><span>Servers</span><b>Atlas Studio</b><span>vite dev · Vite</span><span>127.0.0.1:5173</span><span>486 MB</span><span>PID 921101</span><span>Codex · gallery</span><em>stoppable</em></div></div>
           <div class="prompt" aria-hidden="true"><span>❯</span><i></i></div>
         </div>
-      </div>
-      <div class="examples" role="group" aria-label="Choose a command example">
-        <button type="button" data-example="owner" aria-pressed="true">Find a port</button>
-        <button type="button" data-example="free" aria-pressed="false">Get a free port</button>
-        <button type="button" data-example="agent" aria-pressed="false">Connect an agent</button>
       </div>
     </div>
   </section>
