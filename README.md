@@ -6,7 +6,7 @@ A native Mac menu bar app for seeing what your tools and coding agents have runn
 
 [![Bollard 4 showing sample projects and local servers](site/assets/share.jpg)](https://getbollard.pages.dev/)
 
-[Download Bollard 4.1 for Mac](https://github.com/fortunexbt/bollard/releases/download/v4.1.1/Bollard-4.1.1.dmg) · [Try it in your browser](https://getbollard.pages.dev/#demo) · [Release notes](CHANGELOG.md)
+[Download Bollard 4.2 for Mac](https://github.com/fortunexbt/bollard/releases/download/v4.2.0/Bollard-4.2.0.dmg) · [Try it in your browser](https://getbollard.pages.dev/#demo) · [Release notes](CHANGELOG.md)
 
 ## Install
 

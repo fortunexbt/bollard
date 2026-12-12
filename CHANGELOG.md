@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 4.2.0 — 2026-12-12
 
+- Right-click the menu bar icon for settings. Clicking the icon again, or the panel's top edge, closes the panel instead of reopening it.
 - Picture in picture keeps Bollard on screen as a floating window, above other windows on every Space. Turn it on with the button at the panel’s top right, or tear the panel off the menu bar by dragging its top edge or any empty space. It ignores outside clicks and Escape, reopens where you left it, and stays on after a relaunch. The button glides it back under the menu bar.
 - Drag the panel’s edges to resize it: any edge while floating, the left and bottom edges under the menu bar. Bollard remembers the size, and it works with zoom.
 - Wider than 620 points, the tab bar gathers into a floating glass dock, with the list scrolling beneath it. Dragging an edge scrubs the change back and forth at the display's full rate. Wider than 780 points, a job or conversation opens beside the list instead of over it.
