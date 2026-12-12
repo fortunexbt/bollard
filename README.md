@@ -2,6 +2,8 @@
 
 A native Mac menu bar app for seeing what your tools and coding agents have running. Find the site an agent is building, trace a busy helper back to its session or review the jobs a project left behind.
 
+**Zero dependencies.** Bollard is Swift and Apple’s own frameworks: no third-party packages, no Electron, no background helper and no telemetry SDK.
+
 [![Bollard 4 showing sample projects and local servers](site/assets/share.jpg)](https://getbollard.pages.dev/)
 
 [Download Bollard 4.0 for Mac](https://github.com/fortunexbt/bollard/releases/download/v4.0.2/Bollard-4.0.2.dmg) · [Try it in your browser](https://getbollard.pages.dev/#demo) · [Release notes](CHANGELOG.md)
