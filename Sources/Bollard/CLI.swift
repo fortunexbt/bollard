@@ -2,7 +2,7 @@ import AppKit
 import BollardCore
 import Foundation
 
-let version = "4.2.0"
+let version = "4.2.1"
 let isPreview = Bundle.main.bundleIdentifier == "com.fortunexbt.bollard.preview"
 
 /// The applications the user has open: the ones with a Dock icon.

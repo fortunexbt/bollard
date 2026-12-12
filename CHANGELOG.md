@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.2.1 — 2026-12-13
+
+- Resizing the panel redraws its rows in step with the edge, so ports, stop buttons and sizes no longer smear or stretch as it widens.
+
 ## 4.2.0 — 2026-12-12
 
 - Right-click the menu bar icon for settings. Clicking the icon again, or the panel's top edge, closes the panel instead of reopening it.
