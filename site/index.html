@@ -90,7 +90,7 @@
       <div class="mini-window">
         <div class="mini-bar">
           <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="address">localhost:5173</div>
+          <div class="address"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3Z"/></svg>localhost:5173</div>
           <div class="sizes" role="group" aria-label="Sample site width">
             <button type="button" aria-label="Desktop layout" aria-pressed="true" data-size="desktop"><svg class="icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2.5"/><path d="M12 17v3m-4 0h8"/></svg></button>
             <button type="button" aria-label="Phone layout" aria-pressed="false" data-size="phone"><svg class="icon" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 19h2"/></svg></button>
@@ -99,7 +99,7 @@
         <div class="viewport">
           <div class="folio">
             <div class="folio-top"><b>Atlas Studio</b><span>Identity &amp; objects</span><span>01 / 06</span></div>
-            <div class="object"><b>At<span>las</span></b><span>Collection 04</span></div>
+            <div class="object"><svg class="cover" viewBox="0 0 100 106" aria-hidden="true" preserveAspectRatio="none"><ellipse cx="50" cy="54" rx="50" ry="25" fill="#121c24"/><circle cx="50" cy="54" r="19" fill="#ec5126"/></svg><b>Atlas</b><span>Collection 04</span></div>
             <div class="folio-bottom"><span>Studio editions</span><b>Forma</b><span>Milano, IT</span></div>
           </div>
         </div>
@@ -124,17 +124,17 @@
         </div>
         <div class="path" aria-live="polite">
           <div>
-            <svg class="icon" viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z M3 10h18"/></svg>
+            <span class="chip"><svg class="icon" viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z M3 10h18"/></svg></span>
             <p><small id="checkout">Project · gallery branch</small><strong id="project-name">Atlas Studio</strong></p>
           </div>
           <div>
-            <svg class="icon" viewBox="0 0 24 24"><path d="M13 18H9l-5 3v-6a6 6 0 0 1-1-3.5V10a7 7 0 0 1 7-7h4a7 7 0 0 1 7 7v1a7 7 0 0 1-7 7ZM8 9h8m-8 4h5"/></svg>
+            <span class="chip"><svg class="icon" viewBox="0 0 24 24"><path d="M13 18H9l-5 3v-6a6 6 0 0 1-1-3.5V10a7 7 0 0 1 7-7h4a7 7 0 0 1 7 7v1a7 7 0 0 1-7 7ZM8 9h8m-8 4h5"/></svg></span>
             <p><small id="provider">Codex conversation</small><strong id="conversation">Build the photo gallery</strong></p>
           </div>
           <div>
-            <svg class="icon"><use href="#terminal"/></svg>
+            <span class="chip hot"><svg class="icon"><use href="#terminal"/></svg></span>
             <p><small id="process-owner">Subagent · Optimize thumbnails</small><strong id="program">thumbnails.py</strong></p>
-            <span class="trace-memory">348 MB</span>
+            <p class="trace-load"><strong id="trace-cpu">63.2%</strong><small class="trace-memory">348 MB</small></p>
           </div>
         </div>
         <p class="sample-label">Sample CPU usage <span>·</span> Pick a process to trace it</p>
@@ -151,15 +151,16 @@
     <div class="cleanup">
       <p class="sample-label">Try a cleanup <span>·</span> Sample workspace</p>
       <div class="work-list">
+        <div class="work-head" aria-hidden="true"><span>Sessions</span><span>3 jobs</span></div>
         <div class="work-row"><span class="symbol agent"><svg class="icon" viewBox="0 0 24 24"><path d="M3 11v2m4-6v10M12 3v18m5-13v8m4-6v4"/></svg></span>
           <div><strong>Codex</strong><small>Shared host · 3 sessions</small></div>
-          <span class="status">Protected</span></div>
+          <span class="status locked"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>Protected</span></div>
         <div class="work-row connected"><span class="symbol site"><svg class="icon" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-2-13-4 16"/></svg></span>
           <div><strong>Atlas Studio</strong><small>Vite · localhost:5173</small></div>
-          <span class="status"><i></i>Serving</span></div>
+          <span class="status live"><i></i>Serving</span></div>
         <div class="work-row spare"><span class="symbol helper"><svg class="icon" viewBox="0 0 24 24"><path d="M5 6h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm7 0V3m-3 9v2m6-2v2"/></svg></span>
           <div><strong>Sketchpad</strong><small>MCP helper · Agent exited</small></div>
-          <span class="status">114 MB</span></div>
+          <span class="status idle">Quiet · 114 MB</span></div>
         <div class="try-clean">
           <span id="cleanup-state" role="status">1 helper ready</span>
           <button type="button" class="reset" hidden>Cancel</button>
@@ -179,9 +180,7 @@
         <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span>Terminal</span></div>
         <div class="code">
           <div class="prompt"><span aria-hidden="true">❯</span><code id="command">bollard :5173</code><button type="button" class="copy" data-copy="command" aria-label="Copy example command"><svg class="icon"><use href="#copy"/></svg></button></div>
-          <pre id="result" aria-live="polite">Servers   Atlas Studio   vite dev   Vite
-127.0.0.1:5173   486 MB   PID 921101
-Codex · gallery   stoppable</pre>
+          <div id="result" aria-live="polite"><div class="table"><span>Servers</span><b>Atlas Studio</b><span>vite dev · Vite</span><span>127.0.0.1:5173</span><span>486 MB</span><span>PID 921101</span><span>Codex · gallery</span><em>stoppable</em></div></div>
           <div class="prompt" aria-hidden="true"><span>❯</span><i></i></div>
         </div>
       </div>

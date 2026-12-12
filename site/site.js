@@ -273,8 +273,8 @@ for (const button of all("[data-process]")) {
   button.addEventListener("click", () => {
     if (button.getAttribute("aria-pressed") === "true") return;
     for (const option of all("[data-process]")) option.setAttribute("aria-pressed", String(option === button));
-    const data = traces[button.dataset.process];
-    const fields = ["#checkout", "#project-name", "#provider", "#conversation", "#process-owner", "#program", ".trace-memory"];
+    const data = [...traces[button.dataset.process], button.querySelector("small").textContent];
+    const fields = ["#checkout", "#project-name", "#provider", "#conversation", "#process-owner", "#program", ".trace-memory", "#trace-cpu"];
     fields.forEach((field, index) => {
       const el = select(field);
       if (el.textContent === data[index]) return;
@@ -308,7 +308,7 @@ select(".reset").addEventListener("click", () => {
 });
 
 const examples = {
-  owner: ["bollard :5173", select("#result").textContent],
+  owner: ["bollard :5173", select("#result").innerHTML],
   free: ["bollard --free-port 5173", "5174"],
   agent: [
     "claude mcp add -s user bollard -- /Applications/Bollard.app/Contents/MacOS/Bollard --mcp",
@@ -320,7 +320,10 @@ for (const button of all("[data-example]")) {
     for (const option of all("[data-example]")) option.setAttribute("aria-pressed", String(option === button));
     const [command, result] = examples[button.dataset.example];
     select("#command").textContent = command;
-    select("#result").textContent = result;
+    const output = select("#result");
+    if (button.dataset.example === "owner") output.innerHTML = result;
+    else output.textContent = result;
+    output.className = button.dataset.example;
   });
 }
 let toastTimer;
