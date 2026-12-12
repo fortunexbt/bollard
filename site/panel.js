@@ -175,6 +175,10 @@ class Panel extends EventTarget {
 
   bind() {
     const root = this.root;
+    // Covers take focus only once someone is using this panel, so a page that opens one on load
+    // doesn't pull focus (and a focus ring) into it.
+    root.addEventListener("pointerdown", () => { this.engaged = true }, { capture: true });
+    root.addEventListener("keydown", () => { this.engaged = true }, { capture: true });
     root.addEventListener("pointerdown", (e) => {
       const tab = e.target.closest(".bp-tab");
       // A mouse switches on press, like the app. A finger switches on release, so a scroll that
@@ -706,7 +710,7 @@ class Panel extends EventTarget {
       if (!reduced.matches) { void cover.offsetWidth; }
       requestAnimationFrame(() => cover.classList.add("in"));
       // Focus moves at once: the pressed row is gone, and Escape must still reach the panel.
-      cover.querySelector("[data-action=back], [data-action=menu-item][data-item=cancel], button")?.focus({ preventScroll: true });
+      if (this.engaged) cover.querySelector("[data-action=back], [data-action=menu-item][data-item=cancel], button")?.focus({ preventScroll: true });
     }
     this.drawTraces();
   }

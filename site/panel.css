@@ -168,7 +168,8 @@
 .bp-pmain .txt b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .bp-pmain .addr { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; overflow: hidden }
 .bp-pmain code { font: 500 12px var(--mono) }
-.bp-pmain .addr .dim { font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.bp-pmain .addr .dim { font-size: 11px; flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.bp-pmain .addr code { min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .bp-pmain .bp-note { font-size: 11px; color: color-mix(in srgb, var(--fg) 82%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .bp-pmain .thumb { width: 64px; height: 45px; flex: none; border-radius: 7px; object-fit: cover; object-position: top; background: var(--fill) }
 .bp .pglyph { width: 32px; height: 32px; flex: none; display: grid; place-items: center }
@@ -220,7 +221,8 @@
 .bp-foot:empty { display: none }
 .bp-foot.previews { padding: 9px 18px }
 .bp-foot.review { padding: 8px 18px }
-.bp-foot.review .dim { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden }
+.bp-foot.review .dim { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.bp-foot.review .dim .sf { margin-right: 6px; vertical-align: -.2em }
 .bp-foot.proc { justify-content: center; padding: 7px 18px }
 .bp-pagebar { position: relative; flex: none; display: flex; gap: 2px; padding: 8px 10px 10px }
 .bp-pagebar::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--line); opacity: .7 }
