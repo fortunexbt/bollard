@@ -31,6 +31,8 @@ let symbols: [(String, NSFont.Weight)] = [
   ("checkmark.circle.fill", .medium), ("minus.magnifyingglass", .medium),
   ("plus.magnifyingglass", .medium), ("info.circle.fill", .medium), ("gearshape", .medium),
   ("line.3.horizontal.decrease.circle", .regular), ("antenna.radiowaves.left.and.right", .medium),
+  ("forward.end", .medium), ("dot.radiowaves.left.and.right", .medium),
+  ("arrow.up.right.square", .medium),
 ]
 let cell = 96.0
 let columns = 8

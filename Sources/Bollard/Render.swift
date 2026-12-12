@@ -90,6 +90,10 @@
         try captureGlass(store: store, path: path, light: light)
         return
       }
+      if flags.contains("--gallery") {
+        try captureGallery(store: store, path: path, light: light)
+        return
+      }
       let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: Theme.width, height: 600), styleMask: [.borderless],
         backing: .buffered, defer: false)
@@ -179,6 +183,32 @@
         let center = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2),
         center.alphaComponent > 0
       else { throw SafetyError("Could not capture glass.") }
+    }
+
+    /// Captures the screenshot gallery window for the first project, as the site's viewer reference.
+    static func captureGallery(store: Store, path: String, light: Bool) throws {
+      guard CGPreflightScreenCaptureAccess() else {
+        throw SafetyError("Capturing a window requires screen capture access.")
+      }
+      guard let group = store.captureGroups.first else {
+        throw SafetyError("Set BOLLARD_RENDER_CAPTURES with --previews.")
+      }
+      GalleryWindow.show(group, store: store, following: false)
+      guard let window = GalleryWindow.open[group.id]?.window else {
+        throw SafetyError("No gallery window.")
+      }
+      defer { window.close() }
+      window.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+      window.setContentSize(NSSize(width: 1120, height: 820))
+      window.center()
+      window.orderFrontRegardless()
+      RunLoop.main.run(until: Date().addingTimeInterval(1.6))
+      let shot = Process()
+      shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+      shot.arguments = ["-x", "-l\(window.windowNumber)", path]
+      try shot.run()
+      shot.waitUntilExit()
+      guard shot.terminationStatus == 0 else { throw SafetyError("Could not capture the gallery.") }
     }
 
     /// Draws the menu bar item with every readout on, from live figures, on a dark and a light bar.

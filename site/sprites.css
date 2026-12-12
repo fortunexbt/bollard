@@ -62,6 +62,9 @@
 .sf-gearshape{-webkit-mask-position:-1.5em -10.5em;mask-position:-1.5em -10.5em}
 .sf-line-3-horizontal-decrease-circle{-webkit-mask-position:-3.0em -10.5em;mask-position:-3.0em -10.5em}
 .sf-antenna-radiowaves-left-and-right{-webkit-mask-position:-4.5em -10.5em;mask-position:-4.5em -10.5em}
+.sf-forward-end{-webkit-mask-position:-6.0em -10.5em;mask-position:-6.0em -10.5em}
+.sf-dot-radiowaves-left-and-right{-webkit-mask-position:-7.5em -10.5em;mask-position:-7.5em -10.5em}
+.sf-arrow-up-right-square{-webkit-mask-position:-9.0em -10.5em;mask-position:-9.0em -10.5em}
 .tile{flex:none;width:32px;height:32px;background:url(/assets/tiles.webp) no-repeat;background-size:352px 32px}
 .tile-vite{background-position:0px 0}
 .tile-next{background-position:-32px 0}

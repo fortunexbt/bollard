@@ -4,7 +4,8 @@
 
 (() => {
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const narrow = matchMedia("(max-width: 700px)");
+const narrow = matchMedia("(max-width: 700px), (max-height: 500px)");
+const coarse = matchMedia("(pointer: coarse)");
 const sf = (name, size, cls = "") => `<i class="sf sf-${name.replaceAll(".", "-")} ${cls}" style="font-size:${size}px" aria-hidden="true"></i>`;
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const widths = { full: ["Desktop", "desktopcomputer", "⌘1"], tablet: ["Tablet · 820", "ipad", "⌘2"], phone: ["Phone · 390", "iphone", "⌘3"] };
@@ -15,7 +16,7 @@ class Viewer {
     const d = document.createElement("dialog");
     d.className = "pv";
     d.innerHTML = `
-      <div class="pv-window" role="document">
+      <div class="pv-window" role="document" tabindex="-1">
         <div class="pv-toolbar">
           <div class="pv-lights"><button type="button" class="close" data-pv="close" aria-label="Close and return to Bollard" title="Close · Esc"></button><i></i><i></i></div>
           <button type="button" class="pv-home" data-pv="close" aria-label="Back to Bollard">${sf("chevron.left", 15)}<span>Bollard</span></button>
@@ -31,11 +32,16 @@ class Viewer {
             <button type="button" data-pv="safari" aria-label="Open in Safari" title="Open in Safari · ⌘O">${sf("safari", 14)}</button>
             <button type="button" data-pv="more" aria-label="More" title="More" aria-haspopup="menu">${sf("ellipsis", 14)}</button>
           </div>
-          <div class="pv-pill pv-image pv-tools">
-            <button type="button" data-pv="zoom-out" aria-label="Zoom out">${sf("minus.magnifyingglass", 14)}</button>
-            <button type="button" data-pv="zoom-in" aria-label="Zoom in">${sf("plus.magnifyingglass", 14)}</button>
-            <button type="button" data-pv="copy-path" aria-label="Copy path" title="Copy Path">${sf("doc.on.doc", 13)}</button>
-          </div>
+        </div>
+        <div class="pv-gallery pv-image">
+          <button type="button" data-pv="newer" aria-label="Newer screenshot" title="Newer screenshot">${sf("chevron.left", 13)}</button>
+          <span class="pv-count"></span>
+          <button type="button" data-pv="older" aria-label="Older screenshot" title="Older screenshot">${sf("chevron.right", 13)}</button>
+          <span class="pv-file"></span>
+          <button type="button" class="pv-follow" data-pv="follow" aria-pressed="false"></button>
+          <button type="button" data-pv="zoom" aria-label="Enlarge" title="Enlarge">${sf("plus.magnifyingglass", 14)}</button>
+          <button type="button" data-pv="finder" aria-label="Show in Finder" title="Show in Finder">${sf("folder", 14)}</button>
+          <button type="button" class="pv-open" data-pv="open-preview" title="Open in Preview · ⌘O">${sf("arrow.up.right.square", 13)}<span>Preview</span></button>
         </div>
         <div class="pv-stage">
           <div class="pv-frame"><iframe title="Sample site" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="eager"></iframe><div class="pv-loading" aria-hidden="true"></div></div>
@@ -53,7 +59,6 @@ class Viewer {
     this.input = d.querySelector(".pv-address input");
     this.history = [];
     this.index = -1;
-    this.zoom = 1;
     d.addEventListener("click", (e) => {
       const b = e.target.closest("[data-pv]");
       if (b) { e.preventDefault(); this.act(b.dataset.pv, b); return }
@@ -66,8 +71,10 @@ class Viewer {
     this.input.addEventListener("focus", () => this.input.select());
     this.frame.addEventListener("load", () => this.win.classList.add("loaded"));
     window.addEventListener("message", (e) => {
-      if (e.source !== this.frame.contentWindow || e.data?.type !== "bollard-route") return;
-      this.observe(e.data.path);
+      if (e.source !== this.frame.contentWindow) return;
+      if (e.data?.type === "bollard-route") this.observe(e.data.path);
+      // Escape pressed inside the site never reaches the dialog, so the site forwards it.
+      else if (e.data?.type === "bollard-escape" && !this.closeMenu()) this.close();
     });
     window.addEventListener("popstate", () => { if (this.d.open && !history.state?.bollardPreview) this.close({ fromHistory: true }) });
   }
@@ -87,7 +94,8 @@ class Viewer {
     else this.showSite(detail);
     this.d.showModal();
     history.pushState({ ...history.state, bollardPreview: true }, "");
-    this.d.querySelector(image ? "[data-pv=zoom-in]" : narrow.matches ? ".pv-home" : "[data-pv=reload]").focus({ preventScroll: true });
+    // Touch has no keyboard to steer, so focus rests on the window instead of ringing a button.
+    (coarse.matches ? this.win : this.d.querySelector(image ? "[data-pv=zoom]" : narrow.matches ? ".pv-home" : "[data-pv=reload]")).focus({ preventScroll: true });
     this.animateIn();
     if (detail.safari) this.toast("On your Mac, this opens in Safari. Here it stays in the sample window.");
   }
@@ -99,7 +107,7 @@ class Viewer {
       this.closing = false;
       this.d.close();
       this.d.classList.remove("shown");
-      this.frame.removeAttribute("src");
+      this.load(null);
       this.panel?.classList.remove("receded");
       const target = this.source?.isConnected ? this.source.closest("button, [tabindex]") || this.source : null;
       target?.focus?.({ preventScroll: true });
@@ -108,12 +116,14 @@ class Viewer {
     this.closing = true;
     this.d.classList.remove("shown");
     this.panel?.classList.remove("receded");
-    const from = this.sourceRect();
+    // Land on where the source sat before the panel receded, so the window and panel settle together.
+    const from = this.source?.isConnected ? this.fromRect : null;
     const to = this.win.getBoundingClientRect();
     const anim = this.win.animate(from ? [
       { transform: "none", opacity: 1, borderRadius: getComputedStyle(this.win).borderRadius },
-      { transform: this.flip(from, to), opacity: 0, borderRadius: "14px" },
-    ] : [{ transform: "none", opacity: 1 }, { transform: "scale(.96)", opacity: 0 }], { duration: 300, easing: "cubic-bezier(.4,0,.2,1)" });
+      { opacity: 1, offset: 0.65 },
+      { transform: this.flip(from, to), opacity: 0, borderRadius: this.radius(from, to) },
+    ] : [{ transform: "none", opacity: 1 }, { transform: "scale(.96)", opacity: 0 }], { duration: 300, easing: spring });
     anim.onfinish = finish;
   }
   sourceRect() {
@@ -123,20 +133,26 @@ class Viewer {
     if (r.width < 2 || r.bottom < 0 || r.top > innerHeight) return null;
     return r;
   }
+  // A radius that reads as the source's own corners once the scale is applied.
+  radius(from, to) {
+    const r = parseFloat(getComputedStyle(this.source).borderRadius) || 10;
+    return `${r * to.width / from.width}px / ${r * to.height / from.height}px`;
+  }
   flip(from, to) {
     const sx = from.width / to.width;
     const sy = from.height / to.height;
     return `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${sx}, ${sy})`;
   }
   animateIn() {
+    const from = this.sourceRect();
+    this.fromRect = from;
     this.panel?.classList.add("receded");
     requestAnimationFrame(() => this.d.classList.add("shown"));
     if (reduced.matches) return;
-    const from = this.sourceRect();
     const to = this.win.getBoundingClientRect();
     if (!from) { this.win.animate([{ transform: "scale(.96)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: spring }); return }
     this.win.animate([
-      { transform: this.flip(from, to), opacity: 0, borderRadius: "14px" },
+      { transform: this.flip(from, to), opacity: 0, borderRadius: this.radius(from, to) },
       { opacity: 1, offset: 0.28 },
       { transform: "none", opacity: 1, borderRadius: getComputedStyle(this.win).borderRadius },
     ], { duration: 440, easing: spring });
@@ -160,8 +176,19 @@ class Viewer {
     if (record) { this.history = this.history.slice(0, this.index + 1).concat(path); this.index = this.history.length - 1 }
     this.input.value = this.site.host + (path === "/" ? "" : path);
     this.win.classList.remove("loaded");
-    this.frame.src = this.site.path + "#" + path;
+    if (this.loaded === this.site.path) this.frame.contentWindow.postMessage({ type: "bollard-go", path }, "*");
+    else this.load(this.site.path + "#" + path);
     this.updateNav();
+  }
+  // A fresh frame per site keeps its pages out of the tab's history: Back only ever closes the window.
+  load(url) {
+    const frame = this.frame.cloneNode();
+    frame.removeAttribute("src");
+    if (url) frame.src = url;
+    frame.addEventListener("load", () => this.win.classList.add("loaded"));
+    this.frame.replaceWith(frame);
+    this.frame = frame;
+    this.loaded = url ? this.site.path : null;
   }
   observe(path) {
     path = "/" + String(path || "/").replace(/^#?\/*/, "");
@@ -205,35 +232,67 @@ class Viewer {
 
   // MARK: Images
 
+  // Mirrors GalleryWindow in Captures.swift: a title bar, a 44 pt control row, the screenshot
+  // scaled to fit, and a filmstrip when the project has more than one.
   showImages(detail) {
     this.images = detail.images;
     this.current = 0;
-    this.zoom = 1;
-    this.d.setAttribute("aria-label", (detail.project || detail.images[0].title) + " — Preview");
-    const thumbs = this.d.querySelector(".pv-thumbs");
-    thumbs.hidden = this.images.length < 2;
-    thumbs.innerHTML = this.images.map((im, i) => `<button type="button" data-pv="pick" data-index="${i}" aria-label="${esc(im.title)}"><img src="${im.src}" alt="" decoding="async"></button>`).join("");
-    this.pick(0);
+    this.d.querySelector(".pv-toast").classList.remove("visible");
+    const scheme = detail.from?.closest?.(".bp")?.dataset.scheme;
+    this.d.classList.toggle("dark", scheme !== "light");
+    this.d.setAttribute("aria-label", (detail.project || detail.images[0].title) + " — Bollard");
+    this.d.querySelector(".pv-title b").textContent = detail.project ? detail.project + " — Bollard" : detail.images[0].title;
+    const strip = this.d.querySelector(".pv-thumbs");
+    strip.hidden = this.images.length < 2;
+    strip.innerHTML = this.images.map((im, i) => `<button type="button" data-pv="pick" data-index="${i}" aria-label="${esc(im.title)}" title="${esc(im.title)}"><img src="${im.src}" alt="" decoding="async"></button>`).join("");
+    this.setFollow(false);
+    this.pick(0, true);
   }
-  pick(i) {
-    this.current = (i + this.images.length) % this.images.length;
-    const im = this.images[this.current];
+  pick(i, force = false) {
+    if (!this.images[i] || (i === this.current && !force)) return;
+    this.current = i;
+    const im = this.images[i];
     const img = new Image();
     img.decoding = "async";
     img.alt = im.title;
     img.src = im.src;
-    this.d.querySelector(".pv-photo").replaceChildren(img);
     img.onload = () => this.win.classList.add("loaded");
-    this.setZoom(1);
-    this.d.querySelector(".pv-title b").textContent = im.title;
-    this.d.querySelector(".pv-title span").textContent = this.detail.project ? `${this.detail.project} · ${this.current + 1} of ${this.images.length}` : "Shared by an agent";
-    this.d.querySelectorAll(".pv-thumbs button").forEach((b, n) => b.setAttribute("aria-current", n === this.current));
+    img.addEventListener("dblclick", () => this.setZoom(true));
+    this.d.querySelector(".pv-photo").replaceChildren(img);
+    this.setZoom(false);
+    const n = this.images.length;
+    this.d.querySelector(".pv-title span").textContent = `${i + 1} of ${n} · ${im.title}`;
+    this.d.querySelector(".pv-count").textContent = `${i + 1} / ${n}`;
+    const file = this.d.querySelector(".pv-file");
+    file.textContent = im.title;
+    file.title = this.path();
+    this.d.querySelector("[data-pv=newer]").disabled = i === 0;
+    this.d.querySelector("[data-pv=older]").disabled = i + 1 >= n;
+    this.d.querySelectorAll(".pv-thumbs button").forEach((b, k) => b.setAttribute("aria-current", k === i));
   }
-  setZoom(z) {
-    this.zoom = Math.min(3, Math.max(1, z));
-    const fig = this.d.querySelector(".pv-photo");
-    fig.style.setProperty("--zoom", this.zoom);
-    fig.classList.toggle("zoomed", this.zoom > 1);
+  select(i) {
+    if (!this.images[i] || i === this.current) return;
+    this.setFollow(false);
+    this.pick(i);
+  }
+  setFollow(on) {
+    this.following = on;
+    const b = this.d.querySelector(".pv-follow");
+    b.setAttribute("aria-pressed", on);
+    b.title = on ? "Pause Follow Latest (⌘L)" : "Jump to the latest screenshot and follow new ones (⌘L)";
+    b.innerHTML = `${sf(on ? "dot.radiowaves.left.and.right" : "forward.end", 12)}<span>Follow Latest</span>`;
+  }
+  // Fit to the window, or show the screenshot at its full pixel size in a scroll view.
+  setZoom(on) {
+    this.zoomed = on;
+    this.d.querySelector(".pv-photo").classList.toggle("zoomed", on);
+    const b = this.d.querySelector("[data-pv=zoom]");
+    b.innerHTML = sf(on ? "minus.magnifyingglass" : "plus.magnifyingglass", 14);
+    b.title = on ? "Fit to window" : "Enlarge";
+    b.setAttribute("aria-label", b.title);
+  }
+  path() {
+    return `~/Pictures/Screenshots/${this.detail.project || "Orbit"}/${this.images[this.current].title}`;
   }
 
   // MARK: Commands
@@ -243,7 +302,7 @@ class Viewer {
       case "close": this.close(); break;
       case "back": if (this.index > 0) { this.index--; this.navigate(this.history[this.index], false) } break;
       case "forward": if (this.index < this.history.length - 1) { this.index++; this.navigate(this.history[this.index], false) } break;
-      case "reload": this.navigate(this.history[this.index] || "/", false); break;
+      case "reload": this.loaded = null; this.navigate(this.history[this.index] || "/", false); break;
       case "width": this.menu(Object.entries(widths).map(([k, [t, , key]]) => ({ title: t, key, checked: this.width === k, run: () => this.setWidth(k) })), el); break;
       case "pin": this.setPin(!this.pinned); this.toast(this.pinned ? "Kept on top of other windows." : "No longer kept on top."); break;
       case "safari": this.toast(`On your Mac, this opens http://${this.site.host}${this.history[this.index] === "/" ? "" : this.history[this.index]} in Safari.`); break;
@@ -254,10 +313,13 @@ class Viewer {
         "-",
         { title: "Back to Bollard", key: "esc", run: () => this.close() },
       ], el); break;
-      case "zoom-in": this.setZoom(this.zoom + 0.5); break;
-      case "zoom-out": this.setZoom(this.zoom - 0.5); break;
-      case "copy-path": this.copy(`/Users/demo/Pictures/Screenshots/${this.detail.project || "Orbit"}/${this.images[this.current].title}`, "Copied the path."); break;
-      case "pick": this.pick(Number(el.dataset.index)); break;
+      case "newer": this.select(this.current - 1); break;
+      case "older": this.select(this.current + 1); break;
+      case "pick": this.select(Number(el.dataset.index)); break;
+      case "follow": this.setFollow(!this.following); if (this.following) this.pick(0); break;
+      case "zoom": this.setZoom(!this.zoomed); break;
+      case "finder": this.toast(`On your Mac, this selects ${this.images[this.current].title} in Finder.`); break;
+      case "open-preview": this.toast(`On your Mac, this opens ${this.images[this.current].title} in Preview.`); break;
       case "menu-item": { const it = this.items[Number(el.dataset.index)]; this.closeMenu(); it?.run(); break }
     }
   }
@@ -269,9 +331,9 @@ class Viewer {
     else if (!image && mod && e.key.toLowerCase() === "r") { e.preventDefault(); this.act("reload") }
     else if (!image && mod && e.key === "[") { e.preventDefault(); this.act("back") }
     else if (!image && mod && e.key === "]") { e.preventDefault(); this.act("forward") }
-    else if (image && (e.key === "ArrowRight" || e.key === "ArrowLeft") && this.images.length > 1) { e.preventDefault(); this.pick(this.current + (e.key === "ArrowRight" ? 1 : -1)) }
-    else if (image && (e.key === "+" || e.key === "=")) this.setZoom(this.zoom + 0.5);
-    else if (image && e.key === "-") this.setZoom(this.zoom - 0.5);
+    else if (image && !mod && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); this.select(this.current + (e.key === "ArrowRight" ? 1 : -1)) }
+    else if (image && mod && e.key.toLowerCase() === "l") { e.preventDefault(); this.act("follow") }
+    else if (image && mod && e.key.toLowerCase() === "o") { e.preventDefault(); this.act("open-preview") }
   }
   menu(items, anchor) {
     const m = this.d.querySelector(".pv-menu");

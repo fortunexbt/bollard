@@ -37,9 +37,13 @@
 .bp .tint { color: var(--tint) }
 .bp [hidden] { display: none !important }
 .bp .tile { display: block }
+/* The page styles its own header, footer and keys; none of that belongs inside the panel. */
+.bp :where(code, pre) { white-space: inherit; overflow-wrap: normal }
+.bp :where(header, footer) { height: auto; min-height: 0; padding-bottom: 0; justify-content: normal; border-top: 0 }
+.bp :where(kbd), .pv :where(kbd) { background: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; display: inline }
 
-.bp-main { display: flex; flex-direction: column; height: 100%; transition: opacity .21s cubic-bezier(.2,.9,.3,1) }
-.bp-main.covered { opacity: 0; pointer-events: none }
+.bp-main { display: flex; flex-direction: column; height: 100%; transition: opacity .1s ease-out, transform .21s cubic-bezier(.2,.9,.3,1) }
+.bp-main.covered { opacity: 0; transform: translateX(-28px); pointer-events: none }
 
 /* Vitals */
 .bp-vitals { display: flex; align-items: center; gap: 4px; padding: 12px 12px 6px; flex: none }
@@ -71,6 +75,10 @@
 .bp-scope { flex: none; display: flex; align-items: center; gap: 10px }
 .bp-scope:empty { display: none }
 .bp-scope.metric { padding: 5px 18px }
+.bp-scope.metric .bp-seg { margin-left: 26px }
+.bp-scope.metric { flex-wrap: wrap; row-gap: 0 }
+.bp-pressure { flex-basis: 100%; display: flex; align-items: center; gap: 6px; height: 25px; font-size: 12px; color: var(--fg2) }
+.bp-pressure .grow:nth-of-type(2) { text-align: center }
 .bp-scope.review { padding: 6px 18px; justify-content: space-between }
 .bp-seg { display: flex; padding: 1px; border-radius: 7px; background: var(--fill); width: 151px }
 .bp-seg button { flex: 1; text-align: center; font-size: 11px; height: 20px; line-height: 20px; border-radius: 6px; color: var(--fg) }
@@ -80,8 +88,8 @@
 .bp-x { display: grid !important; place-items: center; color: var(--fg2) }
 
 /* Buttons */
-.bp-btn { display: inline-flex !important; align-items: center; justify-content: center; gap: 5px; height: 28px; padding: 0 12px !important; border-radius: 8px; background: var(--fill2); font-size: 13px; white-space: nowrap; color: var(--fg); box-shadow: 0 .5px 0 rgb(255 255 255 / 4%) inset }
-.bp-btn.small { height: 22px; padding: 0 9px !important; border-radius: 6px; font-size: 11px; gap: 4px }
+.bp-btn { display: inline-flex !important; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 12px !important; border-radius: 8px; background: var(--fill2); font-size: 13px; white-space: nowrap; color: var(--fg); box-shadow: 0 .5px 0 rgb(255 255 255 / 4%) inset }
+.bp-btn.small { height: 22px; padding: 0 11px !important; border-radius: 6px; font-size: 11px; gap: 8px }
 .bp-btn.mono { font-variant-numeric: tabular-nums }
 .bp-btn:hover { background: color-mix(in srgb, var(--fg) 16%, transparent) }
 .bp-btn:active { background: color-mix(in srgb, var(--fg) 22%, transparent) }
@@ -97,7 +105,7 @@
 .bp-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; outline: none }
 .bp-scroll::-webkit-scrollbar { display: none }
 .bp-content { padding: 1px 9px 8px; display: flex; flex-direction: column; gap: 1px }
-.bp-ghead { display: flex; align-items: center }
+.bp-ghead { display: flex; align-items: center; white-space: nowrap }
 .bp-gbtn { flex: 1; min-width: 0; display: flex !important; align-items: center; gap: 6px; height: 28px; padding: 0 10px !important; font-size: 11px; font-weight: 500; color: color-mix(in srgb, var(--fg) 88%, transparent) }
 .bp-gbtn .t { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft) }
 .bp-gbtn .n { color: var(--fg2); font-variant-numeric: tabular-nums }
@@ -106,7 +114,7 @@
 .bp-group.open > .bp-ghead .chev { transform: rotate(90deg) }
 .bp-ghead .bp-btn.small { margin-left: 6px }
 
-.bp-row, .bp-trow, .bp-prow { position: relative; display: flex; align-items: center; gap: 8px; height: 47px; padding: 0 9px; border-radius: 11px }
+.bp-row, .bp-trow, .bp-prow { position: relative; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 9px; border-radius: 11px }
 .bp-row:hover, .bp-trow:hover, .bp-prow:hover { background: var(--hover) }
 .bp-row.selected, .bp-trow.selected, .bp-prow.selected { background: color-mix(in srgb, var(--accent) 15%, transparent) }
 .bp-rowmain { flex: 1; min-width: 0; display: flex !important; align-items: center; gap: 9px; height: 100% }
@@ -160,7 +168,7 @@
 .bp-pmain .txt b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .bp-pmain .addr { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; overflow: hidden }
 .bp-pmain code { font: 500 12px var(--mono) }
-.bp-pmain .addr .dim { font-size: 11px }
+.bp-pmain .addr .dim { font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .bp-pmain .bp-note { font-size: 11px; color: color-mix(in srgb, var(--fg) 82%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .bp-pmain .thumb { width: 64px; height: 45px; flex: none; border-radius: 7px; object-fit: cover; object-position: top; background: var(--fill) }
 .bp .pglyph { width: 32px; height: 32px; flex: none; display: grid; place-items: center }
@@ -212,7 +220,7 @@
 .bp-foot:empty { display: none }
 .bp-foot.previews { padding: 9px 18px }
 .bp-foot.review { padding: 8px 18px }
-.bp-foot.review .dim { display: inline-flex; align-items: center; gap: 6px }
+.bp-foot.review .dim { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden }
 .bp-foot.proc { justify-content: center; padding: 7px 18px }
 .bp-pagebar { position: relative; flex: none; display: flex; gap: 2px; padding: 8px 10px 10px }
 .bp-pagebar::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--line); opacity: .7 }
@@ -229,7 +237,7 @@
 
 /* Detail covers */
 .bp-cover { position: absolute; inset: 0; background: transparent; z-index: 2 }
-.bp-cover.slide { transform: translateX(100%); opacity: 0; transition: transform .21s cubic-bezier(.2,.9,.3,1), opacity .21s cubic-bezier(.2,.9,.3,1) }
+.bp-cover.slide { transform: translateX(100%); opacity: 0; transition: transform .21s cubic-bezier(.2,.9,.3,1), opacity .16s ease-out .05s }
 .bp-cover.fade { opacity: 0; transition: opacity .18s ease-out }
 .bp-cover.in { transform: none; opacity: 1 }
 .bp-cover.out.slide { transform: translateX(100%); opacity: 0 }
@@ -314,7 +322,7 @@
 :where(.pv) button { all: unset; box-sizing: border-box; cursor: default }
 .pv button:focus-visible { outline: 3px solid #0a84ff88; outline-offset: 1px }
 .pv-window {
-  position: relative; display: flex; flex-direction: column; width: min(1180px, calc(100vw - 64px)); height: min(780px, calc(100dvh - 128px));
+  position: relative; display: flex; flex-direction: column; width: min(1180px, calc(100vw - 64px)); height: min(780px, calc(100dvh - 140px)); margin-bottom: 56px;
   border-radius: 16px; overflow: hidden; background: #fbfbfb; transform-origin: 0 0;
   box-shadow: 0 0 0 .5px rgb(0 0 0 / 30%), inset 0 0 0 .5px rgb(255 255 255 / 50%), 0 12px 30px rgb(0 0 0 / 25%), 0 40px 110px -10px rgb(0 0 0 / 45%);
 }
@@ -325,7 +333,7 @@
 .pv-lights i:nth-child(2) { background: #febc2e } .pv-lights i:nth-child(3) { background: #28c840 }
 .pv-lights .close::after { content: "×"; font: 600 11px/1 var(--sys, system-ui); color: rgb(80 0 0 / 70%); opacity: 0; transform: translateY(-.5px) }
 .pv-lights:hover .close::after, .pv-lights .close:focus-visible::after { opacity: 1 }
-.pv-home { display: none !important; align-items: center; gap: 2px; color: var(--accent); font-size: 15px; font-weight: 500 }
+.pv-home { display: none !important; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 0 !important; color: var(--accent); font-size: 15px; font-weight: 500 }
 .pv-nav { display: flex; gap: 8px; align-items: center }
 .pv-pill { display: flex; align-items: center; height: 34px; padding: 0 3px; border-radius: 17px; background: white; box-shadow: 0 0 0 .5px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 6%) }
 .pv-pill button, .pv-solo { display: grid !important; place-items: center; width: 34px; height: 28px; border-radius: 14px; color: rgb(0 0 0 / 70%) }
@@ -336,11 +344,7 @@
 .pv-address { flex: 1; display: flex; justify-content: center; min-width: 0 }
 .pv-address input { all: unset; box-sizing: border-box; width: min(540px, 100%); height: 34px; padding: 0 16px; border-radius: 17px; background: white; box-shadow: 0 0 0 .5px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 6%); text-align: center; font: 13px var(--sys, system-ui); color: var(--fg); cursor: text }
 .pv-address input:focus { text-align: left; box-shadow: 0 0 0 3px #0a84ff55 }
-.pv-title { flex: 1; display: none; flex-direction: column; align-items: center; min-width: 0 }
-.pv-title b { font-size: 13px; font-weight: 600 }
-.pv-title span { font-size: 11px; color: var(--fg2) }
 .pv.image .pv-site { display: none !important }
-.pv.image .pv-title { display: flex }
 .pv:not(.image) .pv-image { display: none !important }
 .pv-stage { position: relative; flex: 1; min-height: 0; display: flex; justify-content: center; background: #e9e9ec }
 .pv-frame { position: relative; width: 100%; height: 100%; background: white }
@@ -355,15 +359,61 @@
 @keyframes pv-spin { to { transform: rotate(1turn) } }
 .pv.image .pv-frame { display: none }
 .pv:not(.image) .pv-photo, .pv:not(.image) .pv-thumbs { display: none }
-.pv.image .pv-stage { background: #1f1f21; flex-direction: column; align-items: center }
-.pv-photo { flex: 1; min-height: 0; width: 100%; margin: 0; padding: 22px; display: grid; place-items: center; overflow: hidden }
-.pv-photo img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / 40%); transform: scale(var(--zoom, 1)); transition: transform .28s cubic-bezier(.2,.9,.25,1) }
-.pv-photo.zoomed { overflow: auto; place-items: start center }
-.pv-thumbs { flex: none; display: flex; gap: 8px; padding: 0 0 16px }
+/* Screenshots mirror GalleryWindow in Captures.swift: a 28 pt title bar with the project and position,
+   a 44 pt control row, the capture scaled to fit on the under-page color, and a 74 pt filmstrip.
+   Colors are the system's own; the window follows the appearance of the panel it opened from. */
+.pv.image {
+  --g-bar: #fff; --g-ctl: #fff; --g-sep: rgb(0 0 0 / 10%); --g-page: #f6f6f6; --g-pill: rgb(0 0 0 / 6%); --g-tile: rgb(0 0 0 / 13%);
+  --fg: rgb(0 0 0 / 85%); --fg2: rgb(0 0 0 / 50%); --accent: #007aff;
+}
+.pv.image.dark {
+  --g-bar: #262627; --g-ctl: #1e1e20; --g-sep: rgb(255 255 255 / 12%); --g-page: #282828; --g-pill: rgb(255 255 255 / 9%); --g-tile: rgb(255 255 255 / 13%);
+  --fg: rgb(255 255 255 / 85%); --fg2: rgb(255 255 255 / 55%); --menu: rgb(40 40 42 / 88%);
+}
+.pv.image .pv-window { background: var(--g-ctl) }
+.pv.image .pv-toolbar { height: 28px; gap: 0; padding: 0 12px; background: var(--g-bar); border-bottom: 1px solid var(--g-sep) }
+.pv.image .pv-lights { margin-right: 14px }
+.pv.image.dark .pv-lights > * { box-shadow: inset 0 0 0 .5px rgb(0 0 0 / 30%) }
+.pv-title { display: none; flex: 1; min-width: 0; gap: 5px; white-space: nowrap; overflow: hidden; font-size: 13px; font-weight: 700; color: var(--fg) }
+.pv-title span { color: var(--fg2); font-weight: 600; overflow: hidden; text-overflow: ellipsis }
+.pv-title span::before { content: "– " }
+.pv.image .pv-title { display: flex }
+.pv-gallery { flex: none; height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 18px; font-size: 12px; color: var(--fg); background: var(--g-ctl); border-bottom: 1px solid var(--g-sep) }
+.pv-gallery button { display: inline-flex !important; align-items: center; gap: 5px; height: 26px; color: var(--fg); transition: opacity .12s }
+.pv-gallery button:active { opacity: .6 }
+.pv-gallery button:disabled { opacity: .3; pointer-events: none }
+.pv-count { color: var(--fg2); font-variant-numeric: tabular-nums }
+.pv-file { flex: 1; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-user-select: text; user-select: text; cursor: text }
+.pv-gallery .pv-follow { padding: 0 9px; height: 24px; border-radius: 12px; background: var(--g-pill); font-weight: 500 }
+.pv-gallery .pv-follow[aria-pressed=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent) }
+.pv.image .pv-stage { flex-direction: column; background: var(--g-page) }
+.pv-photo { position: relative; flex: 1; min-height: 0; width: 100%; margin: 0; overflow: hidden; background: var(--g-page) }
+.pv-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none }
+/* Enlarge shows every pixel, like Image(scale: 1) in a scroll view. */
+.pv-photo.zoomed { overflow: auto }
+.pv-photo.zoomed img { position: static; display: block; width: auto; height: auto; max-width: none }
+.pv-thumbs { flex: none; height: 74px; width: 100%; display: flex; align-items: center; gap: 8px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; background: var(--g-ctl); border-top: 1px solid var(--g-sep) }
 .pv-thumbs[hidden] { display: none }
-.pv-thumbs button { width: 64px; height: 42px; border-radius: 6px; overflow: hidden; opacity: .55; box-shadow: 0 0 0 1px rgb(255 255 255 / 15%) }
-.pv-thumbs button[aria-current=true] { opacity: 1; box-shadow: 0 0 0 2px #0a84ff }
-.pv-thumbs img { width: 100%; height: 100%; object-fit: cover; object-position: top }
+.pv-thumbs button { flex: none; position: relative; width: 74px; height: 50px; border-radius: 9px; overflow: hidden; background: var(--g-pill) }
+.pv-thumbs button::after { content: ""; position: absolute; inset: 0; border-radius: 9px; box-shadow: inset 0 0 0 .6px var(--g-tile) }
+.pv-thumbs button[aria-current=true]::after { box-shadow: inset 0 0 0 2.5px var(--accent) }
+.pv-thumbs img { display: block; width: 100%; height: 100%; object-fit: cover }
+.pv.image.dark .pv-toast { background: rgb(58 58 62 / 94%); box-shadow: 0 0 0 .5px rgb(255 255 255 / 14%), 0 8px 24px rgb(0 0 0 / 35%) }
+/* Like the app's window, size to the capture's 16:10 so a desktop screenshot fills it edge to edge:
+   148 px of title bar, controls, dividers and filmstrip around the image. */
+@media (min-width: 701px) and (min-height: 501px) {
+  .pv.image .pv-window { height: min(880px, calc(100dvh - 140px)); width: min(1120px, calc(100vw - 64px), calc((min(880px, 100dvh - 140px) - 148px) * 1.6)) }
+}
+/* Full-screen on phones: the title bar clears the notch and holds Back; labels fold into their icons. */
+@media (max-width: 700px), (max-height: 500px) {
+  .pv.image .pv-toolbar { height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0 8px; gap: 8px }
+  .pv.image .pv-title { font-size: 14px }
+  .pv.image .pv-title span { display: none }
+  .pv-gallery { gap: 14px; padding: 0 14px }
+  .pv-gallery .pv-follow span, .pv-open span { display: none }
+  .pv-gallery .pv-follow { padding: 0 8px }
+  .pv-thumbs { padding-bottom: env(safe-area-inset-bottom); height: calc(74px + env(safe-area-inset-bottom)) }
+}
 .pv-menu { position: absolute; z-index: 3; min-width: 200px; padding: 5px; border-radius: 12px; background: var(--menu); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); box-shadow: 0 0 0 .5px rgb(0 0 0 / 18%), 0 10px 30px rgb(0 0 0 / 22%) }
 .pv-toast { position: absolute; left: 50%; bottom: 18px; z-index: 3; transform: translate(-50%, 8px); opacity: 0; pointer-events: none; max-width: calc(100% - 40px); padding: 9px 16px; border-radius: 13px; font-size: 13px; background: rgb(30 30 32 / 88%); color: white; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); transition: opacity .18s, transform .22s cubic-bezier(.2,.9,.3,1); text-align: center }
 .pv-toast.visible { opacity: 1; transform: translate(-50%, 0) }
@@ -377,10 +427,11 @@
 .pv.shown .pv-return { opacity: 1; transform: translate(-50%, 0); transition-delay: .12s }
 .pv-return:hover { background: rgb(10 30 48 / 78%) }
 .pv-return kbd { font: 500 11px/1 -apple-system, system-ui, sans-serif; padding: 5px 7px; border-radius: 9px; background: rgb(255 255 255 / 16%) }
-.bp-host { transition: transform .44s cubic-bezier(.2,.9,.22,1), opacity .3s ease, filter .3s ease }
+.bp-host { transition: transform .3s cubic-bezier(.2,.9,.22,1), opacity .3s ease, filter .3s ease }
 .bp-host.receded { transform: scale(.94); opacity: .55 }
-@media (max-width: 700px) {
-  .pv-window { width: 100vw; height: 100dvh; border-radius: 0 }
+@media (hover: none) { .pv-return kbd { display: none } }
+@media (max-width: 700px), (max-height: 500px) {
+  .pv-window { width: 100vw; height: 100dvh; margin: 0; border-radius: 0 }
   .pv-toolbar { padding: env(safe-area-inset-top) 8px 0 10px; height: calc(52px + env(safe-area-inset-top)); gap: 6px }
   .pv-lights, .pv-tools, .pv-nav .pv-solo { display: none !important }
   .pv-home { display: inline-flex !important }
@@ -402,3 +453,10 @@
 /* The page's type and spacing rules stop at the panel's edge. */
 .bp :where(h1, h2, h3, h4, p, dl, dd, pre, figure, ul, ol) { margin: 0; font-family: inherit; letter-spacing: normal; text-wrap: initial }
 .bp :where(img) { max-width: none }
+/* On a phone, scaling the 458-point panel down would shrink 11-point text below 9 pixels. The panel
+   is drawn at full size in the narrower slot instead; its rows already flex. */
+@media (max-width: 480px) {
+  .bp-slot > .bp { width: 100%; height: 100%; transform: none }
+  .bp-slot .bp-dfoot { gap: 6px }
+  .bp-slot .bp-dfoot .bp-btn { padding: 0 10px !important; gap: 6px }
+}

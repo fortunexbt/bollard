@@ -115,6 +115,12 @@ async function inspect(browser, width, height) {
       node.addEventListener("load", () => done(node.naturalWidth > 0), { once: true });
       node.addEventListener("error", () => done(false), { once: true });
     })));
+    // The same controls as the app's screenshot window: position, Show in Finder and the filmstrip.
+    assert.equal(await el("dialog.pv .pv-count").innerText(), "1 / 2");
+    await click("dialog.pv [data-pv=older]");
+    assert.equal(await el("dialog.pv .pv-count").innerText(), "2 / 2");
+    await click("dialog.pv [data-pv=finder]");
+    assert.match(await el("dialog.pv .pv-toast").innerText(), /in Finder/);
     await page.keyboard.press("Escape");
     await el("dialog.pv").waitFor({ state: "hidden" });
     await click("[data-copy=brew-code]");
