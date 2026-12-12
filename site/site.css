@@ -222,8 +222,10 @@ footer nav a { font-size: 14px }
   .actions { justify-content: center; gap: 10px; margin-block: 21px 12px }
   .fineprint { font-size: 12px; line-height: 1.4 }
   .fineprint span { margin-inline: 1px }
-  .product { padding-right: 0; margin-top: 15px }
-  .app-shot { width: min(100vw - 24px, 458px) }
+  /* The panel is a little wider than the text column. A fixed track lets it overflow both sides evenly;
+     an auto track grows to fit it and pushes it right. */
+  .product { padding-right: 0; margin-top: 15px; grid-template-columns: 100% }
+  .app-shot { width: min(100vw - 24px, 458px); max-width: none }
   .product figcaption { order: -1; margin: 0 0 10px; font-size: 13px }
   section.wrap { grid-template-columns: 1fr; gap: 38px; padding-block: 64px; width: min(88%,510px) }
   h2 { font-size: clamp(41px,9vw,54px); margin-left: -.03em }
