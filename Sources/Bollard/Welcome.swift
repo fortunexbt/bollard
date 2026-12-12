@@ -41,7 +41,7 @@ struct Welcome: View {
       VStack(spacing: 10) {
         choice(
           "Open Bollard at login",
-          Binding(get: { store.launchAtLogin }, set: store.setLoginItem)
+          Binding(get: { store.launchAtLogin }, set: { store.setLoginItem($0) })
         ).disabled(store.loginPending)
         choice("Notify me when servers start or stop", $store.notify)
         choice("Global shortcut \(Hotkey.description)", $store.hotkeyEnabled)

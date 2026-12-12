@@ -288,8 +288,11 @@ struct Panel: View {
     }
     Toggle("Notify When Servers Start or Stop", isOn: $store.notify)
     Toggle("Global Shortcut \(Hotkey.description)", isOn: $store.hotkeyEnabled)
-    Toggle("Launch at Login", isOn: Binding(get: { store.launchAtLogin }, set: store.setLoginItem))
-      .disabled(store.loginPending)
+    Toggle(
+      "Launch at Login",
+      isOn: Binding(get: { store.launchAtLogin }, set: { store.setLoginItem($0) })
+    )
+    .disabled(store.loginPending)
     Button("Copy MCP Setup for Claude Code") { store.copyMCPSetup() }
     Divider()
     Button("Quit Bollard") { NSApp.terminate(nil) }.keyboardShortcut("q")
