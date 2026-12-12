@@ -121,6 +121,7 @@
 .bp-ghead .bp-btn.small { margin-left: 6px }
 
 .bp-row, .bp-trow, .bp-prow { position: relative; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 9px; border-radius: 11px }
+.bp-row { height: 47px }
 .bp-row:hover, .bp-trow:hover, .bp-prow:hover { background: var(--hover) }
 .bp-row.selected, .bp-trow.selected, .bp-prow.selected { background: color-mix(in srgb, var(--accent) 15%, transparent) }
 .bp-rowmain { flex: 1; min-width: 0; display: flex !important; align-items: center; gap: 9px; height: 100% }
@@ -564,7 +565,7 @@ html[data-resizing=tr], html[data-resizing=bl] { cursor: nesw-resize }
 .bp.floating .bp-pagebar::before, .bp.floating .bp-pagebar .bp-well { opacity: 0; transition: none }
 .bp.floating .bp-glass { opacity: 1 }
 .bp.floating .bp-tab { height: 44px; border-radius: 22px }
-.bp.floating .bp-content { padding-bottom: 84px }
+.bp.floating .bp-content { padding-bottom: 80px }
 .bp.floating .bp-foot:not(:empty) { margin-bottom: 72px }
 .bp.floating .bp-notice { bottom: 84px }
 .bp-veil { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 112px; pointer-events: none; background: color-mix(in srgb, var(--solid) 30%, transparent);
