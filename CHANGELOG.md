@@ -4,6 +4,7 @@
 
 - Previews no longer needs an agent to share anything. A local site opens at the page a Claude Code or Codex agent last visited, through a browser tool or a headless script. **From agents** shows the images an agent sent or linked, and its newest screenshot, with earlier checks hidden. Screenshots that only exist inside a transcript are copied to a private cache for a day. Bollard reads tool calls, commands, code and image links, never other message text.
 - Remove **Copy agent instructions**. `share_preview` and `--preview` remain for pinning a page explicitly.
+- The ⋯ menu is shorter and grouped. **Show** holds System Graphs, Recent Project Screenshots, Agent Conversation Details and the Menu Bar readouts. **Copy MCP Setup for Claude Code** leaves the menu, since Previews no longer depends on it. The welcome screen still offers it.
 
 ## 4.0.2 — 2026-12-12
 

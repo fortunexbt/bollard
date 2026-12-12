@@ -86,7 +86,9 @@ class Panel extends EventTarget {
       page: "activity", metric: null, byProcess: false, search: "", filter: null, sort: "Memory",
       collapsed: new Set(["Agent commands", "Apps", "System & tools", "settled"]),
       stopped: new Set(), pinned: new Set(), marked: new Set(), armed: null, selected: null,
-      cover: null, light: false, includeOther: false, tick: 0, captures: true,
+      cover: null, light: false, includeOther: false, tick: 0, captures: true, stats: true,
+      // Settings that act on the Mac. The demo keeps their checkmarks and says what they would do.
+      prefs: { conversations: true, notify: true, hotkey: true, login: true, readouts: new Set(["Servers"]) },
     };
     this.samples = { cpu: cpuSeries.slice(), memory: memSeries.slice(), traffic: traffic.slice() };
     // Pages are redrawn on every switch. Thumbnails decoded once up front paint in the same frame
@@ -329,6 +331,8 @@ class Panel extends EventTarget {
         break;
       }
       case "menu-item": this.menuChoice(data); break;
+      case "submenu-item": { const it = this.subItems[Number(data.index)]; this.closeMenu(); it?.run?.(); break }
+      case "reset-sample": this.resetSample(); break;
       case "notice-close": this.$(".bp-notice").classList.remove("visible"); break;
     }
   }
@@ -349,7 +353,7 @@ class Panel extends EventTarget {
       }
     });
     this.moveCapsule();
-    const vitals = s.page !== "previews";
+    const vitals = s.stats && s.page !== "previews";
     this.$(".bp-vitals").hidden = !vitals;
     this.$(".bp-searchrow").classList.toggle("top", !vitals);
     this.input.placeholder = s.metric && s.byProcess ? "Search processes by name or PID" : pages.find((p) => p[0] === s.page)[3];
@@ -679,7 +683,7 @@ class Panel extends EventTarget {
     const reviewing = s.page === "review";
     return `<div class="bp-empty">${sf(filtered ? "magnifyingglass" : reviewing ? "checkmark.circle.fill" : "clock", 30, "dim")}
       <b>${filtered ? "No matches" : reviewing ? "Nothing needs review" : "Nothing running"}</b>
-      ${filtered ? `<button type="button" class="bp-link" data-action="clear">Clear Search and Filters</button>` : reviewing ? `<span>Bollard watches for abandoned helpers, duplicate jobs and sustained activity.</span>` : `<span>Choose Reset Sample Workspace in the ⋯ menu to bring the sample jobs back.</span>`}</div>`;
+      ${filtered ? `<button type="button" class="bp-link" data-action="clear">Clear Search and Filters</button>` : reviewing ? `<span>Bollard watches for abandoned helpers, duplicate jobs and sustained activity.</span>` : `<button type="button" class="bp-link" data-action="reset-sample">Bring Back the Sample Jobs</button>`}</div>`;
   }
 
   // MARK: Covers (detail, conversation, confirmation)
@@ -847,10 +851,14 @@ class Panel extends EventTarget {
   openMenu(items, anchor) {
     const menu = this.$(".bp-menu");
     this.menuItems = items;
-    menu.innerHTML = items.map((it, i) => it === "-" ? `<hr>` : it.header ? `<div class="mh">${esc(it.header)}</div>` :
-      `<button type="button" role="menuitem" class="mi" data-action="menu-item" data-index="${i}" ${it.disabled ? "disabled" : ""}>
-        <span class="ck">${it.checked ? sf("checkmark", 11) : ""}</span><span>${esc(it.title)}</span>${it.key ? `<kbd>${it.key}</kbd>` : ""}${it.submenu ? sf("chevron.right", 10, "dim") : ""}</button>`).join("");
+    menu.innerHTML = menuItems(items, "menu-item");
     menu.hidden = false;
+    // Like a Mac menu, pointing at an item with a submenu opens it; pointing elsewhere closes it.
+    menu.onpointerover = (e) => {
+      const b = e.target.closest(".mi");
+      if (!b || e.pointerType !== "mouse") return;
+      if (items[Number(b.dataset.index)]?.submenu) this.openSubmenu(b); else this.closeSubmenu();
+    };
     const box = this.root.getBoundingClientRect();
     const scale = box.width / this.root.offsetWidth;
     let x, y;
@@ -871,14 +879,54 @@ class Panel extends EventTarget {
       const list = [...menu.querySelectorAll(".mi:not([disabled])")];
       const i = list.indexOf(document.activeElement);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length].focus() }
+      else if (e.key === "ArrowRight" && items[Number(document.activeElement?.dataset.index)]?.submenu) { e.preventDefault(); this.openSubmenu(document.activeElement).querySelector(".mi:not([disabled])")?.focus() }
       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.closeMenu(); anchor instanceof Element && anchor.focus() }
       else if (e.key === "Tab") this.closeMenu();
     };
     this.menuAnchor = anchor;
   }
-  closeMenu() { const m = this.$(".bp-menu"); if (m && !m.hidden) { m.hidden = true; m.innerHTML = "" } }
+  openSubmenu(item) {
+    const menu = this.$(".bp-menu");
+    let sub = this.$(".bp-submenu");
+    if (sub && !sub.hidden && sub.dataset.for === item.dataset.index) return sub;
+    if (!sub) {
+      sub = Object.assign(document.createElement("div"), { className: "bp-menu bp-submenu" });
+      sub.setAttribute("role", "menu");
+      menu.after(sub);
+    }
+    menu.querySelectorAll(".mi.open").forEach((b) => { b.classList.remove("open"); b.setAttribute("aria-expanded", "false") });
+    item.classList.add("open");
+    item.setAttribute("aria-expanded", "true");
+    this.subItems = this.menuItems[Number(item.dataset.index)].submenu;
+    sub.dataset.for = item.dataset.index;
+    sub.innerHTML = menuItems(this.subItems, "submenu-item");
+    sub.hidden = false;
+    // Beside the menu, on whichever side has room, with its first item level with the parent.
+    const room = this.root.offsetWidth;
+    const right = menu.offsetLeft + menu.offsetWidth - 4;
+    const x = right + sub.offsetWidth <= room - 8 ? right : Math.max(8, menu.offsetLeft - sub.offsetWidth + 4);
+    const y = Math.min(menu.offsetTop + item.offsetTop - 5, this.root.offsetHeight - sub.offsetHeight - 8);
+    sub.style.left = x + "px";
+    sub.style.top = Math.max(8, y) + "px";
+    sub.onkeydown = (e) => {
+      const list = [...sub.querySelectorAll(".mi:not([disabled])")];
+      const i = list.indexOf(document.activeElement);
+      e.stopPropagation();
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length].focus() }
+      else if (e.key === "ArrowLeft" || e.key === "Escape") { e.preventDefault(); this.closeSubmenu(); item.focus() }
+      else if (e.key === "Tab") this.closeMenu();
+    };
+    return sub;
+  }
+  closeSubmenu() {
+    const sub = this.$(".bp-submenu");
+    if (sub) { sub.hidden = true; sub.innerHTML = "" }
+    this.$(".bp-menu .mi.open")?.classList.remove("open");
+  }
+  closeMenu() { this.closeSubmenu(); const m = this.$(".bp-menu"); if (m && !m.hidden) { m.hidden = true; m.innerHTML = "" } }
   menuChoice({ index }) {
     const it = this.menuItems[Number(index)];
+    if (it?.submenu) { this.openSubmenu(this.$(`.bp-menu [data-index="${index}"]`)).querySelector(".mi:not([disabled])")?.focus(); return }
     this.closeMenu();
     it?.run?.();
   }
@@ -893,23 +941,40 @@ class Panel extends EventTarget {
       ...origins.map(([o, n]) => ({ title: `${o}  ${n}`, checked: s.filter === o, run: () => this.set({ filter: o }) })));
     this.openMenu(items, anchor);
   }
+  // The app's ⋯ menu, item for item (Panel.swift, options).
   settingsMenu(anchor) {
     const s = this.state;
+    const p = s.prefs;
+    const pref = (key, title, say) => ({ title, checked: p[key], run: () => { p[key] = !p[key]; this.notice(say(p[key])) } });
+    const servers = this.visibleJobs.filter((j) => j.lane === "Servers");
+    const readouts = ["Servers", "Agent Sessions", "CPU", "Memory", "Network", "Load Average (1 min)"];
     this.openMenu([
-      { title: "Bollard 4.0.2 · Sample workspace", disabled: true },
-      { title: "17 processes · 9 ms", disabled: true },
+      { title: `Bollard 4.0.2 · ${processes.length} processes in 9 ms`, disabled: true },
       { title: "Refresh", key: "⌘R", run: () => { this.tick(); this.notice("Refreshed the sample workspace.") } },
       { title: "Copy a Free Port", run: () => this.copy("5174", "Copied available port 5174.") },
+      ...(["activity", "projects"].includes(s.page) && !(s.metric && s.byProcess) ? ["-",
+        { title: "Review Shown Servers…", disabled: !servers.length, run: () => this.confirm(servers, false) },
+        { title: "Force Quit Shown Servers…", disabled: !servers.length, run: () => this.confirm(servers, false) }] : []),
+      "-", { header: "Show" },
+      { title: "System Graphs", checked: s.stats, run: () => this.set({ stats: !s.stats }) },
+      { title: "Recent Project Screenshots", checked: s.captures, run: () => this.set({ captures: !s.captures }) },
+      pref("conversations", "Agent Conversation Details", (on) => `On your Mac, Bollard ${on ? "reads" : "stops reading"} agent conversation details.`),
+      { title: "Menu Bar", submenu: readouts.map((name) => ({ title: name, checked: p.readouts.has(name), run: () => {
+        if (p.readouts.has(name)) p.readouts.delete(name); else p.readouts.add(name);
+        this.notice(`On your Mac, the menu bar ${p.readouts.has(name) ? "shows" : "hides"} ${name === "Servers" ? "the server count" : name}.`);
+      } })) },
       "-",
-      { title: "Review Shown Servers…", disabled: !["activity", "projects"].includes(s.page), run: () => this.confirm(this.visibleJobs.filter((j) => j.lane === "Servers"), false) },
+      pref("notify", "Notify When Servers Start or Stop", (on) => on ? "On your Mac, Bollard notifies you when a server starts or stops." : "Bollard won’t notify you about servers."),
+      pref("hotkey", "Global Shortcut ⌃⌥B", (on) => on ? "⌃⌥B opens Bollard from any app on your Mac." : "⌃⌥B no longer opens Bollard."),
+      pref("login", "Launch at Login", (on) => on ? "Bollard opens when you log in to your Mac." : "Bollard won’t open at login."),
       "-",
-      { title: "Show System Graphs", checked: true, disabled: true },
-      { title: "Show Recent Project Screenshots", checked: s.captures, run: () => this.set({ captures: !s.captures }) },
-      { title: "Light Appearance", checked: s.light, run: () => { this.set({ light: !s.light }); this.dispatchEvent(new Event("appearance")) } },
-      "-",
-      { title: "Copy MCP Setup for Claude Code", run: () => this.copy("claude mcp add -s user bollard -- /Applications/Bollard.app/Contents/MacOS/Bollard --mcp", "MCP command copied. Paste it in a terminal.") },
-      { title: "Reset Sample Workspace", disabled: !s.stopped.size && !s.pinned.size, run: () => { s.stopped.clear(); s.pinned.clear(); s.marked.clear(); this.render(); this.notice("Sample jobs restored.") } },
+      { title: "Quit Bollard", key: "⌘Q", run: () => { this.resetSample(); this.notice("On your Mac, this quits Bollard. Here the sample starts over.") } },
     ], anchor);
+  }
+  resetSample() {
+    const s = this.state;
+    s.stopped.clear(); s.pinned.clear(); s.marked.clear(); s.armed = null;
+    if (s.cover) this.closeCover(); else this.render();
   }
   jobMenu(j, anchor) {
     const site = j.site && sites[j.site];
@@ -1047,6 +1112,11 @@ function trace(svg, values, floor) {
   stroke.setAttribute("d", line);
   dot.setAttribute("cx", ex.toFixed(1));
   dot.setAttribute("cy", ey.toFixed(1));
+}
+function menuItems(items, action) {
+  return items.map((it, i) => it === "-" ? `<hr>` : it.header ? `<div class="mh">${esc(it.header)}</div>` :
+    `<button type="button" role="menuitem" class="mi" data-action="${action}" data-index="${i}" ${it.disabled ? "disabled" : ""} ${it.submenu ? `aria-haspopup="menu" aria-expanded="false"` : ""}>
+      <span class="ck">${it.checked ? sf("checkmark", 11) : ""}</span><span>${esc(it.title)}</span>${it.key ? `<kbd>${it.key}</kbd>` : ""}${it.submenu ? sf("chevron.right", 10, "dim") : ""}</button>`).join("");
 }
 function agentContext(j) {
   return `Bollard job: ${j.name}\nKind: ${j.kind}\nPID: ${j.pid}\nStarted by: ${j.origin}\nFolder: /Users/demo/Projects/${j.project}\n${j.port ? `URL: http://localhost:${j.port}\n` : ""}Command: ${j.command}`;

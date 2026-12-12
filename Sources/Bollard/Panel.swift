@@ -262,13 +262,16 @@ struct Panel: View {
     }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 20).padding(.vertical, 4)
   }
 
+  /// The ⋯ menu: what Bollard is doing, a couple of quick actions, what the panel shows, and how
+  /// Bollard behaves. The site's demo draws the same menu, so change both together.
   @ViewBuilder private var options: some View {
-    Text("Bollard \(version)\(isPreview ? " Preview" : "")")
-    if let scan = store.scan {
-      Text("\(scan.count) processes · \(String(format: "%.0f", scan.duration * 1000)) ms")
-    }
-    Button("Refresh", systemImage: "arrow.clockwise") { store.refreshNow() }.keyboardShortcut("r")
-    Button("Copy a Free Port", systemImage: "number") {
+    Text(
+      "Bollard \(version)\(isPreview ? " Preview" : "")"
+        + (store.scan.map {
+          " · \($0.count) processes in \(String(format: "%.0f", $0.duration * 1000)) ms"
+        } ?? ""))
+    Button("Refresh") { store.refreshNow() }.keyboardShortcut("r")
+    Button("Copy a Free Port") {
       Task {
         let start =
           Int(store.search.trimmingCharacters(in: CharacterSet(charactersIn: ":"))) ?? 3000
@@ -279,32 +282,34 @@ struct Panel: View {
         }
       }
     }
-    Divider()
     if (store.page == .activity || store.page == .projects) && !store.showsProcesses {
+      Divider()
       Button("Review Shown Servers…") { store.prepare(store.servers) }.disabled(
         store.servers.isEmpty)
       Button("Force Quit Shown Servers…") { store.prepare(store.servers, signal: .kill) }.disabled(
         store.servers.isEmpty)
     }
-    Divider()
-    Toggle("Show System Graphs", isOn: $store.showStats)
-    Toggle("Show Recent Project Screenshots", isOn: $store.showCaptures)
-    Toggle("Show Agent Conversation Details", isOn: $store.showConversations)
-    Menu("Show in Menu Bar") {
-      ForEach(Readout.allCases, id: \.self) { readout in
-        Toggle(
-          readout.title,
-          isOn: Binding(get: { store.binding(readout) }, set: { store.set(readout, $0) }))
+    Section("Show") {
+      Toggle("System Graphs", isOn: $store.showStats)
+      Toggle("Recent Project Screenshots", isOn: $store.showCaptures)
+      Toggle("Agent Conversation Details", isOn: $store.showConversations)
+      Menu("Menu Bar") {
+        ForEach(Readout.allCases, id: \.self) { readout in
+          Toggle(
+            readout.title,
+            isOn: Binding(get: { store.binding(readout) }, set: { store.set(readout, $0) }))
+        }
       }
     }
-    Toggle("Notify When Servers Start or Stop", isOn: $store.notify)
-    Toggle("Global Shortcut \(Hotkey.description)", isOn: $store.hotkeyEnabled)
-    Toggle(
-      "Launch at Login",
-      isOn: Binding(get: { store.launchAtLogin }, set: { store.setLoginItem($0) })
-    )
-    .disabled(store.loginPending)
-    Button("Copy MCP Setup for Claude Code") { store.copyMCPSetup() }
+    Section {
+      Toggle("Notify When Servers Start or Stop", isOn: $store.notify)
+      Toggle("Global Shortcut \(Hotkey.description)", isOn: $store.hotkeyEnabled)
+      Toggle(
+        "Launch at Login",
+        isOn: Binding(get: { store.launchAtLogin }, set: { store.setLoginItem($0) })
+      )
+      .disabled(store.loginPending)
+    }
     Divider()
     Button("Quit Bollard") { NSApp.terminate(nil) }.keyboardShortcut("q")
   }

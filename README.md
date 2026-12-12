@@ -33,7 +33,7 @@ Press **⌘L** and enter `:5173/gallery` to open a local route. Use **↑ ↓** 
 
 Previews fills itself. Bollard finds local servers from their listening ports and reads recent Claude Code and Codex transcripts for what agents looked at. A server opens at the page an agent last visited, whether through a browser tool or a headless script. **From agents** shows the images an agent sent you, or linked in its reply, along with its newest screenshot. Earlier checks stay hidden. A screenshot that never became a file is copied from the transcript into a private cache for a day.
 
-Bollard reads tool calls, the commands and code agents ran, and image links in their replies. It never reads other message text. Subagent work is skipped. Turn off **Show Agent Conversation Details** to skip this source. An agent can still pin a page or screenshot explicitly. With the MCP server it can call `share_preview`, or any agent can run:
+Bollard reads tool calls, the commands and code agents ran, and image links in their replies. It never reads other message text. Subagent work is skipped. Turn off **Agent Conversation Details** under Show in the ⋯ menu to skip this source. An agent can still pin a page or screenshot explicitly. With the MCP server it can call `share_preview`, or any agent can run:
 
 ```sh
 preview="/Applications/Bollard.app/Contents/MacOS/Bollard"
