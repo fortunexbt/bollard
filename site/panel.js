@@ -853,6 +853,7 @@ class Panel extends EventTarget {
     this.menuItems = items;
     menu.innerHTML = menuItems(items, "menu-item");
     menu.hidden = false;
+    dismissOnOutside(this, ".bp-menu");
     // Like a Mac menu, pointing at an item with a submenu opens it; pointing elsewhere closes it.
     menu.onpointerover = (e) => {
       const b = e.target.closest(".mi");
@@ -923,7 +924,7 @@ class Panel extends EventTarget {
     if (sub) { sub.hidden = true; sub.innerHTML = "" }
     this.$(".bp-menu .mi.open")?.classList.remove("open");
   }
-  closeMenu() { this.closeSubmenu(); const m = this.$(".bp-menu"); if (m && !m.hidden) { m.hidden = true; m.innerHTML = "" } }
+  closeMenu() { this.stopDismissing?.(); this.closeSubmenu(); const m = this.$(".bp-menu"); if (m && !m.hidden) { m.hidden = true; m.innerHTML = "" } }
   menuChoice({ index }) {
     const it = this.menuItems[Number(index)];
     if (it?.submenu) { this.openSubmenu(this.$(`.bp-menu [data-index="${index}"]`)).querySelector(".mi:not([disabled])")?.focus(); return }
@@ -1115,6 +1116,37 @@ function trace(svg, values, floor) {
   dot.setAttribute("cx", ex.toFixed(1));
   dot.setAttribute("cy", ey.toFixed(1));
 }
+// A Mac menu closes on a click anywhere else, including inside a page frame or another window, and
+// that click does nothing more. owner.stopDismissing undoes this; its closeMenu must call it.
+// Frames stop taking the pointer meanwhile: Firefox tells the page nothing about a click in one.
+function dismissOnOutside(owner, menus) {
+  owner.stopDismissing?.();
+  document.documentElement.classList.add("bp-menu-open");
+  const dismiss = (e) => {
+    if (e.type === "pointerdown" && e.target.closest?.(menus)) return;
+    owner.closeMenu();
+    if (e.type !== "pointerdown") return;
+    e.stopPropagation();
+    // The press may end without a click (in a frame, or a scroll), so the next press or key disarms it.
+    const swallow = (c) => { c.preventDefault(); c.stopPropagation(); disarm() };
+    const disarm = () => {
+      removeEventListener("click", swallow, true);
+      removeEventListener("pointerdown", disarm, true);
+      removeEventListener("keydown", disarm, true);
+    };
+    addEventListener("click", swallow, true);
+    addEventListener("pointerdown", disarm, true);
+    addEventListener("keydown", disarm, true);
+  };
+  addEventListener("pointerdown", dismiss, true);
+  addEventListener("blur", dismiss);
+  owner.stopDismissing = () => {
+    removeEventListener("pointerdown", dismiss, true);
+    removeEventListener("blur", dismiss);
+    document.documentElement.classList.remove("bp-menu-open");
+    owner.stopDismissing = null;
+  };
+}
 function menuItems(items, action) {
   return items.map((it, i) => it === "-" ? `<hr>` : it.header ? `<div class="mh">${esc(it.header)}</div>` :
     `<button type="button" role="menuitem" class="mi" data-action="${action}" data-index="${i}" ${it.disabled ? "disabled" : ""} ${it.submenu ? `aria-haspopup="menu" aria-expanded="false"` : ""}>
@@ -1126,4 +1158,5 @@ function agentContext(j) {
 
 window.BollardPanel = Panel;
 window.BollardSites = sites;
+window.BollardDismiss = dismissOnOutside;
 })();

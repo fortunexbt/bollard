@@ -67,6 +67,17 @@ async function inspect(browser, width, height) {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     assert.ok(await el("#live-panel .bp-menu:not(.bp-submenu)").isHidden());
+    // Like a Mac menu, a click anywhere else only closes it.
+    const outside = await page.evaluate(() => {
+      for (let y = innerHeight - 4; y > 0; y -= 16) for (let x = 4; x < innerWidth; x += 16) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit && !hit.closest("#live-panel, a, button, input, summary, dialog")) return { x, y };
+      }
+    });
+    await click("#live-panel [data-action=settings-menu]");
+    assert.ok(await el("#live-panel .bp-menu:not(.bp-submenu)").isVisible());
+    await page.mouse.click(outside.x, outside.y);
+    assert.ok(await el("#live-panel .bp-menu:not(.bp-submenu)").isHidden());
     await click("#live-panel .bp-meter[data-metric=cpu]");
     assert.equal(await view(), "cpu");
     await click("#live-panel [data-action=close-metric]");
@@ -136,6 +147,18 @@ async function inspect(browser, width, height) {
     assert.equal(await el("dialog.pv .pv-count").innerText(), "2 / 2");
     await click("dialog.pv [data-pv=finder]");
     assert.match(await el("dialog.pv .pv-toast").innerText(), /in Finder/);
+    await page.keyboard.press("Escape");
+    await el("dialog.pv").waitFor({ state: "hidden" });
+    // A click inside the previewed page closes the window's menu too. Phones show no menus there.
+    await el("#previews-demo [data-action=site]").first().click();
+    await el("dialog.pv iframe").waitFor();
+    if (await el("dialog.pv [data-pv=more]").isVisible()) {
+      await click("dialog.pv [data-pv=more]");
+      assert.ok(await el("dialog.pv .pv-menu").isVisible());
+      const frame = await el("dialog.pv iframe").boundingBox();
+      await page.mouse.click(frame.x + frame.width / 2, frame.y + frame.height / 2);
+      assert.ok(await el("dialog.pv .pv-menu").isHidden());
+    }
     await page.keyboard.press("Escape");
     await el("dialog.pv").waitFor({ state: "hidden" });
     await click("[data-copy=brew-code]");
