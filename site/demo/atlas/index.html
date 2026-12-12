@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Atlas Studio</title>
+<style>
+:root {
+  --paper: #f7f0e3; --paper-2: #efe5d3; --ink: #172019; --soft: #5d5a4e; --line: #1720191f;
+  --orange: #ec5126; --navy: #121c24;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  color: var(--ink); background: var(--paper);
+  font: 450 15px/1.5 var(--sans); letter-spacing: -.01em;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100vh }
+h1, h2, h3, p, figure { margin: 0 }
+a { color: inherit; text-decoration: none }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 4px }
+
+.bar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 28px;
+  padding: 16px clamp(18px, 4vw, 48px); background: #f7f0e3e6;
+  backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid var(--line);
+}
+.logo { display: flex; align-items: center; gap: 9px; font: 720 17px/1 var(--display); letter-spacing: -.05em }
+.logo i { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 50% 50%, var(--orange) 0 38%, var(--navy) 39% 100%); transform: scaleY(.62) }
+.bar nav { display: flex; gap: 22px; margin-left: auto; font-size: 13.5px; font-weight: 540 }
+.bar nav a { color: var(--soft); padding: 4px 0; border-bottom: 1.5px solid transparent }
+.bar nav a:hover, .bar nav a[aria-current] { color: var(--ink); border-color: var(--ink) }
+.bar .cta { padding: 8px 14px; border-radius: 99px; background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 600 }
+
+[data-view] { display: none }
+[data-view].on { display: block; animation: rise .5s cubic-bezier(.21,.76,.18,1) both }
+@keyframes rise { from { opacity: 0; transform: translateY(10px) } }
+
+/* Home: the folio spread */
+.folio {
+  container-type: inline-size; min-height: min(calc(100vh - 62px), 760px);
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  padding: clamp(18px, 3vw, 36px) clamp(18px, 4vw, 48px) clamp(22px, 3vw, 40px);
+  background: radial-gradient(70% 60% at 50% 46%, #fffaf1, #f4ecdd); overflow: hidden;
+}
+.folio-top, .folio-bottom { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 12px }
+.folio-top span, .folio-bottom span { font-size: 13px; font-weight: 560; color: var(--soft) }
+.folio-top b, .folio-bottom b { font: 720 clamp(22px, 3.2cqw, 40px)/1 var(--display); letter-spacing: -.06em }
+.object {
+  width: clamp(190px, 30cqw, 360px); aspect-ratio: 36/40; margin: 40px 0; position: relative; isolation: isolate;
+  border-radius: 1px 4px 4px 1px; background: var(--orange); color: var(--navy);
+  box-shadow: inset 0 0 0 .5px #8c2c1066, 6px 5px 0 -1px #f6efe2, 11px 10px 0 -2px #e4d9c6,
+    15px 14px 0 -3px #efe6d6, 20px 40px 30px -10px #3a1a0e40, 50px 90px 60px -30px #3a1a0e33;
+  transform: rotate(-9deg); display: flex; flex-direction: column; justify-content: space-between;
+  align-items: center; padding: clamp(14px, 2.2cqw, 26px) 0 clamp(18px, 3cqw, 34px); overflow: hidden;
+}
+.object svg { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100% }
+.object::before {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, #4a160240, #ffffff33 1.6%, transparent 3%, #4a160226 5.5%, transparent 7.5%),
+    linear-gradient(160deg, #ffffff26, transparent 38%, #00000014);
+}
+.object b { font: 720 clamp(54px, 9.4cqw, 112px)/.9 var(--display); letter-spacing: -.075em }
+.object span { font-size: clamp(11px, 1.3cqw, 15px); font-weight: 640; letter-spacing: .02em }
+
+.section { padding: clamp(48px, 8vw, 96px) clamp(18px, 4vw, 48px); max-width: 1280px; margin: 0 auto }
+.eyebrow { font-size: 12px; font-weight: 620; letter-spacing: .08em; text-transform: uppercase; color: var(--soft) }
+.lede { display: grid; grid-template-columns: 1fr 1.4fr; gap: 32px 64px; align-items: end; padding-bottom: 40px; border-bottom: 1px solid var(--line) }
+.lede h2 { font: 680 clamp(30px, 4.2vw, 52px)/1.02 var(--display); letter-spacing: -.045em; margin-top: 14px }
+.lede p { font-size: 17px; color: var(--soft); max-width: 46ch; text-wrap: pretty }
+.work { list-style: none; margin: 0; padding: 0 }
+.work li { display: grid; grid-template-columns: 56px 1.5fr 1fr 90px; gap: 16px; align-items: baseline; padding: 20px 0; border-bottom: 1px solid var(--line) }
+.work li > span { font: 600 13px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--soft) }
+.work h3 { font: 640 clamp(19px, 2vw, 24px)/1.15 var(--display); letter-spacing: -.035em }
+.work p { color: var(--soft) }
+.work time { text-align: right; font-variant-numeric: tabular-nums; color: var(--soft) }
+.strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 40px }
+.strip a .art { border-radius: 4px }
+.more { display: flex; justify-content: space-between; align-items: center; margin-top: 56px; gap: 16px }
+.more a { font-weight: 620; border-bottom: 1.5px solid; padding-bottom: 2px }
+
+/* Gallery */
+.ghead { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; margin-bottom: 32px }
+.ghead h1 { font: 700 clamp(44px, 7vw, 96px)/.9 var(--display); letter-spacing: -.065em; margin-top: 12px }
+.ghead h1 sup { font-size: .26em; letter-spacing: 0; vertical-align: top; margin-left: 6px; color: #c03c15 }
+.filters { display: flex; gap: 6px; flex-wrap: wrap }
+.filters button { padding: 7px 14px; border-radius: 99px; font-size: 13px; font-weight: 580; box-shadow: inset 0 0 0 1px var(--line); transition: background .2s, color .2s }
+.filters button:hover { background: var(--paper-2) }
+.filters button[aria-pressed=true] { background: var(--ink); color: var(--paper); box-shadow: none }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-flow: dense; gap: 28px 22px }
+.plate { text-align: left; display: block; width: 100% }
+.art { aspect-ratio: 4/5; display: block; overflow: hidden; border-radius: 3px; background: var(--paper-2) }
+.art svg { width: 100%; height: 100%; display: block; transition: transform .7s cubic-bezier(.21,.76,.18,1) }
+.plate:hover .art svg { transform: scale(1.035) }
+.plate figcaption { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 13.5px }
+.plate figcaption b { font-weight: 620 }
+.plate figcaption span { color: var(--soft); white-space: nowrap }
+.plate small { display: block; color: var(--soft); font-size: 12.5px; margin-top: 2px }
+.plate.wide { grid-column: span 2 } .plate.wide .art { aspect-ratio: 8/5 }
+
+dialog { border: 0; padding: 0; background: #141712; max-width: none; max-height: none; width: 100%; height: 100%; color: var(--paper) }
+dialog::backdrop { background: #141712f0 }
+.lb { height: 100%; display: grid; grid-template-rows: auto 1fr auto; padding: 18px clamp(16px, 4vw, 40px) 24px; gap: 16px }
+.lb header, .lb footer { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; gap: 12px }
+.lb header span { color: #f7f0e399 }
+.lb .stage { display: grid; place-items: center; min-height: 0 }
+.lb .stage .art { height: 100%; max-height: 72vh; max-width: 100%; aspect-ratio: 4/5; border-radius: 2px }
+.lb footer b { font: 640 20px/1.2 var(--display); letter-spacing: -.03em; display: block }
+.lb footer small { color: #f7f0e399 }
+.lb .nav { display: flex; gap: 8px }
+.lb .nav button, .lb .x { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1px #f7f0e333 }
+.lb .nav button:hover, .lb .x:hover { background: #f7f0e31a }
+.lb svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round }
+
+footer.site { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 28px clamp(18px, 4vw, 48px); border-top: 1px solid var(--line); font-size: 13px; color: var(--soft) }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: repeat(2, 1fr) }
+  .lede { grid-template-columns: 1fr }
+  .work li { grid-template-columns: 40px 1fr 70px } .work li p { display: none }
+  .plate.wide:last-child { grid-column: auto } .plate.wide:last-child .art { aspect-ratio: 4/5 }
+}
+@media (max-width: 560px) {
+  .bar { gap: 12px } .bar nav { gap: 14px } .bar nav a:nth-child(3), .bar .cta { display: none }
+  .folio-top span:first-of-type, .folio-bottom span:first-of-type { display: none }
+  .folio { min-height: 540px }
+  .strip { grid-template-columns: repeat(2, 1fr) }
+  .grid { gap: 22px 12px }
+  .plate.wide { grid-column: span 2 }
+  .plate figcaption span { display: none }
+  .more { flex-direction: column; align-items: flex-start }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="logo" href="#/"><i></i>Atlas Studio</a>
+  <nav>
+    <a href="#/" data-link="home">Work</a>
+    <a href="#/gallery" data-link="gallery">Gallery</a>
+    <a href="#/">Studio</a>
+  </nav>
+  <a class="cta" href="#/">Start a project</a>
+</header>
+
+<main>
+  <section data-view="home">
+    <div class="folio">
+      <div class="folio-top"><b>Atlas Studio</b><span>Identity &amp; objects</span><span>01 / 06</span></div>
+      <div class="object"><svg viewBox="0 0 100 106" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="58" rx="50" ry="25" fill="#121c24"/><circle cx="50" cy="58" r="19" fill="#ec5126"/></svg><b>Atlas</b><span>Collection 04</span></div>
+      <div class="folio-bottom"><span>Studio editions</span><b>Forma</b><span>Milano, IT</span></div>
+    </div>
+    <div class="section">
+      <div class="lede">
+        <div><p class="eyebrow">Collection 04 · Autumn 2026</p><h2>Things for the table, the shelf and the shop window.</h2></div>
+        <p>Atlas is a four-person studio in Porta Venezia. We draw identities for small makers, then design the objects they sell: lamps, vessels, printed matter and the boxes they ship in.</p>
+      </div>
+      <ol class="work">
+        <li><span>01</span><h3>Forma lighting</h3><p>Identity, lamp family, packaging</p><time>2026</time></li>
+        <li><span>02</span><h3>Caffè Tondo</h3><p>Ceramics and menu system</p><time>2026</time></li>
+        <li><span>03</span><h3>Pietra Editions</h3><p>Bookends and catalogue</p><time>2025</time></li>
+        <li><span>04</span><h3>Notte candles</h3><p>Vessel, label, retail display</p><time>2025</time></li>
+        <li><span>05</span><h3>Campo textiles</h3><p>Rug collection, swatch book</p><time>2024</time></li>
+      </ol>
+      <div class="strip" id="strip"></div>
+      <div class="more"><p class="eyebrow">12 plates from the archive</p><a href="#/gallery">Open the gallery →</a></div>
+    </div>
+  </section>
+
+  <section data-view="gallery">
+    <div class="section">
+      <div class="ghead">
+        <div><p class="eyebrow">Archive · 2024–2026</p><h1>Gallery<sup id="count">12</sup></h1></div>
+        <div class="filters" role="group" aria-label="Filter plates">
+          <button type="button" aria-pressed="true" data-f="all">All</button>
+          <button type="button" aria-pressed="false" data-f="object">Objects</button>
+          <button type="button" aria-pressed="false" data-f="identity">Identity</button>
+          <button type="button" aria-pressed="false" data-f="print">Print</button>
+        </div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="site"><span>© 2026 Atlas Studio S.r.l. · Via Lazzaretto 14, Milano</span><span>studio@atlas.example · Instagram</span></footer>
+
+<dialog id="lb" aria-label="Plate viewer">
+  <div class="lb">
+    <header><span id="lbn">01 / 12</span><button class="x" type="button" id="close" aria-label="Close"><svg class="i" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg></button></header>
+    <div class="stage" id="stage"></div>
+    <footer><div><b id="lbt"></b><small id="lbs"></small></div><div class="nav"><button type="button" id="prev" aria-label="Previous plate"><svg class="i" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg></button><button type="button" id="next" aria-label="Next plate"><svg class="i" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg></button></div></footer>
+  </div>
+</dialog>
+
+<script>
+const shadow = (cx, w, y = 108) => `<ellipse cx="${cx}" cy="${y}" rx="${w}" ry="${w * .12}" fill="#2a1a0e" opacity=".18"/>`;
+const plates = [
+  { t: "Forma table lamp", s: "Lacquered aluminium, opal glass", k: "object", y: "2026", bg: "#e9dfcc",
+    a: `${shadow(50, 26)}<rect x="47.5" y="58" width="5" height="46" fill="#172019"/><path d="M28 104h44a4 4 0 0 1 0 6H28a4 4 0 0 1 0-6z" fill="#172019"/><path d="M18 60a32 32 0 0 1 64 0z" fill="#ec5126"/><ellipse cx="50" cy="60" rx="32" ry="3.2" fill="#b83a16"/><ellipse cx="50" cy="61" rx="18" ry="1.6" fill="#ffe7b8"/>` },
+  { t: "Atlas, Collection 04", s: "Catalogue cover, 240 × 270 mm", k: "print", y: "2026", bg: "#ec5126",
+    a: `<ellipse cx="50" cy="64" rx="50" ry="26" fill="#121c24"/><circle cx="50" cy="64" r="20" fill="#ec5126"/><text x="50" y="30" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif" font-weight="720" font-size="21" letter-spacing="-1.4" fill="#121c24">Atlas</text><text x="50" y="112" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif" font-weight="640" font-size="4.6" fill="#121c24">Collection 04</text>` },
+  { t: "Arco vase", s: "Slip-cast stoneware, bone glaze", k: "object", y: "2025", bg: "#24372f",
+    a: `${shadow(50, 22)}<path d="M40 20h20v6c0 6 12 14 12 34 0 26-10 44-22 48-12-4-22-22-22-48 0-20 12-28 12-34z" fill="#efe4cf"/><path d="M40 20h20v3H40z" fill="#d9ccb3"/><path d="M58 28c8 8 12 18 12 32 0 24-8 40-18 46 14-2 20-22 20-46 0-16-6-26-14-32z" fill="#000" opacity=".12"/><path d="M44 34c-4 6-8 14-8 26" stroke="#fff" stroke-opacity=".5" stroke-width="2" fill="none" stroke-linecap="round"/>` },
+  { t: "Sole stool", s: "Ash, oil finish", k: "object", y: "2024", bg: "#f2c64a",
+    a: `${shadow(50, 30, 110)}<path d="M33 52l-9 58M67 52l9 58M50 54v56" stroke="#7a4a20" stroke-width="4" stroke-linecap="round"/><path d="M30 80h40" stroke="#7a4a20" stroke-width="2.4"/><ellipse cx="50" cy="52" rx="28" ry="8" fill="#a8672c"/><ellipse cx="50" cy="49" rx="28" ry="8" fill="#d39a5c"/>` },
+  { t: "Tondo service", s: "Plates for Caffè Tondo", k: "object", y: "2026", bg: "#d5dde0", w: 1,
+    a: `<g transform="translate(0 0)"><ellipse cx="34" cy="66" rx="26" ry="26" fill="#fbf7ef"/><circle cx="34" cy="66" r="17" fill="none" stroke="#e5ddcd" stroke-width="1"/><circle cx="34" cy="66" r="6" fill="#ec5126"/><ellipse cx="68" cy="58" rx="22" ry="22" fill="#172019"/><circle cx="68" cy="58" r="14" fill="none" stroke="#2e3b32" stroke-width="1"/><path d="M60 58h16" stroke="#f2c64a" stroke-width="3" stroke-linecap="round"/><circle cx="80" cy="88" r="11" fill="#fbf7ef"/><circle cx="80" cy="88" r="4" fill="#24372f"/></g>` },
+  { t: "Pietra bookends", s: "Travertine, pair", k: "object", y: "2025", bg: "#ece4d6",
+    a: `${shadow(50, 38)}<path d="M14 108V66a16 16 0 0 1 32 0v42z" fill="#c9b89c"/><path d="M54 108V66a16 16 0 0 1 32 0v42z" fill="#b5a383"/><rect x="44" y="60" width="4" height="48" fill="#ec5126"/><rect x="48.5" y="54" width="3.5" height="54" fill="#121c24"/><rect x="52" y="64" width="2.6" height="44" fill="#24372f"/><path d="M20 66a10 10 0 0 1 10-10" stroke="#fff" stroke-opacity=".35" stroke-width="1.4" fill="none"/>` },
+  { t: "Forma wordmark", s: "Identity system, 2026", k: "identity", y: "2026", bg: "#172019",
+    a: `<text x="50" y="68" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif" font-weight="720" font-size="26" letter-spacing="-2" fill="#f7f0e3">Forma</text><circle cx="78" cy="49" r="4" fill="#ec5126"/><path d="M14 100h72" stroke="#f7f0e3" stroke-opacity=".2"/><text x="14" y="110" font-family="ui-monospace,Menlo,monospace" font-size="3.6" fill="#f7f0e3" opacity=".6">PANTONE 172 C · ONYX · PAPER</text>` },
+  { t: "Notte candle", s: "Smoked glass, soy wax", k: "object", y: "2025", bg: "#1a2236",
+    a: `<defs><radialGradient id="fl" cx=".5" cy=".6" r=".5"><stop offset="0" stop-color="#ffe7a8"/><stop offset=".5" stop-color="#f59f3a" stop-opacity=".5"/><stop offset="1" stop-color="#f59f3a" stop-opacity="0"/></radialGradient></defs><circle cx="50" cy="42" r="30" fill="url(#fl)" opacity=".55"/><path d="M50 30c4 6 5 10 0 16-5-6-4-10 0-16z" fill="#ffd27a"/><rect x="49.4" y="45" width="1.2" height="5" fill="#222"/><rect x="34" y="50" width="32" height="56" rx="3" fill="#3a3445" opacity=".9"/><rect x="34" y="50" width="32" height="10" rx="3" fill="#f0e6d3" opacity=".85"/><rect x="40" y="76" width="20" height="12" fill="#ec5126"/><text x="50" y="84" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif" font-size="4" font-weight="700" fill="#1a2236">NOTTE</text>` },
+  { t: "Campo rug", s: "Hand-tufted wool, 200 × 300", k: "object", y: "2024", bg: "#e3d6bf", w: 1,
+    a: `<g transform="rotate(-8 50 62)"><rect x="16" y="22" width="68" height="84" fill="#24372f"/><rect x="22" y="28" width="56" height="72" fill="none" stroke="#f2c64a" stroke-width="1.2"/><g fill="#ec5126"><rect x="28" y="34" width="12" height="12"/><rect x="60" y="34" width="12" height="12"/><rect x="44" y="58" width="12" height="12"/><rect x="28" y="82" width="12" height="12"/><rect x="60" y="82" width="12" height="12"/></g><g fill="#efe4cf"><circle cx="50" cy="40" r="3"/><circle cx="34" cy="64" r="3"/><circle cx="66" cy="64" r="3"/><circle cx="50" cy="88" r="3"/></g></g>` },
+  { t: "Orbita wall clock", s: "Powder-coated steel", k: "object", y: "2025", bg: "#c9d3cf",
+    a: `${shadow(50, 22, 106)}<circle cx="50" cy="58" r="34" fill="#f7f0e3"/><circle cx="50" cy="58" r="34" fill="none" stroke="#172019" stroke-width="3"/><g stroke="#172019" stroke-width="1.6"><path d="M50 28v5M50 83v5M20 58h5M75 58h5"/></g><path d="M50 58L50 38" stroke="#172019" stroke-width="3" stroke-linecap="round"/><path d="M50 58l15 9" stroke="#172019" stroke-width="2" stroke-linecap="round"/><path d="M50 58l-14 -20" stroke="#ec5126" stroke-width="1"/><circle cx="50" cy="58" r="2.4" fill="#ec5126"/>` },
+  { t: "Pietra catalogue", s: "Offset, 64 pp, Swiss binding", k: "print", y: "2025", bg: "#efe7da",
+    a: `${shadow(50, 32)}<g transform="rotate(6 50 62)"><rect x="24" y="24" width="52" height="76" fill="#fff" /><rect x="22" y="22" width="52" height="76" fill="#b5a383"/><path d="M30 76V56a10 10 0 0 1 20 0v20z" fill="#efe4cf"/><text x="30" y="90" font-family="-apple-system,system-ui,sans-serif" font-weight="700" font-size="7" letter-spacing="-.4" fill="#172019">Pietra</text><text x="30" y="34" font-family="ui-monospace,Menlo,monospace" font-size="3" fill="#172019">CAT. 02 — 2025</text></g>` },
+  { t: "Studio marks", s: "Monogram studies for clients", k: "identity", y: "2024", bg: "#e4dccb", w: 1,
+    a: `<g fill="#172019"><circle cx="30" cy="34" r="12"/><rect x="58" y="22" width="24" height="24" rx="12" fill="#ec5126"/><path d="M18 64h24v24H18z" fill="#24372f"/><circle cx="30" cy="76" r="6" fill="#f2c64a"/><path d="M58 88l12-24 12 24z"/></g><path d="M14 104h72" stroke="#172019" stroke-opacity=".15"/>` }
+];
+plates.forEach((p, i) => p.n = i);
+const art = (p, big) => `<span class="art" style="background:${p.bg}"><svg viewBox="${p.w && !big ? "0 0 160 125" : "0 0 100 125"}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="${p.w && !big ? 160 : 100}" height="125" fill="${p.bg}"/>${p.w && !big ? `<g transform="translate(30 0)">${p.a}</g>` : p.a}</svg></span>`;
+const pad = n => String(n + 1).padStart(2, "0");
+
+const grid = document.getElementById("grid");
+let filter = "all", list = plates;
+function renderGrid() {
+  list = plates.filter(p => filter === "all" || p.k === filter);
+  grid.innerHTML = list.map((p, i) => `<figure class="plate${p.w && filter === "all" ? " wide" : ""}"><button type="button" class="plate" data-i="${i}" aria-label="Open ${p.t}">${art(p, !(p.w && filter === "all"))}</button><figcaption><div><b>${p.t}</b><small>${p.s}</small></div><span>${pad(p.n)} · ${p.y}</span></figcaption></figure>`).join("");
+  document.getElementById("count").textContent = list.length;
+}
+document.getElementById("strip").innerHTML = [0, 2, 7, 5].map(i => `<a href="#/gallery" aria-label="${plates[i].t}">${art(plates[i], 1)}</a>`).join("");
+document.querySelectorAll(".filters button").forEach(b => b.onclick = () => {
+  filter = b.dataset.f;
+  document.querySelectorAll(".filters button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  renderGrid();
+});
+
+const lb = document.getElementById("lb");
+let cur = 0;
+function show(i) {
+  cur = (i + list.length) % list.length;
+  const p = list[cur];
+  document.getElementById("stage").innerHTML = art(p, 1);
+  document.getElementById("lbt").textContent = p.t;
+  document.getElementById("lbs").textContent = `${p.s} · ${p.y}`;
+  document.getElementById("lbn").textContent = `${pad(cur)} / ${pad(list.length - 1)}`;
+}
+grid.addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (b) { show(+b.dataset.i); lb.showModal() } });
+document.getElementById("prev").onclick = () => show(cur - 1);
+document.getElementById("next").onclick = () => show(cur + 1);
+document.getElementById("close").onclick = () => lb.close();
+lb.addEventListener("keydown", e => { if (e.key === "ArrowLeft") show(cur - 1); if (e.key === "ArrowRight") show(cur + 1) });
+
+function route() {
+  const view = location.hash.replace(/^#\/?/, "") === "gallery" ? "gallery" : "home";
+  document.querySelectorAll("[data-view]").forEach(s => s.classList.toggle("on", s.dataset.view === view));
+  document.querySelectorAll("[data-link]").forEach(a => a.toggleAttribute("aria-current", a.dataset.link === view));
+  document.title = view === "gallery" ? "Gallery · Atlas Studio" : "Atlas Studio";
+  if (lb.open) lb.close();
+  scrollTo(0, 0);
+}
+renderGrid();
+addEventListener("hashchange", route);
+route();
+</script>
+<script>(()=>{const report=()=>{if(parent!==window)parent.postMessage({type:"bollard-route",path:location.hash.replace(/^#/,"")||"/"},"*")};addEventListener("hashchange",report);report()})()</script>
+</body>
+</html>

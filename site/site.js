@@ -2,159 +2,87 @@
 
 const select = (query) => document.querySelector(query);
 const all = (query) => [...document.querySelectorAll(query)];
-const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 const tour = select("#tour");
 const views = all(".chapters [data-view]");
-const inline = select(".app-shot");
-const tourFrame = select(".hotspots");
 const chapters = {
-  activity: "Which job took port 5173? Select Atlas Studio to open the sample site, or choose the CPU graph to see individual processes.",
-  previews: "Open Atlas Studio, or try the mobile layout an agent shared from a headless run. On your Mac, you can open either in WebKit or Safari.",
-  sessions: "Select “Build the photo gallery” to see the Vite server, Playwright helper and subagent attached to that conversation.",
-  projects: "Group work by checkout, even with multiple branches open. Try Atlas Studio to see what’s running on the gallery branch.",
-  review: "A busy Python script deserves a look. A quiet helper left by an agent may qualify for cleanup. Try Auto Clean to review the difference.",
-  conversation: "One Codex conversation, one Vite server, one Playwright helper. A subagent is still optimizing thumbnails. Open the linked site on port 5173.",
-  cpu: "The thumbnail script is using 63% of a CPU core. Process readings are read-only. Choose Workloads to go back to grouped jobs.",
-  memory: "See resident memory by process. In Workloads, Bollard shows the physical footprint of each group. Those measurements can differ.",
+  activity: "Everything running, grouped the way you think about it. Click a port to open the site, a row for details, or the CPU graph for individual processes.",
+  previews: "Every local site and anything an agent shared. Open one to see it live, try the phone width, then press Esc to come back.",
+  sessions: "Open “Build the photo gallery” to see the Vite server, Playwright helper and subagent attached to that conversation.",
+  projects: "Work grouped by checkout, even with several branches open. Preview a project or review its jobs together.",
+  review: "A busy Python script deserves a look. A quiet helper left by an agent may qualify for cleanup. Try Auto Clean.",
+  conversation: "One Codex conversation, one Vite server, one Playwright helper. A subagent is still optimizing thumbnails.",
+  detail: "Live CPU and memory, the agent that started it, its folder, branch, command and ports. Preview it or stop just this job.",
+  confirm: "Bollard lists exactly what will receive a stop request and checks again before stopping anything.",
+  cpu: "The thumbnail script is using 63% of a CPU core. Switch to Processes for read-only readings, or close the graph to go back.",
+  memory: "Workloads sorted by footprint. Switch to Processes to see resident memory per process.",
 };
-const sections = { conversation: "sessions", cpu: "activity", memory: "activity" };
-const imageDescriptions = {
-  activity: "Activity shows Atlas Studio on port 5173, launched by Codex from the gallery branch.",
-  previews: "Previews shows a shared gallery route and local sites open in Safari, WebKit and Chrome.",
-  sessions: "Sessions shows two active Codex conversations, a Claude Code session and a shared host.",
-  projects: "Projects groups Vite and a Python job under Atlas Studio on the gallery branch.",
-  review: "Review lists one abandoned 114 MB helper separately from two jobs worth inspecting.",
-  conversation: "The gallery conversation owns Vite, a Playwright helper and a thumbnail subagent.",
-  cpu: "Read-only CPU measurements show a Python process using 63% of one core.",
-  memory: "Read-only memory measurements show the most memory-intensive processes first.",
-};
-let current = "activity";
-let light = false;
+const deepLinks = ["activity", "previews", "sessions", "projects", "review", "conversation", "cpu", "memory"];
 let trigger;
 let previousURL;
 let shareTimer;
 
+const panelRoot = select("#live-panel");
+const panel = new window.BollardPanel(panelRoot);
+const viewer = new window.BollardViewer();
+
+// The panel is drawn at its native 458 × 658 points and scaled to fit its slot.
+const fit = new ResizeObserver((entries) => {
+  for (const entry of entries) entry.target.style.setProperty("--s", entry.target.clientWidth / 458);
+});
+all(".bp-slot").forEach((slot) => fit.observe(slot));
+
+panel.addEventListener("open", (event) => viewer.open(event.detail, panelRoot.closest(".bp-host")));
+panel.addEventListener("appearance", () => syncTour());
+panel.addEventListener("change", () => syncTour());
+
+function currentView() {
+  const view = panel.view;
+  return deepLinks.includes(view) ? view : panel.state.page;
+}
 function urlForView() {
   const url = new URL(location.href);
   url.hash = "tour";
-  url.searchParams.set("view", current);
-  if (light) url.searchParams.set("appearance", "light");
+  url.searchParams.set("view", currentView());
+  if (panel.state.light) url.searchParams.set("appearance", "light");
   else url.searchParams.delete("appearance");
   return url;
 }
 function replaceURL(url) {
   history.replaceState(history.state, "", url);
 }
-function activeIndex() {
-  return views.findIndex(tab => tab.dataset.view === (sections[current] || current));
+function syncTour() {
+  const view = panel.view;
+  panelRoot.dataset.view = view;
+  const active = views.findIndex((tab) => tab.dataset.view === panel.state.page);
+  views.forEach((tab, i) => {
+    tab.tabIndex = i === active ? 0 : -1;
+    tab.setAttribute("aria-selected", i === active);
+  });
+  select("#tour-view").setAttribute("aria-labelledby", views[active].id);
+  select(".tour-copy").textContent = chapters[view] || chapters[panel.state.page];
+  select(".appearance").setAttribute("aria-pressed", panel.state.light);
+  if (tour.open) replaceURL(urlForView());
 }
 function tabOrientation() {
   const tabs = select(".chapters");
   tabs.setAttribute("aria-orientation", getComputedStyle(tabs).flexDirection === "column" && getComputedStyle(tabs).display === "flex" ? "vertical" : "horizontal");
 }
-function viewExists(name) {
-  return typeof name === "string" && Object.hasOwn(chapters, name);
+function showView(name) {
+  if (!deepLinks.includes(name)) name = "activity";
+  if (name === "conversation") { panel.setPage("sessions"); panel.openThread("gallery") }
+  else if (name === "cpu" || name === "memory") { panel.setPage("activity"); panel.act("metric", { metric: name }) }
+  else panel.setPage(name);
 }
 function selectTab(index, focus) {
   const next = (index + views.length) % views.length;
-  changeView(views[next].dataset.view, focus);
-}
-function tabButtons(inTour) {
-  const container = (inTour ? tourFrame : inline).querySelector(".tabs");
-  return views.map((tab, index) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.title = tab.textContent;
-    button.setAttribute("aria-label", tab.textContent);
-    button.addEventListener("click", () => selectTab(index, inTour));
-    container.append(button);
-    return button;
-  });
-}
-const inlineTabs = tabButtons(false);
-const imageTabs = tabButtons(true);
-
-function openExample(name) {
-  trigger = null;
-  if (tour.open) {
-    // Restore the pre-tour URL before moving to the example.
-    replaceURL(previousURL);
-    tour.close();
-  }
-  // Hotspots on the sample panel lead to the matching cutout further down the page.
-  const target = select(name === "cleanup" ? "#cleanup-cutout" : "#previews-cutout");
-  const section = target.closest("section");
-  const url = new URL(location.href);
-  url.hash = section.id;
-  history.pushState(history.state, "", url);
-  section.scrollIntoView({ block: "center" });
-  target.focus({ preventScroll: true });
+  panel.setPage(views[next].dataset.view);
+  if (focus) views[next].focus({ preventScroll: true });
 }
 
-// All hit areas belong to the illustrated sample workspace. Nothing connects to localhost.
-const actions = {
-  activity: [["atlas", "See Atlas Studio in Previews", "previews"], ["cpu", "See CPU by process", "cpu"], ["memory", "See memory by process", "memory"]],
-  previews: [["gallery", "See how Previews finds local sites", "local"], ["studio", "See how Previews finds local sites", "local"]],
-  sessions: [["thread", "Inspect Build the photo gallery", "conversation"], ["session-port", "See the linked site in Previews", "previews"]],
-  projects: [["project", "See Atlas Studio in Previews", "previews"]],
-  review: [["clean", "See what Auto Clean proposes", "cleanup"], ["spare-job", "Review the abandoned Sketchpad helper", "cleanup"]],
-  conversation: [["back", "Back to Sessions", "sessions"], ["linked", "See the Vite server in Previews", "previews"]],
-  cpu: [["jobs", "Return to workloads", "activity"], ["cpu", "Close the CPU graph", "activity"], ["memory", "See memory by process", "memory"]],
-  memory: [["jobs", "Return to workloads", "activity"], ["cpu", "See CPU by process", "cpu"], ["memory", "Close the memory graph", "activity"]],
-};
-function updateTargets(frame) {
-  const targets = frame.querySelector(".targets");
-  const wasFocused = targets.contains(document.activeElement);
-  targets.replaceChildren();
-  for (const [region, label, action] of actions[current]) {
-    const button = document.createElement("button");
-    button.className = region;
-    button.type = "button";
-    button.title = label;
-    button.setAttribute("aria-label", label);
-    button.addEventListener("click", () => {
-      if (viewExists(action)) changeView(action, false);
-      else openExample(action);
-    });
-    targets.append(button);
-  }
-  if (wasFocused) targets.firstElementChild.focus({ preventScroll: true });
+// One panel moves between the hero and the larger tour, so its state carries over.
+function moveInto(slot) {
+  if (panelRoot.parentElement !== slot) slot.append(panelRoot);
 }
-function changeView(name, focus = false) {
-  current = viewExists(name) ? name : "activity";
-  const active = activeIndex();
-  inline.dataset.view = current;
-  const detail = current === "conversation";
-  views.forEach((tab, i) => {
-    const selected = i === active;
-    tab.tabIndex = selected ? 0 : -1;
-    tab.setAttribute("aria-selected", selected);
-    inlineTabs[i].tabIndex = selected ? 0 : -1;
-    inlineTabs[i].setAttribute("aria-pressed", selected);
-    imageTabs[i].tabIndex = -1;
-  });
-  for (const frame of [inline, tourFrame]) {
-    frame.querySelector(".tabs").hidden = detail;
-    updateTargets(frame);
-  }
-  select("#tour-view").setAttribute("aria-labelledby", views[active].id);
-  select(".tour-copy").textContent = chapters[current];
-  select("#inline-caption").textContent = chapters[current];
-  select(".appearance").setAttribute("aria-pressed", light);
-  select(".tour-actions output").hidden = true;
-  const source = "/assets/" + current + (light ? "-light" : "") + ".webp";
-  for (const img of [select("#inline-image"), select("#tour-image")]) {
-    img.alt = "Bollard 4.0 with sample projects. " + imageDescriptions[current];
-    if (img.getAttribute("src") === source) continue;
-    img.src = source;
-    if (!reduced.matches && (img.id === "tour-image") === tour.open) {
-      img.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 185, easing: "ease-out" });
-    }
-  }
-  if (tour.open) replaceURL(urlForView());
-  if (focus) (tour.open ? views[active] : inlineTabs[active]).focus({ preventScroll: true });
-}
-
 function showTour(name) {
   if (!tour.open) {
     previousURL = new URL(location.href);
@@ -163,11 +91,14 @@ function showTour(name) {
       previousURL.searchParams.delete("view");
       previousURL.searchParams.delete("appearance");
     }
+    moveInto(select("#tour-slot"));
     tour.showModal();
     tabOrientation();
   }
-  changeView(name || current, true);
+  if (name) showView(name);
+  syncTour();
   tour.scrollTop = 0;
+  views.find((tab) => tab.getAttribute("aria-selected") === "true")?.focus({ preventScroll: true });
 }
 for (const link of all("[data-tour]")) {
   link.addEventListener("click", (event) => {
@@ -183,41 +114,41 @@ views.forEach((tab, index) => {
   tab.addEventListener("click", () => selectTab(index, true));
 });
 
-function shortcuts(event) {
+tour.addEventListener("keydown", (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const active = activeIndex();
-  const keys = { ArrowRight: active + 1, ArrowLeft: active - 1, Home: 0, End: views.length - 1 };
-  if (tour.open) Object.assign(keys, { ArrowDown: active + 1, ArrowUp: active - 1 });
+  if (event.target.closest("input, .bp-menu")) return;
+  const active = views.findIndex((tab) => tab.dataset.view === panel.state.page);
+  const keys = { ArrowDown: active + 1, ArrowUp: active - 1 };
+  if (event.target.closest(".chapters")) Object.assign(keys, { ArrowRight: active + 1, ArrowLeft: active - 1, Home: 0, End: views.length - 1 });
   const n = /^[1-5]$/.test(event.key) ? Number(event.key) - 1 : keys[event.key];
   if (Number.isInteger(n)) {
     event.preventDefault();
-    selectTab(n, true);
-  } else if (event.key === "Escape" && sections[current]) {
-    event.preventDefault();
-    changeView(sections[current], true);
+    selectTab(n, !panelRoot.contains(event.target));
   }
-}
+});
+// Escape steps back inside the panel first; only an idle panel lets the dialog close.
+tour.addEventListener("cancel", (event) => {
+  if (panel.escape()) event.preventDefault();
+});
+
 function swipe(element) {
   let start;
   element.addEventListener("touchstart", (event) => {
-    start = event.touches.length === 1 ? event.touches[0] : null;
+    start = event.touches.length === 1 && !event.target.closest(".bp-strip, input") ? event.touches[0] : null;
   }, { passive: true });
   element.addEventListener("touchend", (event) => {
-    if (!start) return;
+    if (!start || panel.state.cover) return;
     const x = event.changedTouches[0].clientX - start.clientX;
     const y = event.changedTouches[0].clientY - start.clientY;
-    if (Math.abs(x) > 40 && Math.abs(x) > Math.abs(y) * 1.5) selectTab(activeIndex() - Math.sign(x), false);
+    if (Math.abs(x) > 48 && Math.abs(x) > Math.abs(y) * 1.6) selectTab(views.findIndex((tab) => tab.dataset.view === panel.state.page) - Math.sign(x), false);
     start = null;
   }, { passive: true });
 }
-swipe(inline);
-swipe(select(".tour-frame"));
-inline.addEventListener("keydown", shortcuts);
-tour.addEventListener("keydown", shortcuts);
+swipe(panelRoot);
 
 select(".appearance").addEventListener("click", () => {
-  light = !light;
-  changeView(current);
+  panel.set({ light: !panel.state.light });
+  syncTour();
 });
 select(".share").addEventListener("click", async () => {
   const output = select(".tour-actions output");
@@ -238,19 +169,21 @@ tour.addEventListener("click", (event) => {
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) tour.close();
 });
 tour.addEventListener("close", () => {
+  moveInto(select("#hero-slot"));
   if (location.hash === "#tour") replaceURL(previousURL);
   trigger?.focus({ preventScroll: true });
 });
 function followLink() {
   if (location.hash === "#tour") {
     const params = new URLSearchParams(location.search);
-    light = params.get("appearance") === "light";
-    showTour(params.get("view"));
+    const light = params.get("appearance") === "light";
+    if (light !== panel.state.light) panel.set({ light });
+    showTour(params.get("view") || "activity");
   } else if (tour.open) {
     tour.close();
   }
 }
-changeView(current);
+syncTour();
 followLink();
 window.addEventListener("hashchange", followLink);
 window.addEventListener("resize", () => { if (tour.open) tabOrientation() });

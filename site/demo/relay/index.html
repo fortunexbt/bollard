@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>relay · /events</title>
+<style>
+:root {
+  --bg: #0c0e0b; --raise: #131611; --raise-2: #1a1e17; --line: #e8f5d014; --line-2: #e8f5d024;
+  --text: #e4e9dc; --soft: #9aa391; --faint: #7a8371;
+  --lime: #c4f03a; --amber: #f5b544; --sky: #6cc4ff; --rose: #ff7a85; --violet: #b69cff;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--text); background: var(--bg); font: 450 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; color-scheme: dark;
+}
+* { box-sizing: border-box }
+html, body { height: 100% }
+body { margin: 0; display: grid; grid-template-rows: auto auto auto 1fr; gap: 14px; padding: 16px clamp(14px, 2.4vw, 28px) 18px; overflow: hidden }
+h1, h2, p { margin: 0 }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; border-radius: 5px }
+.mono { font-family: var(--mono) }
+
+header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap }
+.logo { display: flex; align-items: center; gap: 10px }
+.logo svg { width: 26px; height: 26px }
+.logo h1 { font: 700 17px/1 var(--sans); letter-spacing: -.03em }
+.logo span { font: 500 12px var(--mono); color: var(--faint); margin-left: 2px }
+.live { display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px 5px 9px; border-radius: 99px; background: #c4f03a14; color: var(--lime); font: 600 12px var(--mono) }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); animation: pulse 2s ease-in-out infinite }
+.live.paused { background: #f5b54414; color: var(--amber) } .live.paused i { background: var(--amber); animation: none }
+@keyframes pulse { 50% { opacity: .35 } }
+header .meta { margin-left: auto; display: flex; gap: 18px; color: var(--faint); font: 500 12px var(--mono) }
+header .meta b { color: var(--soft); font-weight: 500 }
+
+.endpoint { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); font-family: var(--mono); overflow: hidden }
+.verb { padding: 3px 7px; border-radius: 6px; background: var(--lime); color: #11140c; font-size: 11px; font-weight: 700 }
+.path { font-size: 14px; font-weight: 600 }
+.ct { color: var(--faint); font-size: 12px }
+.curl { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 12px; padding: 5px 6px 5px 10px; border-radius: 8px; background: var(--raise-2); white-space: nowrap; min-width: 0 }
+.curl span { overflow: hidden; text-overflow: ellipsis }
+.curl em { font-style: normal; color: var(--faint) }
+.curl button { padding: 3px 8px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line-2); font: 600 11px var(--sans); color: var(--text) }
+.curl button:hover { background: #ffffff0d }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px }
+.stat { padding: 12px 14px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.stat p { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--faint) }
+.stat b { font: 600 24px/1.1 var(--mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums }
+.stat small { color: var(--soft); font-size: 12px }
+.spark { display: flex; align-items: flex-end; gap: 2px; height: 26px; margin-top: 2px }
+.spark i { flex: 1; background: var(--lime); opacity: .75; border-radius: 1px; min-height: 2px; transition: height .3s }
+
+.body { display: grid; grid-template-columns: 1fr 280px; gap: 14px; min-height: 0 }
+.log { display: grid; grid-template-rows: auto 1fr; min-height: 0; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden }
+.bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap }
+.bar h2 { font-size: 12.5px; font-weight: 620; margin-right: 8px; padding-left: 4px }
+.chip { padding: 4px 10px; border-radius: 99px; font: 500 11.5px var(--mono); color: var(--soft) }
+.chip:hover { color: var(--text); background: #ffffff0a }
+.chip[aria-pressed=true] { background: var(--raise-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2) }
+.bar .act { margin-left: auto; display: flex; gap: 6px }
+.btn { display: inline-flex; gap: 6px; align-items: center; padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--line-2) }
+.btn:hover { background: #ffffff0d }
+.btn svg { width: 11px; height: 11px; fill: currentColor }
+.lines { overflow: auto; padding: 6px 0; font: 12px/1.65 var(--mono); overscroll-behavior: contain }
+.ln { display: grid; grid-template-columns: 92px 146px 40px 1fr; gap: 12px; padding: 2px 14px; white-space: nowrap }
+.ln:hover { background: #ffffff06 }
+.ln.new { animation: in .9s ease-out }
+@keyframes in { from { background: #c4f03a1f } }
+.ln time { color: var(--faint) }
+.ln .ev { overflow: hidden; text-overflow: ellipsis }
+.ln .id { color: var(--faint); text-align: right }
+.ln .data { color: var(--soft); overflow: hidden; text-overflow: ellipsis }
+.k { color: #8fa07e } .s { color: #e8dcb0 } .n { color: var(--sky) }
+.ln.ping .ev, .ln.ping .data { color: var(--faint) }
+.e-build { color: var(--lime) } .e-file { color: var(--sky) } .e-client { color: var(--violet) } .e-preview { color: var(--amber) } .e-test { color: var(--rose) }
+.tail { display: flex; align-items: center; gap: 8px; padding: 4px 14px 8px; color: var(--faint); font: 12px var(--mono) }
+.tail i { width: 7px; height: 13px; background: var(--lime); opacity: .8; animation: pulse 1.1s steps(2) infinite }
+
+aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto }
+.box { border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); padding: 12px 14px }
+.box h2 { font-size: 12.5px; font-weight: 620; display: flex; justify-content: space-between; margin-bottom: 8px }
+.box h2 span { color: var(--faint); font: 500 11.5px var(--mono) }
+.client { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--line); align-items: center }
+.client:first-of-type { border-top: 0 }
+.client i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); grid-row: span 2 }
+.client b { font: 600 12px var(--mono) } .client small { grid-column: 2; color: var(--faint); font-size: 11.5px }
+.client em { font-style: normal; font: 500 11.5px var(--mono); color: var(--soft); grid-row: span 2 }
+.client.out { animation: fade .6s forwards } @keyframes fade { to { opacity: 0 } }
+#types > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font: 12px var(--mono); padding: 4px 0 }
+.types u { grid-column: span 2; display: block; height: 3px; border-radius: 3px; background: var(--raise-2); text-decoration: none; overflow: hidden }
+.types u s { display: block; height: 100%; background: currentColor; text-decoration: none; transition: width .4s }
+.types span:last-child { color: var(--soft); font-variant-numeric: tabular-nums }
+
+@media (max-width: 900px) {
+  .body { grid-template-columns: 1fr }
+  aside { flex-direction: row; overflow: visible } aside .box { flex: 1; min-width: 0 }
+  html, body { height: auto } body { min-height: 100%; overflow: visible; grid-template-rows: auto auto auto auto }
+  .log { height: 58vh; min-height: 360px }
+  header .meta span:first-child { display: none }
+}
+@media (max-width: 560px) {
+  .stats { grid-template-columns: 1fr 1fr }
+  .ct, .curl em { display: none }
+  .curl span { display: none }
+  header .meta { margin-left: 0; width: 100% }
+  aside { flex-direction: column }
+  .ln { grid-template-columns: 84px 1fr; gap: 2px 10px; padding: 5px 12px; border-bottom: 1px solid var(--line) }
+  .ln .id { display: none } .ln .data { grid-column: 1 / -1 }
+  .ln time { font-size: 11px }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#1a1e17"/><path d="M6 17h4l2.5-8 3 10 2-5H21" fill="none" stroke="#c4f03a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>relay</h1><span>events.mjs</span></div>
+  <span class="live" id="live"><i></i>listening :8080</span>
+  <div class="meta"><span>node v22.11.0</span><span>pid <b>48213</b></span><span>up <b id="up">00:41:12</b></span></div>
+</header>
+
+<div class="endpoint">
+  <span class="verb">GET</span><span class="path">/events</span><span class="ct">text/event-stream · retry 3000</span>
+  <div class="curl"><span><em>$</em> curl -N http://localhost:8080/events</span><button type="button" id="copy">Copy</button></div>
+</div>
+
+<div class="stats">
+  <div class="stat"><p>Clients</p><b id="clients">3</b><small id="cdelta">peak 5 today</small></div>
+  <div class="stat"><p>Events sent</p><b id="sent">1,284</b><small><span id="bytes">412.6</span> KB streamed</small></div>
+  <div class="stat"><p>Rate</p><b><span id="rate">1.4</span><small style="font-size:13px;color:var(--soft)"> /s</small></b><div class="spark" id="spark"></div></div>
+  <div class="stat"><p>Last event id</p><b id="lastid">1284</b><small>Last-Event-ID resume on</small></div>
+</div>
+
+<div class="body">
+  <section class="log" aria-label="Event log">
+    <div class="bar">
+      <h2>Stream</h2>
+      <div role="group" aria-label="Filter events" style="display:flex;gap:2px;flex-wrap:wrap" id="chips">
+        <button class="chip" type="button" aria-pressed="true" data-f="">all</button>
+        <button class="chip" type="button" aria-pressed="false" data-f="build">build</button>
+        <button class="chip" type="button" aria-pressed="false" data-f="file">file</button>
+        <button class="chip" type="button" aria-pressed="false" data-f="client">client</button>
+      </div>
+      <div class="act">
+        <button class="btn" type="button" id="pause"><svg viewBox="0 0 12 12"><rect x="2" y="1.5" width="3" height="9" rx="1"/><rect x="7" y="1.5" width="3" height="9" rx="1"/></svg><span>Pause</span></button>
+        <button class="btn" type="button" id="clear">Clear</button>
+      </div>
+    </div>
+    <div class="lines" id="lines" role="log" aria-live="off"></div>
+  </section>
+  <aside>
+    <div class="box"><h2>Connected <span id="ccount">3 open</span></h2><div id="clist"></div></div>
+    <div class="box types"><h2>Event types <span>last 5 min</span></h2><div id="types"></div></div>
+  </aside>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MAX = 150;
+let id = 1284, sent = 1284, bytes = 412.6, upSec = 41 * 60 + 12, paused = false, filter = "", done = 18, pendingCount = 0;
+const files = ["src/routes/gallery.tsx", "src/components/Plate.tsx", "src/styles/grid.css", "src/lib/thumbs.ts", "public/plates/04.svg", "src/routes/index.tsx"];
+const agents = ["safari/18.2", "bollard-preview", "chrome/132", "curl/8.7.1", "node-eventsource"];
+let clients = [{ id: "c-7f2a", ua: "bollard-preview", since: 2410, last: 1284 }, { id: "c-91be", ua: "safari/18.2", since: 1206, last: 1284 }, { id: "c-03d4", ua: "curl/8.7.1", since: 95, last: 1284 }];
+const types = { "build.progress": 0, "file.changed": 0, "client.*": 0, "preview.ready": 0, "test.result": 0 };
+const typeColor = { "build.progress": "var(--lime)", "file.changed": "var(--sky)", "client.*": "var(--violet)", "preview.ready": "var(--amber)", "test.result": "var(--rose)" };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const fmt = n => n.toLocaleString("en-US");
+const clock = d => d.toTimeString().slice(0, 8) + "." + String(d.getMilliseconds()).padStart(3, "0");
+const json = o => "{" + Object.entries(o).map(([k, v]) => `<span class="k">"${k}"</span>:${typeof v === "number" ? `<span class="n">${v}</span>` : `<span class="s">"${v}"</span>`}`).join(",") + "}";
+
+function make() {
+  const r = Math.random();
+  if (r < .34) { done = done >= 42 ? 1 : done + 1; return ["build.progress", "build", { step: "thumbnails", done, total: 42 }] }
+  if (r < .58) return ["file.changed", "file", { path: pick(files), kind: pick(["change", "change", "add"]) }];
+  if (r < .68) return ["test.result", "test", { suite: pick(["gallery", "router", "plate"]), passed: 12 + Math.floor(Math.random() * 6), failed: Math.random() < .2 ? 1 : 0 }];
+  if (r < .76) return ["preview.ready", "preview", { url: "http://localhost:5173/#/gallery", ms: 180 + Math.floor(Math.random() * 240) }];
+  if (r < .86) {
+    if (clients.length > 2 && Math.random() < .5) { const c = clients.splice(1 + Math.floor(Math.random() * (clients.length - 1)), 1)[0]; return ["client.disconnected", "client", { client: c.id, reason: "closed" }] }
+    if (clients.length < 6) { const c = { id: "c-" + Math.random().toString(16).slice(2, 6), ua: pick(agents), since: 0, last: id }; clients.push(c); return ["client.connected", "client", { client: c.id, ua: c.ua }] }
+  }
+  return [":ping", "ping", null];
+}
+function line(ev, cls, data, time, fresh) {
+  const d = document.createElement("div");
+  d.className = "ln" + (cls === "ping" ? " ping" : "") + (fresh && !reduce ? " new" : "");
+  d.dataset.k = cls;
+  d.innerHTML = `<time>${clock(time)}</time><span class="ev e-${cls}">${ev}</span><span class="id">${data ? id : ""}</span><span class="data">${data ? json(data) : "keep-alive"}</span>`;
+  if (filter && cls !== filter) d.hidden = true;
+  return d;
+}
+const lines = $("lines");
+function push(fresh = true, time = new Date()) {
+  const [ev, cls, data] = make();
+  if (data) { id++; sent++; bytes += .2 + Math.random() * .4; types[cls === "client" ? "client.*" : ev] = (types[cls === "client" ? "client.*" : ev] || 0) + 1 }
+  const stick = lines.scrollHeight - lines.scrollTop - lines.clientHeight < 40;
+  lines.append(line(ev, cls, data, time, fresh));
+  while (lines.children.length > MAX) lines.firstChild.remove();
+  if (stick || !fresh) lines.scrollTop = lines.scrollHeight;
+  pendingCount++;
+}
+function render() {
+  $("sent").textContent = fmt(sent); $("lastid").textContent = id; $("bytes").textContent = bytes.toFixed(1);
+  $("clients").textContent = clients.length; $("ccount").textContent = clients.length + " open";
+  $("clist").innerHTML = clients.map(c => `<div class="client"><i></i><b>${c.id}</b><em>${c.since < 60 ? c.since + "s" : Math.floor(c.since / 60) + "m"}</em><small>${c.ua} · id ${id}</small></div>`).join("");
+  const max = Math.max(...Object.values(types), 1);
+  $("types").innerHTML = Object.entries(types).map(([k, v]) => `<div style="color:${typeColor[k]}"><span style="color:var(--text)">${k}</span><span>${v}</span><u><s style="width:${v / max * 100}%"></s></u></div>`).join("");
+}
+const spark = Array.from({ length: 28 }, () => .6 + Math.random() * 1.6);
+function drawSpark() { const m = Math.max(...spark, 2.5); $("spark").innerHTML = spark.map(v => `<i style="height:${v / m * 100}%"></i>`).join("") }
+
+const now = Date.now();
+for (let i = 40; i > 0; i--) push(false, new Date(now - i * 900 - Math.random() * 400));
+Object.keys(types).forEach(k => types[k] += [96, 71, 14, 22, 31][Object.keys(types).indexOf(k)]);
+pendingCount = 0; render(); drawSpark();
+
+setInterval(() => {
+  upSec++; const h = Math.floor(upSec / 3600), m = Math.floor(upSec / 60) % 60, s = upSec % 60;
+  $("up").textContent = [h, m, s].map(x => String(x).padStart(2, "0")).join(":");
+  clients.forEach(c => c.since++);
+  if (paused) return;
+  spark.push(pendingCount); spark.shift(); $("rate").textContent = (spark.slice(-5).reduce((a, b) => a + b) / 5).toFixed(1); pendingCount = 0; drawSpark();
+}, 1000);
+(function tick() {
+  if (!paused) { push(); render() }
+  setTimeout(tick, 350 + Math.random() * 1100);
+})();
+
+$("pause").onclick = function () {
+  paused = !paused;
+  this.querySelector("span").textContent = paused ? "Resume" : "Pause";
+  this.querySelector("svg").innerHTML = paused ? '<path d="M3 1.5l7 4.5-7 4.5z"/>' : '<rect x="2" y="1.5" width="3" height="9" rx="1"/><rect x="7" y="1.5" width="3" height="9" rx="1"/>';
+  $("live").classList.toggle("paused", paused);
+  $("live").lastChild.textContent = paused ? "paused :8080" : "listening :8080";
+};
+$("clear").onclick = () => { lines.textContent = "" };
+$("chips").onclick = e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === b));
+  [...lines.children].forEach(l => l.hidden = filter && l.dataset.k !== filter);
+  lines.scrollTop = lines.scrollHeight;
+};
+$("copy").onclick = function () { this.textContent = "Copied"; setTimeout(() => this.textContent = "Copy", 1400) };
+</script>
+<script>(()=>{const report=()=>{if(parent!==window)parent.postMessage({type:"bollard-route",path:location.hash.replace(/^#/,"")||"/"},"*")};addEventListener("hashchange",report);report()})()</script>
+</body>
+</html>

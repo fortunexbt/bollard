@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Checkout · Orbit</title>
+<style>
+:root {
+  --bg: #f5f5f2; --card: #fff; --ink: #111214; --soft: #5f6168; --faint: #6c6e75; --line: #11121414;
+  --accent: #3a49e0; --accent-soft: #eceefd; --ok: #18875b;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--ink); background: var(--bg); font: 450 14.5px/1.5 var(--sans); letter-spacing: -.006em;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100vh }
+h1, h2, h3, p { margin: 0 }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px }
+
+.test { background: #111214; color: #e8e8ea; font-size: 12.5px; text-align: center; padding: 7px 16px }
+.test b { color: #ffd166; font-weight: 620 }
+.top { display: flex; align-items: center; justify-content: space-between; padding: 18px clamp(18px, 4vw, 40px); max-width: 1180px; margin: 0 auto }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.04em }
+.brand i { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--ink); position: relative }
+.brand i::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); top: -4px; right: -3px; box-shadow: 0 0 0 2px var(--bg) }
+.secure { display: flex; gap: 6px; align-items: center; color: var(--soft); font-size: 13px }
+.secure svg { width: 14px; height: 14px }
+
+.steps { display: flex; list-style: none; padding: 0; margin: 6px auto 0; max-width: 1180px; padding: 0 clamp(18px, 4vw, 40px); gap: 0 }
+.steps li { flex: 1; display: flex; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 560; color: var(--faint) }
+.steps li::before { content: ""; height: 3px; border-radius: 3px; background: #11121414; margin-right: 6px }
+.steps li.done::before, .steps li.now::before { background: var(--ink) }
+.steps li.now::before { background: linear-gradient(90deg, var(--accent) 50%, #11121414 50%) }
+.steps li.done { color: var(--soft) } .steps li.now { color: var(--ink) }
+.steps li span { font: 500 11.5px/1 var(--mono); margin-right: 6px; opacity: .7 }
+
+.layout { display: grid; grid-template-columns: 1fr 400px; gap: 28px; max-width: 1180px; margin: 0 auto; padding: 28px clamp(18px, 4vw, 40px) 64px; align-items: start }
+h1 { font-size: clamp(26px, 3vw, 32px); font-weight: 700; letter-spacing: -.035em; line-height: 1.1 }
+.sub { color: var(--soft); margin-top: 6px }
+.card { background: var(--card); border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 1px 2px #1112140a; padding: 20px 22px }
+.main > * + * { margin-top: 14px }
+.main > .card:first-of-type { margin-top: 24px }
+.row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px }
+.label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); display: flex; gap: 8px; align-items: center }
+.label .tick { width: 16px; height: 16px; border-radius: 50%; background: var(--ok); display: grid; place-items: center }
+.label .tick svg { width: 9px; height: 9px; stroke: #fff; stroke-width: 2.4; fill: none }
+.edit { font-size: 13px; font-weight: 580; color: var(--accent) }
+.edit:hover { text-decoration: underline }
+.addr { margin-top: 10px; line-height: 1.55 }
+.addr b { font-weight: 600 }
+.addr span { color: var(--soft) }
+
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px }
+.opt { text-align: left; border-radius: 11px; padding: 13px 14px; box-shadow: inset 0 0 0 1px #11121420; display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; transition: box-shadow .2s, background .2s }
+.opt:hover { background: #fafafa }
+.opt i { grid-row: span 2; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #11121433; margin-top: 2px; transition: box-shadow .2s }
+.opt b { font-weight: 600 } .opt small { color: var(--soft); font-size: 12.5px; grid-column: 2 }
+.opt em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums }
+.opt[aria-checked=true] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft) }
+.opt[aria-checked=true] i { box-shadow: inset 0 0 0 5px var(--accent) }
+
+.pay { border: 0; box-shadow: 0 0 0 1.5px var(--accent), 0 10px 24px -14px #1112142e }
+.pay h2 { font-size: 17px; letter-spacing: -.02em; margin-top: 4px }
+.method { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 14px; border-radius: 11px; background: #f7f7f8 }
+.cc { width: 52px; height: 34px; border-radius: 6px; background: linear-gradient(135deg, #1d2a8a, #3a49e0 60%, #7a86ff); position: relative; flex-shrink: 0; box-shadow: 0 2px 5px -2px #11121466 }
+.cc::before { content: ""; position: absolute; left: 7px; top: 11px; width: 10px; height: 8px; border-radius: 2px; background: linear-gradient(135deg, #f6d68c, #c9a24a) }
+.cc::after { content: "VISA"; position: absolute; right: 6px; bottom: 4px; font: italic 800 8.5px/1 var(--sans); color: #fff; letter-spacing: .02em }
+.method div { flex: 1; min-width: 0 }
+.method b { font-weight: 600; display: block }
+.method small { color: var(--soft); font-size: 12.5px }
+.method .num { white-space: nowrap; font-family: var(--mono); font-size: 13px; letter-spacing: .04em }
+.pill { font-size: 11.5px; font-weight: 620; padding: 3px 8px; border-radius: 99px; background: #fff4d6; color: #7a5300; white-space: nowrap }
+.note { display: flex; gap: 8px; margin-top: 14px; font-size: 12.5px; color: var(--soft) }
+.note svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px }
+.later { opacity: .55 }
+.later h2 { font-size: 15px; letter-spacing: -.01em; font-weight: 600 }
+
+aside { position: sticky; top: 20px }
+aside h2 { font-size: 16px; letter-spacing: -.02em }
+.items { list-style: none; padding: 0; margin: 16px 0 0 }
+.items li { display: grid; grid-template-columns: 60px 1fr auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line) }
+.items li:first-child { border-top: 0; padding-top: 0 }
+.thumb { display: block; width: 60px; height: 60px; border-radius: 10px; position: relative; overflow: hidden }
+.thumbwrap { position: relative }
+.thumbwrap > span + span { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; border-radius: 99px; background: #111214; color: #fff; font-size: 11px; font-weight: 650; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff }
+.items b { font-weight: 600; display: block; line-height: 1.3 }
+.items small { color: var(--soft); font-size: 12.5px }
+.price { font-variant-numeric: tabular-nums; font-weight: 560 }
+.promo { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: #edf7f2; color: #0f6a46; font-size: 13px; font-weight: 560 }
+.promo code { font: 600 12px var(--mono); background: #fff; padding: 2px 6px; border-radius: 5px }
+.sums { margin: 16px 0 0; display: grid; grid-template-columns: 1fr auto; gap: 8px; font-variant-numeric: tabular-nums }
+.sums dt { color: var(--soft) } .sums dd { margin: 0; text-align: right }
+.sums .neg { color: var(--ok) }
+.total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line) }
+.total span { font-weight: 600 } .total small { color: var(--faint); font-size: 12px; margin-right: 6px }
+.total b { font-size: 24px; letter-spacing: -.03em; font-variant-numeric: tabular-nums }
+.place { width: 100%; margin-top: 18px; padding: 14px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 620; font-size: 15px; display: flex; justify-content: center; gap: 8px; align-items: center; transition: transform .15s, background .2s }
+.place:hover { background: #26282d } .place:active { transform: scale(.985) }
+.place svg { width: 15px; height: 15px }
+.fine { text-align: center; font-size: 12px; color: var(--faint); margin-top: 10px }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #111214; color: #fff; padding: 11px 16px; border-radius: 12px; font-size: 13.5px; box-shadow: 0 12px 30px -10px #0007; transition: opacity .25s, transform .35s cubic-bezier(.21,.76,.18,1); display: flex; gap: 10px; align-items: center; white-space: nowrap }
+.toast i { width: 8px; height: 8px; border-radius: 50%; background: #ffd166 }
+.toast.on { opacity: 1; transform: translate(-50%, 0) }
+footer { max-width: 1180px; margin: 0 auto; padding: 0 clamp(18px, 4vw, 40px) 32px; display: flex; gap: 18px; font-size: 12.5px; color: var(--faint) }
+
+@media (max-width: 1100px) { .layout { grid-template-columns: 1fr 330px; gap: 20px } .items li { grid-template-columns: 48px 1fr auto; gap: 12px } .thumb { width: 48px; height: 48px } .thumb svg { width: 48px; height: 48px } .method { flex-wrap: wrap } .method div { flex: 1 1 170px } }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr }
+  aside { position: static; order: -1 }
+}
+@media (max-width: 560px) {
+  .opts { grid-template-columns: 1fr }
+  .steps li { font-size: 12px } .steps li span { display: none }
+  .secure span { display: none }
+  .card { padding: 18px }
+  .method { flex-wrap: wrap } .method div { flex: 1 1 150px } .method .pill { margin-left: 66px }
+  footer { flex-wrap: wrap; gap: 6px 16px } footer span:first-child { width: 100% }
+  .toast { white-space: normal; width: calc(100% - 32px) }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important }
+}
+</style>
+</head>
+<body>
+<div class="test"><b>Test mode</b> · Sample data only. No payments are processed.</div>
+<header class="top">
+  <div class="brand"><i></i>Orbit</div>
+  <div class="secure"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg><span>Secure checkout</span></div>
+</header>
+<ol class="steps" aria-label="Checkout progress">
+  <li class="done"><p><span>01</span>Cart</p></li>
+  <li class="done"><p><span>02</span>Shipping</p></li>
+  <li class="now" aria-current="step"><p><span>03</span>Payment</p></li>
+  <li><p><span>04</span>Review</p></li>
+</ol>
+
+<div class="layout">
+  <main class="main">
+    <h1>Payment</h1>
+    <p class="sub">Confirm how you’d like to pay. You can review everything before the order is placed.</p>
+
+    <section class="card">
+      <div class="row"><p class="label"><span class="tick"><svg viewBox="0 0 10 10"><path d="M2 5.2l2 2 4-4.4"/></svg></span>Contact</p><button class="edit" type="button">Edit</button></div>
+      <p class="addr"><b>Sam Sample</b> <span>· sam@example.com</span></p>
+    </section>
+
+    <section class="card">
+      <div class="row"><p class="label"><span class="tick"><svg viewBox="0 0 10 10"><path d="M2 5.2l2 2 4-4.4"/></svg></span>Ship to</p><button class="edit" type="button">Edit</button></div>
+      <p class="addr"><b>Sam Sample</b><br><span>123 Example Street, Apt 4B<br>Springfield, ST 00000</span></p>
+      <div class="opts" role="radiogroup" aria-label="Delivery speed">
+        <button class="opt" type="button" role="radio" aria-checked="true" data-ship="0"><i></i><b>Standard</b><em>Free</em><small>Thu, Dec 17 – Fri, Dec 18</small></button>
+        <button class="opt" type="button" role="radio" aria-checked="false" data-ship="12"><i></i><b>Express</b><em>$12.00</em><small>Tomorrow, Dec 13</small></button>
+      </div>
+    </section>
+
+    <section class="card pay">
+      <p class="label">Step 3 of 4</p>
+      <h2>Payment method</h2>
+      <div class="method">
+        <span class="cc" aria-hidden="true"></span>
+        <div><b>Visa test card <span class="num">···· 4242</span></b><small>Expires 12/30 · Sandbox</small></div>
+        <span class="pill">Test card</span>
+      </div>
+      <p class="note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 5v.01"/></svg>Billing address is the same as shipping. Card details are handled by the payment provider’s test sandbox.</p>
+    </section>
+
+    <section class="card later">
+      <div class="row"><h2>Review &amp; place order</h2><p class="label">Step 4</p></div>
+    </section>
+  </main>
+
+  <aside class="card" aria-label="Order summary">
+    <div class="row"><h2>Order summary</h2><button class="edit" type="button">Edit cart</button></div>
+    <ul class="items">
+      <li><span class="thumbwrap"><span class="thumb" style="background:radial-gradient(circle at 50% 55%,#f2f2ee 0 22%,#1c1d22 23% 36%,#e7e4dc 37%)"></span><span>1</span></span><div><b>Orbit One speaker</b><small>Chalk · 30W</small></div><span class="price">$149.00</span></li>
+      <li><span class="thumbwrap"><span class="thumb" style="background:linear-gradient(160deg,#3a49e0,#7a86ff);"><svg viewBox="0 0 60 60" width="60" height="60"><rect x="16" y="22" width="28" height="18" rx="9" fill="#fff" opacity=".92"/><circle cx="24" cy="31" r="3" fill="#3a49e0"/><circle cx="36" cy="31" r="3" fill="#3a49e0"/></svg></span><span>2</span></span><div><b>Halo remote</b><small>Cobalt</small></div><span class="price">$58.00</span></li>
+      <li><span class="thumbwrap"><span class="thumb" style="background:#e9e2d6"><svg viewBox="0 0 60 60" width="60" height="60"><path d="M14 40h32" stroke="#8a6a44" stroke-width="3" stroke-linecap="round"/><rect x="20" y="20" width="20" height="18" rx="4" fill="#c49a68"/></svg></span><span>1</span></span><div><b>Walnut stand</b><small>For Orbit One</small></div><span class="price">$39.00</span></li>
+    </ul>
+    <div class="promo"><span>Code applied <code>SAMPLE10</code></span><span>−$24.60</span></div>
+    <dl class="sums">
+      <dt>Subtotal</dt><dd>$246.00</dd>
+      <dt>Discount</dt><dd class="neg">−$24.60</dd>
+      <dt>Shipping</dt><dd id="ship">Free</dd>
+      <dt>Estimated tax</dt><dd>$17.71</dd>
+    </dl>
+    <div class="total"><span>Total</span><span><small>USD</small><b id="total">$239.11</b></span></div>
+    <button class="place" type="button" id="place">Continue to review <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
+    <p class="fine">You won’t be charged yet.</p>
+  </aside>
+</div>
+<footer><span>© 2026 Orbit Audio (sample store)</span><span>Returns</span><span>Shipping</span><span>Help</span></footer>
+<div class="toast" id="toast" role="status"><i></i><span>Test mode: review step is next in this branch. Nothing was charged.</span></div>
+
+<script>
+const base = 239.11;
+document.querySelectorAll(".opt").forEach(o => o.onclick = () => {
+  document.querySelectorAll(".opt").forEach(x => x.setAttribute("aria-checked", x === o));
+  const s = +o.dataset.ship;
+  document.getElementById("ship").textContent = s ? `$${s.toFixed(2)}` : "Free";
+  document.getElementById("total").textContent = `$${(base + s).toFixed(2)}`;
+});
+let t;
+document.getElementById("place").onclick = () => {
+  const el = document.getElementById("toast");
+  el.classList.add("on"); clearTimeout(t); t = setTimeout(() => el.classList.remove("on"), 2800);
+};
+</script>
+<script>(()=>{const report=()=>{if(parent!==window)parent.postMessage({type:"bollard-route",path:location.hash.replace(/^#/,"")||"/"},"*")};addEventListener("hashchange",report);report()})()</script>
+</body>
+</html>

@@ -25,6 +25,12 @@
   <link rel="preload" href="/assets/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/sprites.css">
+  <link rel="stylesheet" href="/panel.css">
+  <link rel="preload" href="/assets/symbols.webp" as="image">
+  <link rel="preload" href="/assets/tiles.webp" as="image">
+  <script defer src="/panel.js"></script>
+  <script defer src="/viewer.js"></script>
   <script defer src="/site.js"></script>
 </head>
 <body>
@@ -65,15 +71,11 @@
         <p class="fineprint">Free &amp; open source <span>·</span> v4.0.1 <span>·</span> Apple silicon, macOS 26+</p>
       </div>
       <figure class="product">
-        <div class="app-shot" role="group" aria-label="Interactive Bollard menu with sample projects">
-          <img class="panel" id="inline-image" src="/assets/activity.webp" alt="Bollard 4.0 showing local servers, ports, launchers and memory use with sample projects" width="916" height="1316" fetchpriority="high">
-          <a class="enlarge" href="#tour" data-tour aria-label="Open the full tour of Bollard"></a>
-          <div class="targets"></div>
-          <div class="tabs" role="group" aria-label="Switch Bollard views"></div>
-          <span role="status" class="sr-only" id="inline-caption"></span>
+        <div class="app-shot">
+          <div class="bp-host"><div class="bp-slot" id="hero-slot"><div id="live-panel" role="group" aria-label="Interactive Bollard menu with sample projects"></div></div></div>
         </div>
         <figcaption>
-          <a href="#tour" data-tour class="tour-label"><svg class="icon"><use href="#expand"/></svg><span>Try the menu</span><small>Sample projects</small></a>
+          <a href="#tour" data-tour class="tour-label"><svg class="icon"><use href="#expand"/></svg><span>Open it larger</span><small>Sample projects</small></a>
         </figcaption>
       </figure>
     </main>
@@ -188,11 +190,10 @@ brew install --cask fortunexbt/tap/bollard</pre>
           <button role="tab" id="tab-review" aria-selected="false" aria-controls="tour-view" data-view="review" tabindex="-1">Review</button>
         </div>
         <p class="tour-copy" aria-live="polite">See what’s using your Mac’s CPU, memory and network. Find a server by port, project or branch.</p>
-        <p class="note">This interactive tour uses sample projects. It can’t see your Mac.</p>
+        <p class="note">Everything here works like the app, with sample projects. It can’t see your Mac.</p>
       </div>
       <div class="tour-frame" id="tour-view" role="tabpanel" aria-labelledby="tab-activity">
-        <img class="panel" id="tour-image" src="/assets/activity.webp" alt="Activity in Bollard 4.0" width="916" height="1316">
-        <div class="hotspots"><div class="targets"></div><div class="tabs" aria-hidden="true"></div></div>
+        <div class="bp-host"><div class="bp-slot" id="tour-slot"></div></div>
       </div>
     </div>
   </dialog>

@@ -1,0 +1,1000 @@
+"use strict";
+// A live replica of the Bollard menu panel with the sample workspace from Sources/Bollard/SiteDemo.swift.
+// Sizes, fonts and behavior follow the SwiftUI views; nothing here can see the visitor's Mac.
+
+(() => {
+const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const sf = (name, size, cls = "") => `<i class="sf sf-${name.replaceAll(".", "-")} ${cls}" style="font-size:${size}px" aria-hidden="true"></i>`;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const mb = (n) => n >= 1000 ? (n / 1000).toFixed(1) + " GB" : n + " MB";
+
+// MARK: Sample workspace
+
+const cpuSeries = [14, 17, 15, 21, 33, 25, 27, 38, 64, 51, 42, 59, 40, 23, 18, 19, 16, 29, 34, 26, 19, 22, 38, 46, 70, 56, 38, 44, 37, 22, 18, 17, 27, 31, 24];
+const traffic = [3, 5, 3, 4, 17, 8, 4, 3, 4, 15, 22, 16, 5, 9, 3, 2, 4, 13, 7, 5, 20, 33, 28, 12, 8, 11, 6, 4, 5, 13, 19, 9, 4, 7, 10];
+const memSeries = [10.1, 10.2, 10.3, 10.6, 10.8, 11.6, 11.9, 12, 12.2, 12.9, 13.1, 13.4, 13.4, 13.5, 13.5, 13.6, 12.5, 12.4, 12.4, 12.6, 12.8, 13.2, 13.9, 14.5, 14.9, 15.1, 15, 14.9, 14.1, 13.9, 13.8, 13.9, 13.7, 13.5, 13.4];
+
+const sites = {
+  atlas: { name: "Atlas Studio", host: "localhost:5173", path: "/demo/atlas/" },
+  orbit: { name: "Orbit", host: "localhost:3000", path: "/demo/orbit/" },
+  notebook: { name: "Notebook", host: "localhost:6006", path: "/demo/notebook/" },
+  relay: { name: "Relay", host: "localhost:8080", path: "/demo/relay/" },
+};
+
+const jobs = [
+  { id: "atlas", tile: "vite", name: "Atlas Studio", job: "Vite dev", kind: "Vite", lane: "Servers", origin: "Codex", branch: "gallery", port: 5173, site: "atlas", memory: 486, cpu: 8.3, up: "19m", pid: 921101, project: "Atlas Studio", thread: "gallery", command: "node ./node_modules/.bin/vite --port 5173", threads: "1 runnable of 6 OS threads", restart: true },
+  { id: "orbit", tile: "next", name: "Orbit", job: "Next.js dev", kind: "Next.js", lane: "Servers", origin: "Codex", port: 3000, site: "orbit", memory: 378, cpu: 4.1, up: "42m", pid: 921102, project: "Orbit", thread: "checkout", command: "node ./node_modules/.bin/next dev", threads: "1 runnable of 6 OS threads", restart: true },
+  { id: "notebook", tile: "storybook", name: "Notebook", job: "Storybook dev", kind: "Storybook", lane: "Servers", origin: "Claude Code", port: 6006, site: "notebook", memory: 286, cpu: 1.9, up: "27m", pid: 921103, project: "Notebook", command: "node ./node_modules/.bin/storybook dev", threads: "1 runnable of 6 OS threads", restart: true },
+  { id: "database", tile: "postgres", name: "Orbit database", job: "PostgreSQL", kind: "PostgreSQL", lane: "Servers", origin: "Terminal", port: 5432, memory: 168, cpu: 0.3, up: "3h 5m", pid: 921104, project: "Orbit", command: "postgres", threads: "0 runnable of 6 OS threads" },
+  { id: "relay", tile: "node", name: "Relay", job: "events.mjs", kind: "Node.js", lane: "Servers", origin: "Terminal", port: 8080, site: "relay", possible: true, memory: 72, cpu: 0.1, up: "56m", pid: 921105, project: "Relay", command: "node events.mjs", threads: "0 runnable of 6 OS threads", restart: true },
+  { id: "sync", tile: "python", name: "sync_notes.py", job: "sync_notes.py", kind: "Python", lane: "Background", origin: "Terminal", memory: 126, cpu: 0.2, up: "2h 2m", pid: 921202, project: "Notebook", command: "python3 sync_notes.py", threads: "0 runnable of 6 OS threads", sub: "Notebook · Terminal", review: "Notebook · Detached for over an hour" },
+  { id: "sketchpad", tile: "mcp", name: "Sketchpad", job: "playwright-mcp", kind: "MCP server", lane: "Background", origin: "Codex", orphan: true, memory: 114, cpu: 0, up: "52m", pid: 921203, project: "Sketchpad", command: "playwright-mcp", threads: "0 runnable of 6 OS threads", review: "Codex exited · quiet helper", clean: true },
+  { id: "codex", tile: "codex", name: "Codex app server", job: "codex app-server", kind: "Codex", lane: "Agents", origin: "Codex", memory: 516, cpu: 5.2, up: "1h 55m", pid: 921001, project: "Codex", sub: "Shared host · 3 tools", locked: "Shared Codex service", command: "codex app-server", threads: "1 runnable of 6 OS threads", helpers: [["playwright-mcp", 138], ["node_repl", 84], ["bollard --mcp", 32]] },
+  { id: "claude", tile: "claude", name: "Organize the component library", job: "claude", kind: "Claude Code", lane: "Agents", origin: "Terminal", memory: 431, cpu: 6.8, up: "1h 2m", pid: 921010, project: "Notebook", sub: "Claude Code · Notebook · 2 tools · Working", command: "claude", threads: "1 runnable of 6 OS threads", helpers: [["chrome-devtools-mcp", 91], ["bollard --mcp", 28]] },
+  { id: "thumbs", tile: "python", name: "Atlas Studio", info: "thumbnails.py", job: "thumbnails.py", kind: "Python", lane: "Agent commands", origin: "Codex", branch: "gallery", memory: 348, cpu: 63.2, up: "7m", pid: 921201, project: "Atlas Studio", thread: "gallery", warn: "≥50% CPU for 4m", command: "python3 thumbnails.py", threads: "1 runnable of 16 OS threads", reviewLock: true },
+  { id: "canvas", tile: "app", name: "Canvas", job: "Canvas", kind: "Application", lane: "Apps", origin: "Finder", memory: 842, cpu: 6.7, up: "1h 32m", pid: 921301, sub: "Application", locked: "Open application", command: "Canvas", threads: "1 runnable of 6 OS threads" },
+  { id: "audio", tile: "system", name: "Core Audio", job: "coreaudiod", kind: "System", lane: "System & tools", origin: "macOS", memory: 44, cpu: 1.2, up: "4h 30m", pid: 921302, sub: "System & tools", locked: "System service", command: "coreaudiod", threads: "1 runnable of 6 OS threads" },
+];
+const byId = Object.fromEntries(jobs.map((j) => [j.id, j]));
+
+const threads = [
+  { id: "gallery", name: "Build the photo gallery", project: "Atlas Studio", summary: "2 running", running: true, site: "atlas", port: 5173, jobs: ["atlas"], helpers: [["Playwright", 138]], subagents: [["Build the photo gallery", "", "In progress", true], ["Optimize thumbnails", "Worker", "In progress"]], updated: "1 minute ago", host: 921001 },
+  { id: "checkout", name: "Simplify the checkout flow", project: "Orbit", summary: "In progress", running: true, site: "orbit", port: 3000, jobs: ["orbit"], helpers: [["bollard --mcp", 32]], subagents: [["Simplify the checkout flow", "", "In progress", true]], updated: "6 minutes ago", host: 921001 },
+  { id: "keyboard", name: "Check keyboard navigation", project: "Atlas Studio", summary: "Completed", settled: true, updated: "17 min. ago", jobs: [], helpers: [], subagents: [["Check keyboard navigation", "", "Completed", true]] },
+  { id: "schema", name: "Update the event schema", project: "Relay", summary: "Completed", settled: true, updated: "32 min. ago", jobs: [], helpers: [], subagents: [["Update the event schema", "", "Completed", true]] },
+];
+
+const processes = [
+  ["python3", 921201, 63.2, 348, "thumbs"], ["node", 921101, 8.3, 486, "atlas"], ["Canvas", 921301, 6.7, 842, "canvas"],
+  ["claude", 921010, 5.2, 312, "claude"], ["node", 921102, 4.1, 378, "orbit"], ["codex", 921001, 3.2, 262, "codex"],
+  ["node", 921103, 1.9, 286, "notebook"], ["playwright-mcp", 921002, 1.8, 138, "codex"], ["chrome-devtools-mcp", 921012, 1.5, 91, "claude"],
+  ["coreaudiod", 921302, 1.2, 44, "audio", true], ["postgres", 921104, 0.3, 168, "database"], ["python3", 921202, 0.2, 126, "sync"],
+  ["node_repl", 921003, 0.1, 84, "codex"], ["bollard", 921004, 0.1, 32, "codex"], ["bollard", 921011, 0.1, 28, "claude"],
+  ["node", 921105, 0.1, 72, "relay"], ["playwright-mcp", 921203, 0, 114, "sketchpad"],
+];
+
+const shared = [
+  { id: "shared-gallery", name: "Gallery · Mobile layout", address: "localhost:5173/gallery", note: "4 minutes ago", site: "atlas", route: "/gallery", width: "phone" },
+  { id: "shared-shot", name: "Checkout · Headless run", address: "checkout-phone.png", note: "Playwright screenshot · 9 minutes ago", image: "/assets/shots/checkout-phone.webp", owner: "orbit" },
+];
+const live = [
+  { id: "live-atlas", owner: "atlas", seen: "Safari", note: "Vite dev · Build the photo gallery", codex: true },
+  { id: "live-notebook", owner: "notebook", seen: "Chrome", note: "Storybook dev · Claude Code" },
+  { id: "live-orbit", owner: "orbit", seen: "WebKit", note: "Next.js dev · Simplify the checkout flow", codex: true },
+];
+const captures = [
+  { project: "Atlas Studio", files: ["/assets/shots/atlas-gallery.webp", "/assets/shots/atlas-home.webp"] },
+  { project: "Orbit", files: ["/assets/shots/checkout-desktop.webp", "/assets/shots/checkout-phone.webp"] },
+  { project: "Notebook", files: ["/assets/shots/notebook-editor.webp"] },
+];
+
+const pages = [
+  ["activity", "Activity", "waveform.path.ecg", "Search by name, port, PID or branch"],
+  ["previews", "Previews", "macwindow", "Search previews or paste a local URL"],
+  ["sessions", "Sessions", "bubble.left.and.bubble.right", "Search conversations, tools or PID"],
+  ["projects", "Projects", "folder", "Search projects, branches and jobs"],
+  ["review", "Review", "checklist", "Search jobs and helpers"],
+];
+
+// MARK: Panel
+
+class Panel extends EventTarget {
+  constructor(root) {
+    super();
+    this.root = root;
+    this.state = {
+      page: "activity", metric: null, byProcess: false, search: "", filter: null, sort: "Memory",
+      collapsed: new Set(["Agent commands", "Apps", "System & tools", "settled"]),
+      stopped: new Set(), pinned: new Set(), marked: new Set(), armed: null, selected: null,
+      cover: null, light: false, includeOther: false, tick: 0, captures: true,
+    };
+    this.samples = { cpu: cpuSeries.slice(), memory: memSeries.slice(), traffic: traffic.slice() };
+    root.classList.add("bp");
+    root.innerHTML = `
+      <div class="bp-main">
+        <div class="bp-vitals"></div>
+        <div class="bp-searchrow">
+          <label class="bp-search">${sf("magnifyingglass", 13, "dim")}
+            <input type="search" autocomplete="off" spellcheck="false" aria-label="Search">
+            <button type="button" class="bp-clear" data-action="clear" aria-label="Clear search" hidden>${sf("xmark.circle.fill", 13, "dim")}</button>
+            <button type="button" class="bp-filterbtn" data-action="filter-menu" aria-label="Filter and sort" title="Filter and sort">${sf("line.3.horizontal.decrease", 15)}</button>
+          </label>
+          <button type="button" class="bp-more" data-action="settings-menu" aria-label="Bollard settings and actions" title="Bollard settings and actions">${sf("ellipsis", 15)}</button>
+        </div>
+        <div class="bp-scope"></div>
+        <div class="bp-scroll" tabindex="-1"><div class="bp-content"></div></div>
+        <div class="bp-foot"></div>
+        <nav class="bp-pagebar" aria-label="Bollard pages">
+          <span class="bp-capsule" aria-hidden="true"></span>
+          ${pages.map(([id, title, symbol], i) => `<button type="button" class="bp-tab" data-page="${id}" title="${title} · ⌘${i + 1}" aria-label="${title}">
+            <span class="sym">${sf(symbol, 15)}${sf(symbol === "macwindow" ? "macwindow" : symbol + (symbol.startsWith("waveform") || symbol === "checklist" ? "" : ".fill"), 15, "on")}</span><span class="lbl">${title}</span></button>`).join("")}
+        </nav>
+      </div>
+      <div class="bp-cover" hidden></div>
+      <div class="bp-notice" role="status" aria-live="polite"></div>
+      <div class="bp-menu" role="menu" hidden></div>`;
+    this.$ = (q) => root.querySelector(q);
+    this.input = this.$(".bp-search input");
+    this.scroll = this.$(".bp-scroll");
+    this.content = this.$(".bp-content");
+    this.tabs = [...root.querySelectorAll(".bp-tab")];
+    this.bind();
+    this.render();
+    this.startTicking();
+  }
+
+  // MARK: State
+
+  set(patch) {
+    Object.assign(this.state, patch);
+    this.render();
+  }
+  get visibleJobs() { return jobs.filter((j) => !this.state.stopped.has(j.id)) }
+  matches(j) {
+    const q = this.state.search.trim().toLowerCase();
+    if (this.state.filter && j.origin !== this.state.filter) return false;
+    if (!q) return true;
+    const port = q.replace(/^:/, "");
+    if (/^\d+$/.test(port) && (String(j.port || "") === port || String(j.pid).startsWith(port))) return true;
+    return [j.name, j.job, j.kind, j.origin, j.branch, j.project, j.sub, j.info].some((v) => v && v.toLowerCase().includes(q));
+  }
+  sorted(list) {
+    const key = this.state.metric === "cpu" || this.state.sort === "CPU" ? "cpu" : this.state.sort === "Name" ? "name" : "memory";
+    return list.slice().sort((a, b) => key === "name" ? a.name.localeCompare(b.name) : b[key] - a[key]);
+  }
+  reviewCount() { return this.visibleJobs.filter((j) => j.review || j.warn).length }
+
+  setPage(page, { reset = true } = {}) {
+    const s = this.state;
+    if (s.page === page) {
+      if (reset) this.set({ search: "", filter: null, metric: null, selected: null, cover: null });
+      this.scroll.scrollTop = 0;
+      return;
+    }
+    s.page = page;
+    s.metric = null; s.filter = null; s.search = ""; s.selected = null; s.armed = null; s.cover = null; s.marked.clear();
+    this.closeMenu();
+    this.render();
+    this.scroll.scrollTop = 0;
+    this.emit();
+  }
+  emit() { this.dispatchEvent(new CustomEvent("change", { detail: this.view })) }
+  get view() {
+    const c = this.state.cover;
+    if (c?.type === "thread") return "conversation";
+    if (c?.type === "job") return "detail";
+    if (c?.type === "confirm") return "confirm";
+    if (this.state.metric === "cpu" || this.state.metric === "memory") return this.state.metric;
+    return this.state.page;
+  }
+
+  // MARK: Events
+
+  bind() {
+    const root = this.root;
+    root.addEventListener("pointerdown", (e) => {
+      const tab = e.target.closest(".bp-tab");
+      if (tab && e.button === 0) { e.preventDefault(); this.setPage(tab.dataset.page) }
+    });
+    root.addEventListener("click", (e) => {
+      if (e.target.closest(".bp-tab")) {
+        // Keyboard activation; pointer selection already happened on press.
+        if (e.detail === 0) this.setPage(e.target.closest(".bp-tab").dataset.page);
+        return;
+      }
+      const el = e.target.closest("[data-action]");
+      if (!el || !root.contains(el)) {
+        if (!e.target.closest(".bp-menu")) this.closeMenu();
+        return;
+      }
+      e.preventDefault();
+      this.act(el.dataset.action, el.dataset, el, e);
+    });
+    root.addEventListener("contextmenu", (e) => {
+      const row = e.target.closest("[data-job]");
+      if (!row) return;
+      e.preventDefault();
+      this.jobMenu(byId[row.dataset.job], { x: e.clientX, y: e.clientY });
+    });
+    root.addEventListener("change", (e) => {
+      if (e.target.matches("[data-mark]")) {
+        const id = e.target.dataset.mark;
+        if (e.target.checked) this.state.marked.add(id); else this.state.marked.delete(id);
+        this.renderFoot();
+      } else if (e.target.matches("[data-include]")) {
+        this.state.includeOther = e.target.checked;
+        this.state.marked.clear();
+        this.render();
+      }
+    });
+    this.input.addEventListener("input", () => {
+      this.state.search = this.input.value;
+      this.state.selected = null;
+      this.render();
+    });
+    this.input.addEventListener("keydown", (e) => this.searchKeys(e));
+    root.addEventListener("keydown", (e) => this.keys(e));
+    this.$(".bp-pagebar").addEventListener("pointerover", (e) => {
+      for (const t of this.tabs) t.classList.toggle("hover", t === e.target.closest(".bp-tab"));
+    });
+    this.$(".bp-pagebar").addEventListener("pointerleave", () => this.tabs.forEach((t) => t.classList.remove("hover")));
+    // Native panels show tooltips; touch has none, so long titles stay in title attributes only.
+    new ResizeObserver(() => this.drawTraces()).observe(this.$(".bp-vitals"));
+  }
+
+  keys(e) {
+    if (e.target === this.input) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && /^[1-5]$/.test(e.key)) { e.preventDefault(); this.setPage(pages[e.key - 1][0]); return }
+    if (mod && e.key.toLowerCase() === "f") { e.preventDefault(); this.input.focus(); return }
+    if (e.key === "Escape" && this.escape()) { e.preventDefault(); e.stopPropagation() }
+  }
+  escape() {
+    const s = this.state;
+    if (!this.$(".bp-menu").hidden) { this.closeMenu(); return true }
+    if (s.cover) { this.closeCover(); return true }
+    if (s.armed) { this.set({ armed: null }); return true }
+    if (s.metric) { this.set({ metric: null }); this.emit(); return true }
+    if (s.search) { this.input.value = ""; this.set({ search: "" }); return true }
+    return false;
+  }
+  searchKeys(e) {
+    const rows = [...this.content.querySelectorAll("[data-row]")];
+    const index = rows.findIndex((r) => r.dataset.row === this.state.selected);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!rows.length) return;
+      const next = rows[Math.max(0, Math.min(rows.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)))];
+      this.state.selected = next.dataset.row;
+      rows.forEach((r) => r.classList.toggle("selected", r === next));
+      next.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const row = rows[index] || rows[0];
+      if (row) row.querySelector("[data-action]")?.click();
+    } else if (e.key === "Escape") {
+      if (this.escape()) { e.preventDefault(); e.stopPropagation() }
+    }
+  }
+
+  act(action, data, el, event) {
+    const s = this.state;
+    const j = data.job && byId[data.job];
+    switch (action) {
+      case "clear": this.input.value = ""; this.set({ search: "" }); this.input.focus(); break;
+      case "metric": {
+        const metric = s.metric === data.metric ? null : data.metric;
+        s.page = "activity"; s.cover = null; s.search = ""; this.input.value = "";
+        this.set({ metric });
+        this.emit();
+        break;
+      }
+      case "scope": this.set({ byProcess: data.value === "1" }); break;
+      case "close-metric": this.set({ metric: null }); this.emit(); break;
+      case "toggle": {
+        if (s.metric) { this.set({ metric: null }); this.emit(); break }
+        if (s.search) break;
+        const open = s.collapsed.has(data.group);
+        if (open) s.collapsed.delete(data.group); else s.collapsed.add(data.group);
+        this.render();
+        break;
+      }
+      case "job": this.openJob(j); break;
+      case "thread": this.openThread(data.thread); break;
+      case "back": this.closeCover(); break;
+      case "port": this.openPort(j, el); break;
+      case "site": this.openSite(data.site, el, { route: data.route, width: data.width }); break;
+      case "safari": this.openSite(data.site, el, { safari: true, route: data.route }); break;
+      case "shot": this.openImage(data, el); break;
+      case "capture": this.openGallery(Number(data.index), el); break;
+      case "copy": this.copy(data.text, data.note); break;
+      case "codex": this.notice(`Opens “${data.name}” in Codex on your Mac.`); break;
+      case "stop-arm": this.set({ armed: data.job }); break;
+      case "stop": this.stop([data.job]); break;
+      case "cancel-arm": this.set({ armed: null }); break;
+      case "pin": if (s.pinned.has(data.job)) s.pinned.delete(data.job); else s.pinned.add(data.job); this.render(); break;
+      case "auto-clean": this.confirm(this.visibleJobs.filter((x) => x.clean), true); break;
+      case "stop-selected": this.confirm([...s.marked].map((id) => byId[id]), false); break;
+      case "clear-marks": s.marked.clear(); this.render(); break;
+      case "confirm": this.stop(s.cover.targets.map((x) => x.id)); break;
+      case "settled": s.page = "sessions"; s.collapsed.delete("settled"); s.collapsed.delete("threads"); this.render(); this.emit(); break;
+      case "filter-menu": this.filterMenu(el); break;
+      case "settings-menu": this.settingsMenu(el); break;
+      case "job-menu": this.jobMenu(j, el); break;
+      case "preview-menu": this.previewMenu(data, el); break;
+      case "project-menu": this.projectMenu(data, el); break;
+      case "disclose": el.closest(".bp-disclosure").classList.toggle("open"); el.setAttribute("aria-expanded", el.closest(".bp-disclosure").classList.contains("open")); break;
+      case "process": {
+        const open = el.closest(".bp-proc");
+        const was = open.classList.contains("open");
+        this.content.querySelectorAll(".bp-proc.open").forEach((p) => p.classList.remove("open"));
+        if (!was) open.classList.add("open");
+        break;
+      }
+      case "menu-item": this.menuChoice(data); break;
+      case "notice-close": this.$(".bp-notice").classList.remove("visible"); break;
+    }
+  }
+
+  // MARK: Rendering
+
+  render() {
+    const s = this.state;
+    this.root.dataset.scheme = s.light ? "light" : "dark";
+    this.root.dataset.page = s.page;
+    this.tabs.forEach((t) => {
+      const on = t.dataset.page === s.page;
+      t.classList.toggle("on", on);
+      t.setAttribute("aria-current", on ? "page" : "false");
+      if (t.dataset.page === "review") {
+        const n = this.reviewCount();
+        t.querySelector(".lbl").textContent = n ? "Review " + n : "Review";
+      }
+    });
+    this.moveCapsule();
+    const vitals = s.page !== "previews";
+    this.$(".bp-vitals").hidden = !vitals;
+    this.$(".bp-searchrow").classList.toggle("top", !vitals);
+    this.input.placeholder = s.metric && s.byProcess ? "Search processes by name or PID" : pages.find((p) => p[0] === s.page)[3];
+    if (this.input.value !== s.search) this.input.value = s.search;
+    this.$(".bp-clear").hidden = !s.search;
+    this.$(".bp-filterbtn").hidden = !!(s.metric && s.byProcess) || s.page === "previews";
+    this.$(".bp-filterbtn").innerHTML = sf(s.filter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease", 15);
+    if (vitals) this.renderVitals();
+    this.renderScope();
+    this.content.innerHTML = this.page();
+    this.renderFoot();
+    this.renderCover();
+  }
+
+  moveCapsule() {
+    const tab = this.tabs.find((t) => t.dataset.page === this.state.page);
+    const cap = this.$(".bp-capsule");
+    cap.style.transform = `translateX(${tab.offsetLeft}px)`;
+    cap.style.width = tab.offsetWidth + "px";
+  }
+
+  renderVitals() {
+    const s = this.state;
+    const cpu = this.samples.cpu.at(-1);
+    const mem = this.samples.memory.at(-1);
+    const t = this.samples.traffic.at(-1);
+    const meter = (metric, symbol, tint, label, display, help) => `
+      <button type="button" class="bp-meter ${s.metric === metric ? "on" : ""}" style="--tint:var(--${tint})" data-action="metric" data-metric="${metric}" title="${help}" aria-pressed="${s.metric === metric}">
+        <span class="lab">${sf(symbol, 11, "tint")}<span>${label}</span></span>
+        <span class="val">${display}</span>
+        <svg class="trace" data-trace="${metric}" aria-hidden="true"></svg>
+      </button>`;
+    this.$(".bp-vitals").innerHTML =
+      meter("cpu", "cpu", "blue", "CPU", `<b>${cpu.toFixed(0)}</b><small>%</small>`, "All cores combined. Show the busiest workloads.") +
+      `<span class="bp-vdiv"></span>` +
+      meter("memory", "memorychip", "purple", "Memory", `<b>${mem.toFixed(1)}</b><small>GB</small>`, "Used of 16 GB. Normal memory pressure. Show the largest workloads.") +
+      `<span class="bp-vdiv"></span>` +
+      meter("network", "arrow.up.arrow.down", "teal", "Network", `<span class="rate">${sf("arrow.down", 10, "dim")}${compact(t * 240000)}</span><span class="rate">${sf("arrow.up", 10, "dim")}${compact(t * 32000)}</span>`, "Download and upload in bytes per second. Graph shows their sum. Show listening ports.");
+    this.drawTraces();
+  }
+  drawTraces() {
+    for (const svg of this.root.querySelectorAll(".bp-vitals .trace")) {
+      const m = svg.dataset.trace;
+      const values = m === "cpu" ? this.samples.cpu : m === "memory" ? this.samples.memory : this.samples.traffic.map((v) => v * 272000);
+      trace(svg, values, m === "cpu" ? 100 : m === "memory" ? 16 : 1000);
+    }
+    for (const svg of this.root.querySelectorAll(".bp-cover .trace")) {
+      trace(svg, JSON.parse(svg.dataset.values), Number(svg.dataset.floor));
+    }
+  }
+
+  renderScope() {
+    const s = this.state;
+    const el = this.$(".bp-scope");
+    if (s.page === "review" && !s.metric) {
+      const ready = this.visibleJobs.filter((j) => j.clean).length;
+      el.className = "bp-scope review";
+      el.innerHTML = `<label class="bp-check"><input type="checkbox" data-include ${s.includeOther ? "checked" : ""}><span></span>Include other jobs</label>
+        <button type="button" class="bp-btn small" data-action="auto-clean" ${ready ? "" : "disabled"} title="Review quiet helpers whose agent was observed exiting">${sf("sparkles", 12)}Auto Clean…</button>`;
+    } else if (s.metric === "cpu" || s.metric === "memory") {
+      el.className = "bp-scope metric";
+      el.innerHTML = `<div class="bp-seg" role="group" aria-label="View by">
+          <button type="button" data-action="scope" data-value="0" aria-pressed="${!s.byProcess}">Workloads</button>
+          <button type="button" data-action="scope" data-value="1" aria-pressed="${s.byProcess}">Processes</button></div>
+        <span class="grow"></span>${s.byProcess ? `<span class="dim">${s.metric === "memory" ? "Resident memory" : "CPU per core"}</span>` : ""}
+        <button type="button" class="bp-x" data-action="close-metric" aria-label="Close readings" title="Close readings · Esc">${sf("xmark.circle.fill", 13)}</button>`;
+    } else {
+      el.className = "bp-scope";
+      el.innerHTML = "";
+    }
+  }
+
+  renderFoot() {
+    const s = this.state;
+    const el = this.$(".bp-foot");
+    if (s.page === "previews") {
+      el.className = "bp-foot previews";
+      el.innerHTML = `<span class="dim">↩ WebKit &nbsp; · &nbsp;⌘O Safari</span><span class="grow"></span>
+        <button type="button" class="bp-link" data-action="copy" data-note="Copied instructions for your agent." data-text="${esc(agentInstructions)}">${sf("doc.on.doc", 11)}Copy agent instructions</button>`;
+    } else if (s.page === "review" && !s.metric) {
+      const targets = [...s.marked].map((id) => byId[id]).filter(Boolean);
+      el.className = "bp-foot review";
+      el.innerHTML = (targets.length
+        ? `<span>${targets.length} selected · ${mb(targets.reduce((a, t) => a + t.memory, 0))}</span><button type="button" class="bp-link" data-action="clear-marks">Clear</button>`
+        : `<span class="dim">${sf("lock", 11)}Sessions and pinned jobs stay running</span>`) +
+        `<span class="grow"></span><button type="button" class="bp-btn small" data-action="stop-selected" ${targets.length ? "" : "disabled"}>Stop Selected…</button>`;
+    } else if (s.metric && s.byProcess) {
+      el.className = "bp-foot proc";
+      el.innerHTML = `<span class="dim">Read only &nbsp;·&nbsp; Your processes and macOS services</span>`;
+    } else {
+      el.className = "bp-foot";
+      el.innerHTML = "";
+    }
+  }
+
+  page() {
+    const s = this.state;
+    if (s.metric && s.byProcess) return this.processList();
+    switch (s.page) {
+      case "previews": return this.previews();
+      case "sessions": return this.sessions();
+      case "projects": return this.projects();
+      case "review": return this.review();
+      default: return this.activity();
+    }
+  }
+
+  group(id, title, rows, { count = rows.length, detail = "", folder = false, extra = "", review = null } = {}) {
+    const s = this.state;
+    const open = !s.collapsed.has(id) || !!s.search;
+    const chevron = s.metric === "network" ? sf("xmark.circle.fill", 14) : !s.metric && !s.search ? sf("chevron.right", 10, "chev") : "";
+    return `<div class="bp-group ${open ? "open" : ""}">
+      <div class="bp-ghead">
+        <button type="button" class="bp-gbtn" data-action="toggle" data-group="${esc(id)}" aria-expanded="${open}" aria-label="${esc(title)}, ${count}">
+          ${folder ? sf(folder, 11, "blue") : ""}<span class="t">${esc(title)}</span><span class="n">${count}</span><span class="grow"></span>
+          ${detail ? `<span class="d">${detail}</span>` : ""}${chevron}
+        </button>${extra}
+      </div>
+      ${open ? rows.map((j) => this.row(j, review)).join("") : ""}
+    </div>`;
+  }
+
+  row(j, review) {
+    const s = this.state;
+    const reason = review ? j.review || j.warn : null;
+    const heading = s.page === "projects" ? jobTitle(j) : j.name;
+    let sub;
+    if (reason) sub = j.lane === "Background" && j.name !== heading ? `${j.name} · ${reason}` : reason;
+    else if (j.warn) sub = j.warn;
+    else if (s.page === "projects") sub = j.sub && j.lane === "Agents" ? j.sub.replace(" · " + j.project, "") : `${j.kind} · ${j.origin}${j.orphan ? " · Parent exited" : ""}`;
+    else if (j.sub) sub = j.sub;
+    else sub = [j.lane === "Servers" ? j.job : j.kind, j.origin, j.orphan ? "Parent exited" : ""].filter(Boolean).join(" · ");
+    const warn = (j.warn || j.orphan) && !(review && j.review && !j.warn);
+    const branch = j.branch && !reason && j.lane !== "Agents" && s.page !== "projects";
+    const armed = s.armed === j.id;
+    const controllable = !j.locked;
+    const metricCPU = s.metric === "cpu";
+    let ports = "";
+    if (j.port && !armed && (j.lane === "Servers" || s.metric === "network")) {
+      ports = `<button type="button" class="bp-port ${j.site ? "web" : ""}" data-action="port" data-job="${j.id}" title="${j.site ? `Open http://localhost:${j.port}` : `Copy port ${j.port}`}" aria-label="${j.site ? "Open" : "Copy"} port ${j.port}">:${j.port}</button>`;
+    } else if (j.locked && !review && !armed) {
+      ports = `<span class="bp-lock" title="${esc(j.locked)}">${sf("lock.fill", 10, "dim")}</span>`;
+    }
+    const trailing = armed
+      ? `<button type="button" class="bp-btn small red" data-action="stop" data-job="${j.id}">${j.lane === "Apps" ? "Quit" : "Stop"}?</button>`
+      : `<button type="button" class="bp-trail" data-action="job" data-job="${j.id}" title="${j.cpu.toFixed(1)}% CPU · ${mb(j.memory)} · up ${j.up}">
+          ${metricCPU ? `<b>${j.cpu.toFixed(1)}%</b><span>${mb(j.memory)}</span>` : `<b>${mb(j.memory)}</b><span>${j.cpu >= 1 ? j.cpu.toFixed(0) + "% CPU" : j.up}</span>`}</button>
+         ${controllable && !review && j.lane !== "Agents" ? `<button type="button" class="bp-stop" data-action="stop-arm" data-job="${j.id}" title="Stop · hold ⌥ to force quit" aria-label="Stop ${esc(j.name)}">${sf("stop.fill", 10)}</button>` : ""}`;
+    const check = review
+      ? j.locked || j.reviewLock ? `<span class="bp-rlock" title="Inspect only in Review">${sf("lock.fill", 12, "dim")}</span>`
+        : `<label class="bp-check solo"><input type="checkbox" data-mark="${j.id}" ${s.marked.has(j.id) ? "checked" : ""} aria-label="Select ${esc(j.name)}"><span></span></label>`
+      : "";
+    return `<div class="bp-row ${s.selected === j.id ? "selected" : ""} ${armed ? "armed" : ""}" data-row="${j.id}" data-job="${j.id}">
+      ${check}
+      <button type="button" class="bp-rowmain" data-action="job" data-job="${j.id}" aria-label="${esc(heading)}, ${esc(sub)}">
+        <span class="tile tile-${j.tile}"></span>
+        <span class="txt"><span class="h">${s.pinned.has(j.id) ? sf("pin.fill", 9, "dim") : ""}<b>${esc(heading)}</b>${j.info && s.page !== "projects" ? `<em>${esc(j.info)}</em>` : ""}</span>
+          <span class="s">${warn ? sf("exclamationmark.circle.fill", 11, "orange") : ""}<span>${esc(sub)}</span>${branch ? `${sf("arrow.triangle.branch", 10)}<span>${esc(j.branch)}</span>` : ""}</span></span>
+      </button>${ports}${trailing}
+    </div>`;
+  }
+
+  activity() {
+    const s = this.state;
+    let list = this.visibleJobs.filter((j) => this.matches(j));
+    if (s.metric === "cpu" || s.metric === "memory") {
+      list = this.sorted(list);
+      return list.length ? this.group("metric", s.metric === "cpu" ? "CPU per core" : "Memory footprint", list) : this.empty();
+    }
+    if (s.metric === "network") list = list.filter((j) => j.port);
+    const lanes = ["Servers", "Background", "Agents", "Agent commands", "Apps", "System & tools"];
+    const html = lanes.map((lane) => {
+      const rows = this.sorted(list.filter((j) => j.lane === lane));
+      return rows.length ? this.group(s.metric === "network" ? "net-" + lane : lane, lane, rows) : "";
+    }).join("");
+    return html || this.empty();
+  }
+
+  processList() {
+    const s = this.state;
+    const q = s.search.trim().toLowerCase();
+    const rows = processes.filter((p) => !s.stopped.has(p[4]))
+      .filter((p) => !q || p[0].toLowerCase().includes(q) || String(p[1]).includes(q))
+      .sort((a, b) => s.metric === "memory" ? b[3] - a[3] : b[2] - a[2]);
+    return `<div class="bp-prochead"><span>${sf("lock", 11)}${rows.length} processes</span><span class="grow"></span><span class="c">CPU</span><span class="r">Resident</span></div>` +
+      (rows.length ? rows.map(([name, pid, cpu, res, owner, system]) => `
+      <div class="bp-proc" data-row="p${pid}">
+        <button type="button" class="bp-procmain" data-action="process">
+          ${sf(system ? "gearshape" : "terminal", 13, system ? "dim" : "accent")}
+          <span class="txt"><b>${esc(name)}</b><span>${system ? "macOS" : "User"} · PID ${pid}</span></span>
+          <span class="c ${s.metric === "cpu" ? "strong" : ""}">${cpu.toFixed(1)}%</span><span class="r ${s.metric === "memory" ? "strong" : ""}">${mb(res)}</span>
+        </button>
+        <div class="bp-procmore"><button type="button" class="bp-link" data-action="job" data-job="${owner}">Inspect ${esc(byId[owner].name)}</button><span class="grow"></span>
+          <button type="button" class="bp-btn small" data-action="copy" data-text="${pid}" data-note="Copied PID ${pid}.">Copy PID</button></div>
+      </div>`).join("") : this.empty());
+  }
+
+  previews() {
+    const s = this.state;
+    const q = s.search.trim().toLowerCase();
+    const hit = (...v) => !q || v.some((x) => x && x.toLowerCase().includes(q.replace(/^https?:\/\//, "")));
+    const sharedRows = shared.filter((p) => hit(p.name, p.address, p.note));
+    const liveRows = live.filter((p) => !s.stopped.has(p.owner)).filter((p) => { const j = byId[p.owner]; return hit(j.name, sites[j.site].host, p.note) });
+    const possible = s.stopped.has("relay") ? [] : [byId.relay].filter((j) => hit(j.name, sites.relay.host, "events.mjs"));
+    const row = (item) => {
+      const j = item.owner && byId[item.owner];
+      if (item.image) {
+        return `<div class="bp-prow" data-row="${item.id}">
+          <button type="button" class="bp-pmain" data-action="shot" data-src="${item.image}" data-title="${esc(item.address)}" title="${esc(item.note)}\nOpen in Preview">
+            <img class="thumb" src="${item.image}" alt="" width="64" height="45" loading="lazy" decoding="async">
+            <span class="txt"><b>${esc(item.name)}</b><span class="addr"><code>${esc(item.address)}</code></span><span class="bp-note">${esc(item.note)}</span></span></button>
+          <button type="button" class="bp-dots" data-action="preview-menu" data-id="${item.id}" aria-label="Preview actions">${sf("ellipsis", 13)}</button></div>`;
+      }
+      const site = sites[item.site || j.site];
+      const addr = item.address || site.host;
+      return `<div class="bp-prow" data-row="${item.id}">
+        <button type="button" class="bp-pmain" data-action="site" data-site="${item.site || j.site}" ${item.route ? `data-route="${item.route}"` : ""} ${item.width ? `data-width="${item.width}"` : ""} title="${esc(item.note)}\nOpen in a private WebKit window">
+          ${j ? `<span class="tile tile-${j.tile}"></span>` : `<span class="pglyph">${sf("link", 17, "accent")}</span>`}
+          <span class="txt"><b>${esc(item.name || j.name)}</b><span class="addr"><code>${esc(addr)}</code>${item.seen ? `<span class="dim">Seen in ${item.seen}</span>` : ""}</span><span class="bp-note">${esc(item.note)}</span></span></button>
+        ${item.codex ? `<button type="button" class="bp-icon" data-action="codex" data-name="${esc(threads.find((t) => t.site === j.site).name)}" title="Open Conversation in Codex" aria-label="Open Conversation in Codex">${sf("arrow.up.forward.circle", 14)}</button>` : ""}
+        <button type="button" class="bp-btn small" data-action="safari" data-site="${item.site || j.site}" ${item.route ? `data-route="${item.route}"` : ""} title="Open in Safari">${sf("safari", 12)}Safari</button>
+        <button type="button" class="bp-dots" data-action="preview-menu" data-id="${item.id}" aria-label="Preview actions">${sf("ellipsis", 13)}</button></div>`;
+    };
+    const section = (title, items, help = title) => items.length ? `<div class="bp-psec" title="${esc(help)}">${title}&nbsp; ${items.length}</div>${items.map(row).join("")}` : "";
+    const caps = s.captures && !q ? `<div class="bp-caphead">${sf("photo.on.rectangle", 12)}<span>Recent screenshots</span></div>
+      <div class="bp-strip">${captures.map((c, i) => `<button type="button" class="bp-cap" data-action="capture" data-index="${i}" title="${esc(c.files[0].split("/").pop())}" aria-label="${esc(c.project)}, ${c.files.length} recent screenshots">
+        <span class="shot"><img src="${c.files[0]}" alt="" loading="lazy" decoding="async">${c.files.length > 1 ? `<span class="count">${c.files.length}</span>` : ""}</span><span class="p">${esc(c.project)}</span></button>`).join("")}</div>` : "";
+    const html = section("Saved &amp; shared", sharedRows) + section("Local sites", liveRows.map((p) => ({ ...p, name: byId[p.owner].name })))
+      + caps + section("Possible sites", possible.map((j) => ({ id: "possible-relay", owner: "relay", note: "events.mjs · Terminal" })), "These listeners may speak HTTP. Bollard hasn’t contacted them.");
+    if (html) return html;
+    const local = /^(https?:\/\/)?(localhost|127\.0\.0\.1):\d+/.test(q);
+    return `<div class="bp-empty">${sf("macwindow", 32, "dim")}<b>${local ? "No matching local server" : "No matching previews"}</b>
+      ${local ? `<span>Start the project, check the address or clear the source filter.</span>` : `<button type="button" class="bp-link" data-action="clear">Clear Search and Filters</button>`}</div>`;
+  }
+
+  sessions() {
+    const s = this.state;
+    const q = s.search.trim().toLowerCase();
+    const list = this.visibleJobs.filter((j) => this.matches(j));
+    const chats = threads.filter((t) => !q || [t.name, t.project, t.summary].some((v) => v.toLowerCase().includes(q)));
+    const active = chats.filter((t) => !t.settled);
+    const settled = chats.filter((t) => t.settled);
+    const open = !s.collapsed.has("threads") || !!q;
+    const settledOpen = !s.collapsed.has("settled") || !!q;
+    const thread = (t) => `<div class="bp-trow ${s.selected === t.id ? "selected" : ""}" data-row="${t.id}">
+      <button type="button" class="bp-rowmain" data-action="thread" data-thread="${t.id}">
+        <span class="orb ${t.running ? "live" : ""}">${sf(t.running ? "waveform" : "checkmark.bubble", 15)}</span>
+        <span class="txt"><span class="h"><b>${esc(t.name)}</b></span><span class="s"><span>${esc(t.project)}</span><span>·</span><span>${esc(t.summary)}</span></span></span>
+        ${t.site ? "" : `<span class="when">${esc(t.updated)}</span>`}
+      </button>
+      ${t.site && !s.stopped.has(t.jobs[0]) ? `<button type="button" class="bp-btn small mono" data-action="site" data-site="${t.site}" title="Preview ${esc(sites[t.site].name)} on port ${t.port} in WebKit">${sf("macwindow", 12)}:${t.port}</button>` : ""}
+      <button type="button" class="bp-icon arrow" data-action="codex" data-name="${esc(t.name)}" title="Open in Codex" aria-label="Open ${esc(t.name)} in Codex">${sf("arrow.up.right", 11)}</button>
+    </div>`;
+    let html = "";
+    if (chats.length) {
+      html += `<div class="bp-chats">
+        <div class="bp-chathead"><button type="button" class="bp-gbtn" data-action="toggle" data-group="threads" aria-expanded="${open}">
+          ${sf("chevron.right", 10, "chev " + (open ? "down" : ""))}<b>Codex</b><span class="n">${chats.reduce((n, t) => n + t.subagents.length, 0)} threads</span></button><span class="grow"></span>
+          <span class="dim">${chats.reduce((n, t) => n + t.subagents.filter((a) => a[2] === "In progress").length, 0)} in progress</span><button type="button" class="bp-icon" data-action="filter-menu" aria-label="Thread filter">${sf("line.3.horizontal.decrease.circle", 15)}</button></div>
+        ${open ? active.map(thread).join("") + (settled.length ? `<button type="button" class="bp-settled" data-action="toggle" data-group="settled" aria-expanded="${settledOpen}">${sf("chevron.right", 9, "chev " + (settledOpen ? "down" : ""))}<b>Settled</b><span class="dim">${settled.length} conversations</span></button>${settledOpen ? settled.map(thread).join("") : ""}` : "") : ""}
+      </div>`;
+    }
+    const lane = (title, filter) => { const rows = list.filter(filter); return rows.length ? this.group(title, title, rows) : "" };
+    html += lane("Agent sessions", (j) => j.id === "claude") + lane("Shared hosts", (j) => j.id === "codex") + lane("Commands", (j) => j.lane === "Agent commands");
+    return html || this.empty();
+  }
+
+  projects() {
+    const list = this.visibleJobs.filter((j) => this.matches(j));
+    const order = ["Notebook", "Atlas Studio", "Orbit", "Sketchpad", "Relay", "Codex"];
+    return order.map((p) => {
+      let rows = list.filter((j) => j.project === p && !["canvas", "audio"].includes(j.id));
+      if (!rows.length) return "";
+      rows = this.sorted(rows);
+      const memory = rows.reduce((a, j) => a + j.memory, 0);
+      const site = rows.find((j) => j.site);
+      const title = p === "Atlas Studio" ? "Atlas Studio · gallery" : p === "Codex" ? "Shared" : p;
+      const extra = (site ? `<button type="button" class="bp-btn small" data-action="site" data-site="${site.site}" title="Preview ${esc(site.job)}">${sf("macwindow", 12)}Preview</button>` : "")
+        + `<button type="button" class="bp-icon" data-action="project-menu" data-project="${esc(p)}" aria-label="Project actions for ${esc(title)}">${sf("ellipsis.circle", 14)}</button>`;
+      return this.group("project:" + p, title, rows, { detail: mb(memory), folder: p === "Codex" ? "lock.fill" : "folder.fill", extra });
+    }).join("") || this.empty();
+  }
+
+  review() {
+    const s = this.state;
+    const list = this.visibleJobs.filter((j) => this.matches(j));
+    const ready = this.visibleJobs.filter((j) => j.clean);
+    const abandoned = list.filter((j) => j.review && j.clean);
+    const look = list.filter((j) => (j.warn || j.review) && !j.clean).sort((a, b) => b.memory - a.memory);
+    const other = s.includeOther ? list.filter((j) => !j.review && !j.warn && !j.locked && j.lane !== "Agents") : [];
+    const summary = !s.search ? `<div class="bp-summary">
+        <div class="top">${sf(ready.length ? "sparkles" : "checkmark.circle.fill", 20, ready.length ? "orange" : "green")}<span><b>${ready.length ? `${ready.length} helper ready to clean` : "No abandoned helpers to clean"}</b>
+          <small>${ready.length ? `${mb(ready.reduce((a, j) => a + j.memory, 0))} footprint · review before stopping` : "Only quiet helpers whose agent exited qualify."}</small></span></div>
+        <hr>
+        <button type="button" class="line" data-action="settled" title="Threads whose latest turn completed, failed or was interrupted">${sf("checkmark.message", 12, "dim")}<span>2 settled Codex threads</span><span class="grow"></span><span class="v">Inspect</span>${sf("chevron.right", 10, "dim")}</button>
+        <button type="button" class="line" data-action="job" data-job="codex" title="Choose an owner to inspect. Low CPU means below 0.5% per process for at least three minutes.">${sf("lock", 12, "dim")}<span>5 attached helpers</span><span class="grow"></span><span class="v">3 low CPU</span>${sf("chevron.down", 10, "dim")}</button>
+      </div>` : "";
+    const html = summary + (abandoned.length ? this.group("ready", "Abandoned helpers", abandoned, { review: true }) : "")
+      + (look.length ? this.group("look", "Worth a look", look, { review: true }) : "")
+      + (other.length ? this.group("other", "Other jobs", other, { review: true }) : "");
+    return html || this.empty();
+  }
+
+  empty() {
+    const s = this.state;
+    const filtered = s.search || s.filter;
+    const reviewing = s.page === "review";
+    return `<div class="bp-empty">${sf(filtered ? "magnifyingglass" : reviewing ? "checkmark.circle.fill" : "clock", 30, "dim")}
+      <b>${filtered ? "No matches" : reviewing ? "Nothing needs review" : "Nothing running"}</b>
+      ${filtered ? `<button type="button" class="bp-link" data-action="clear">Clear Search and Filters</button>` : reviewing ? `<span>Bollard watches for abandoned helpers, duplicate jobs and sustained activity.</span>` : `<span>Choose Reset Sample Workspace in the ⋯ menu to bring the sample jobs back.</span>`}</div>`;
+  }
+
+  // MARK: Covers (detail, conversation, confirmation)
+
+  openJob(j) {
+    this.closeMenu();
+    this.state.selected = j.id;
+    this.state.cover = { type: "job", id: j.id };
+    this.renderCover(true);
+    this.emit();
+  }
+  openThread(id) {
+    this.closeMenu();
+    this.state.selected = id;
+    this.state.cover = { type: "thread", id };
+    this.renderCover(true);
+    this.emit();
+  }
+  confirm(targets, automatic) {
+    if (!targets.length) return;
+    this.state.cover = { type: "confirm", targets, automatic };
+    this.renderCover(true);
+    this.emit();
+  }
+  closeCover() {
+    const cover = this.$(".bp-cover");
+    const main = this.$(".bp-main");
+    const from = this.state.cover;
+    this.state.cover = null;
+    main.classList.remove("covered");
+    main.inert = false;
+    if (reduced.matches || !from) { cover.hidden = true; cover.innerHTML = ""; }
+    else {
+      cover.classList.remove("in");
+      cover.classList.add("out", from.type === "confirm" ? "fade" : "slide");
+      setTimeout(() => { if (!this.state.cover) { cover.hidden = true; cover.innerHTML = ""; cover.className = "bp-cover" } }, 220);
+    }
+    this.render();
+    this.emit();
+    const row = this.state.selected && this.content.querySelector(`[data-row="${this.state.selected}"]`);
+    row?.scrollIntoView({ block: "nearest" });
+    row?.querySelector(".bp-rowmain")?.focus({ preventScroll: true });
+  }
+  renderCover(entering = false) {
+    const c = this.state.cover;
+    const cover = this.$(".bp-cover");
+    const main = this.$(".bp-main");
+    if (!c) return;
+    if (c.type === "job" && this.state.stopped.has(c.id)) { this.state.cover = null; cover.hidden = true; main.classList.remove("covered"); main.inert = false; return }
+    cover.hidden = false;
+    cover.innerHTML = c.type === "job" ? this.detail(byId[c.id]) : c.type === "thread" ? this.threadDetail(threads.find((t) => t.id === c.id)) : this.confirmation(c);
+    main.classList.add("covered");
+    main.inert = true;
+    if (entering) {
+      cover.className = "bp-cover " + (c.type === "confirm" ? "fade" : "slide");
+      if (!reduced.matches) { void cover.offsetWidth; }
+      requestAnimationFrame(() => cover.classList.add("in"));
+      // Focus moves at once: the pressed row is gone, and Escape must still reach the panel.
+      cover.querySelector("[data-action=back], [data-action=menu-item][data-item=cancel], button")?.focus({ preventScroll: true });
+    }
+    this.drawTraces();
+  }
+
+  detail(j) {
+    const s = this.state;
+    const t = j.thread && threads.find((x) => x.id === j.thread);
+    const history = (scale) => cpuSeries.map((v) => +(scale * v / 24).toFixed(2));
+    const memory = memSeries.map((v) => +(j.memory * v / 13.4).toFixed(1));
+    const fact = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+    const folder = j.lane === "Apps" || j.lane === "System & tools" ? "" : `/Users/demo/Projects/${j.project === "Codex" ? "Codex" : j.project}`;
+    const site = j.site && sites[j.site];
+    return `<div class="bp-detail">
+      <header class="bp-dhead">
+        <button type="button" class="bp-back" data-action="back" aria-label="Back" title="Back · Esc">${sf("chevron.left", 15)}</button>
+        <span class="tile tile-${j.tile}"></span>
+        <span class="txt"><b>${esc(j.name)}</b><span>${esc(j.kind)} · PID ${j.pid} · ${j.up}</span></span>
+        <button type="button" class="bp-icon" data-action="pin" data-job="${j.id}" title="${s.pinned.has(j.id) ? "Unpin" : "Pin to Top"}" aria-pressed="${s.pinned.has(j.id)}">${sf(s.pinned.has(j.id) ? "pin.fill" : "pin", 14)}</button>
+        <button type="button" class="bp-icon" data-action="job-menu" data-job="${j.id}" aria-label="More actions">${sf("ellipsis.circle", 18)}</button>
+      </header>
+      <div class="bp-dbody">
+        <div class="bp-charts">
+          <div><b>${j.cpu.toFixed(1)}% CPU</b><svg class="trace" style="--tint:var(--blue)" data-values="[${history(j.cpu)}]" data-floor="10" aria-hidden="true"></svg></div>
+          <div><b>${mb(j.memory)} footprint</b><svg class="trace" style="--tint:var(--purple)" data-values="[${memory}]" data-floor="1" aria-hidden="true"></svg></div>
+        </div>
+        <p class="bp-threads">${sf("cpu", 12, "dim")}${j.threads}</p>
+        ${j.warn ? `<p class="bp-warnline">${sf("waveform.path.ecg", 12)}Sustained CPU: ${esc(j.warn)}</p>` : ""}
+        ${t ? `<div class="bp-dthread">${sf("waveform", 13, "accent")}<span class="txt"><b>${esc(t.name)}</b><span>Codex · Reported in progress</span></span>
+          <button type="button" class="bp-btn small" data-action="codex" data-name="${esc(t.name)}">Open in Codex</button></div>` : ""}
+        ${j.id === "claude" ? `<div class="bp-dthread">${sf("sparkles", 13, "orange")}<span class="txt"><b>Organize the component library</b><span>Claude Code · Working</span></span></div>` : ""}
+        <dl class="bp-facts">
+          ${fact("Started by", esc(j.origin))}
+          ${fact("Resident", `${mb(j.memory)} including shared pages`)}
+          ${folder ? fact("Folder", `<button type="button" class="bp-link" data-action="copy" data-text="${esc(folder)}" data-note="Copied the folder path.">${esc(folder)}</button>`) : ""}
+          ${j.branch ? fact("Branch", esc(j.branch)) : ""}
+          ${j.port ? fact("Ports", j.port) : ""}
+          ${j.helpers ? fact("Helpers", j.helpers.map(([n, m]) => `${esc(n)} <span class="dim">${m} MB</span>`).join("<br>")) : ""}
+        </dl>
+        <div class="bp-disclosure"><button type="button" class="bp-dis" data-action="disclose" aria-expanded="false">${sf("chevron.right", 11, "chev")}Command</button>
+          <pre>${esc(j.command)}</pre></div>
+        ${j.port ? `<div class="bp-disclosure"><button type="button" class="bp-dis" data-action="disclose" aria-expanded="false">${sf("chevron.right", 11, "chev")}1 listening endpoints</button>
+          <pre>${j.port === 5432 ? "127.0.0.1" : "localhost"}:${j.port}  TCP  PID ${j.pid}</pre></div>` : ""}
+      </div>
+      <footer class="bp-dfoot">
+        ${site ? `<button type="button" class="bp-btn" data-action="site" data-site="${j.site}">${sf("macwindow", 13)}Preview</button>` : ""}
+        ${j.lane === "Apps" ? `<button type="button" class="bp-btn" data-action="codex" data-name="Canvas">Show App</button>` : ""}
+        ${j.locked && j.lane !== "Agent commands" ? `<span class="dim lockline">${sf("lock.fill", 11)}Inspect only</span>` : `<button type="button" class="bp-btn" data-action="copy" data-text="${esc(agentContext(j))}" data-note="Copied context for your agent.">Copy for Agent</button>`}
+        <span class="grow"></span>
+        ${j.restart ? `<button type="button" class="bp-btn" data-action="copy" data-text="cd ${esc(folder)} && ${esc(j.command)}" data-note="On your Mac, Restart opens Terminal in ${esc(j.project)}.">Restart</button>` : ""}
+        ${!j.locked || j.lane === "Agent commands" ? (s.armed === j.id ? `<button type="button" class="bp-btn" data-action="cancel-arm">Cancel</button><button type="button" class="bp-btn red" data-action="stop" data-job="${j.id}">Stop?</button>` : `<button type="button" class="bp-btn" data-action="stop-arm" data-job="${j.id}">Stop</button>`) : ""}
+      </footer>
+    </div>`;
+  }
+
+  threadDetail(t) {
+    const linked = t.jobs.map((id) => byId[id]).filter((j) => j && !this.state.stopped.has(j.id));
+    return `<div class="bp-detail">
+      <header class="bp-dhead">
+        <button type="button" class="bp-back" data-action="back" aria-label="Back to Sessions" title="Back · Esc">${sf("chevron.left", 15)}</button>
+        <span class="tile tile-codex"></span>
+        <span class="txt"><b>${esc(t.name)}</b><span>Codex · ${String(threads.indexOf(t) + 1).padStart(6, "0")}</span></span>
+        <button type="button" class="bp-icon" data-action="copy" data-text="codex://threads/${t.id}" data-note="Copied the Codex link." title="Copy Codex Link">${sf("link", 14)}</button>
+        <button type="button" class="bp-icon" data-action="copy" data-text="${t.id}" data-note="Copied the thread ID." title="Copy Thread ID">${sf("doc.on.doc", 14)}</button>
+      </header>
+      <div class="bp-dbody thread">
+        <div class="bp-tline">${sf(t.running ? "waveform" : "checkmark.bubble", 13, "accent")}<span class="accent">${t.running ? "Reported in progress" : "Completed"}</span><span class="grow"></span><span class="dim">${esc(t.updated)}</span></div>
+        <div class="bp-tline">${sf("folder", 13, "accent")}<button type="button" class="bp-link" data-action="copy" data-text="/Users/demo/Projects/${esc(t.project)}" data-note="Copied the folder path.">/Users/demo/Projects/${esc(t.project)}</button></div>
+        <hr>
+        ${linked.length ? `<h4>Linked jobs&nbsp; ${linked.length}</h4>${linked.map((j) => `<div class="bp-linked">
+          <button type="button" class="bp-rowmain" data-action="job" data-job="${j.id}"><span class="tile tile-${j.tile}"></span><span class="txt"><span class="h"><b>${esc(j.job)}</b><em>${esc(j.name)}</em></span><span class="s">${mb(j.memory)} · PID ${j.pid}</span></span></button>
+          ${j.site ? `<button type="button" class="bp-btn small mono" data-action="site" data-site="${j.site}">${sf("macwindow", 12)}:${j.port}</button>` : ""}</div>`).join("")}<hr>` : ""}
+        ${t.helpers.length ? `<h4>Linked helpers&nbsp; ${t.helpers.length}<span class="grow"></span><span class="dim">${t.helpers.reduce((a, h) => a + h[1], 0)} MB</span></h4>
+          ${t.helpers.map(([n, m]) => `<div class="bp-disclosure"><button type="button" class="bp-dis" data-action="disclose" aria-expanded="false">${sf("chevron.right", 11, "chev")}${esc(n)}<span class="grow"></span>${m} MB</button><pre>${esc(n.toLowerCase())} · PID ${t.host + 1} · started by the Codex app server</pre></div>`).join("")}<hr>` : ""}
+        ${t.host ? `<button type="button" class="bp-link host" data-action="job" data-job="codex">${sf("lock", 12)}Inspect shared host · PID ${t.host}</button><hr>` : ""}
+        <h4>Conversation and subagents&nbsp; ${t.subagents.length}</h4>
+        ${t.subagents.map(([n, role, status, current]) => `<div class="bp-sub">${sf("waveform", 12, t.running ? "accent" : "dim")}<b class="${current ? "" : "plain"}">${esc(n)}</b>${role ? `<span class="dim">${role}</span>` : ""}<span class="grow"></span><span class="dim">${status}</span>${current ? sf("checkmark", 13, "accent") : ""}</div>`).join("")}
+      </div>
+      <footer class="bp-dfoot"><span class="dim lockline">${sf("lock.fill", 11)}Inspect only</span><span class="grow"></span>
+        <button type="button" class="bp-btn" data-action="codex" data-name="${esc(t.name)}">${sf("arrow.up.right", 12)}Open in Codex</button></footer>
+    </div>`;
+  }
+
+  confirmation(c) {
+    const processesCount = c.targets.reduce((a, j) => a + 1 + (j.helpers?.length || 0), 0);
+    return `<div class="bp-confirm" role="alertdialog" aria-label="${c.automatic ? "Auto Clean" : "Review selection"}">
+      <h3>${sf(c.automatic ? "sparkles" : "checklist", 18)}${c.automatic ? "Auto Clean" : "Review selection"}</h3>
+      <p>${c.automatic ? "These helpers lost their agent, stayed quiet for a minute and have no listeners. Bollard will check again before stopping them." : "Only the listed jobs and their subprocesses will receive a stop request."}</p>
+      <hr><div class="list">${c.targets.map((j) => `<div class="t"><span class="tile tile-${j.tile}"></span><span class="txt"><b>${esc(j.name)}</b><span>${esc(j.job)} · PID ${j.pid}</span></span><span class="grow"></span><span>${mb(j.memory)}</span></div>`).join("")}</div><hr>
+      <div class="bp-actions"><span class="dim">${processesCount} process${processesCount === 1 ? "" : "es"}</span><span class="grow"></span>
+        <button type="button" class="bp-btn" data-action="back">Cancel</button><button type="button" class="bp-btn red prominent" data-action="confirm">Stop ${c.targets.length}</button></div>
+    </div>`;
+  }
+
+  stop(ids) {
+    const names = ids.map((id) => byId[id].name);
+    for (const id of ids) { this.state.stopped.add(id); this.state.marked.delete(id) }
+    this.state.armed = null;
+    if (this.state.cover && (this.state.cover.type === "confirm" || ids.includes(this.state.cover.id))) this.closeCover();
+    else this.render();
+    this.notice(`Stopped ${names.join(", ")}. This sample didn’t touch your Mac.`);
+    this.emit();
+  }
+
+  // MARK: Menus
+
+  openMenu(items, anchor) {
+    const menu = this.$(".bp-menu");
+    this.menuItems = items;
+    menu.innerHTML = items.map((it, i) => it === "-" ? `<hr>` : it.header ? `<div class="mh">${esc(it.header)}</div>` :
+      `<button type="button" role="menuitem" class="mi" data-action="menu-item" data-index="${i}" ${it.disabled ? "disabled" : ""}>
+        <span class="ck">${it.checked ? sf("checkmark", 11) : ""}</span><span>${esc(it.title)}</span>${it.key ? `<kbd>${it.key}</kbd>` : ""}${it.submenu ? sf("chevron.right", 10, "dim") : ""}</button>`).join("");
+    menu.hidden = false;
+    const box = this.root.getBoundingClientRect();
+    const scale = box.width / this.root.offsetWidth;
+    let x, y;
+    if (anchor instanceof Element) {
+      const r = anchor.getBoundingClientRect();
+      x = (r.right - box.left) / scale; y = (r.bottom - box.top) / scale + 4;
+      menu.style.left = "0px"; menu.style.top = "0px";
+      x -= menu.offsetWidth;
+    } else {
+      x = (anchor.x - box.left) / scale; y = (anchor.y - box.top) / scale;
+    }
+    x = Math.max(8, Math.min(x, this.root.offsetWidth - menu.offsetWidth - 8));
+    if (y + menu.offsetHeight > this.root.offsetHeight - 8) y = Math.max(8, (anchor instanceof Element ? (anchor.getBoundingClientRect().top - box.top) / scale - 4 : y) - menu.offsetHeight);
+    menu.style.left = x + "px";
+    menu.style.top = y + "px";
+    menu.querySelector(".mi:not([disabled])")?.focus({ preventScroll: true });
+    menu.onkeydown = (e) => {
+      const list = [...menu.querySelectorAll(".mi:not([disabled])")];
+      const i = list.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length].focus() }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.closeMenu(); anchor instanceof Element && anchor.focus() }
+      else if (e.key === "Tab") this.closeMenu();
+    };
+    this.menuAnchor = anchor;
+  }
+  closeMenu() { const m = this.$(".bp-menu"); if (m && !m.hidden) { m.hidden = true; m.innerHTML = "" } }
+  menuChoice({ index }) {
+    const it = this.menuItems[Number(index)];
+    this.closeMenu();
+    it?.run?.();
+  }
+  filterMenu(anchor) {
+    const s = this.state;
+    const origins = ["Codex", "Claude Code", "Terminal", "Finder", "macOS"].map((o) => [o, this.visibleJobs.filter((j) => j.origin === o).length]).filter(([, n]) => n);
+    const items = [];
+    if (s.page !== "previews") {
+      items.push({ header: "Sort by" }, ...["Memory", "CPU", "Name"].map((k) => ({ title: k, checked: s.sort === k, run: () => this.set({ sort: k }) })), "-");
+    }
+    items.push({ header: "Started by" }, { title: "Everyone", checked: !s.filter, run: () => this.set({ filter: null }) },
+      ...origins.map(([o, n]) => ({ title: `${o}  ${n}`, checked: s.filter === o, run: () => this.set({ filter: o }) })));
+    this.openMenu(items, anchor);
+  }
+  settingsMenu(anchor) {
+    const s = this.state;
+    this.openMenu([
+      { title: "Bollard 4.0.1 · Sample workspace", disabled: true },
+      { title: "17 processes · 9 ms", disabled: true },
+      { title: "Refresh", key: "⌘R", run: () => { this.tick(); this.notice("Refreshed the sample workspace.") } },
+      { title: "Copy a Free Port", run: () => this.copy("5174", "Copied available port 5174.") },
+      "-",
+      { title: "Review Shown Servers…", disabled: !["activity", "projects"].includes(s.page), run: () => this.confirm(this.visibleJobs.filter((j) => j.lane === "Servers"), false) },
+      "-",
+      { title: "Show System Graphs", checked: true, disabled: true },
+      { title: "Show Recent Project Screenshots", checked: s.captures, run: () => this.set({ captures: !s.captures }) },
+      { title: "Light Appearance", checked: s.light, run: () => { this.set({ light: !s.light }); this.dispatchEvent(new Event("appearance")) } },
+      "-",
+      { title: "Copy MCP Setup for Claude Code", run: () => this.copy("claude mcp add -s user bollard -- /Applications/Bollard.app/Contents/MacOS/Bollard --mcp", "MCP command copied. Paste it in a terminal.") },
+      { title: "Reset Sample Workspace", disabled: !s.stopped.size && !s.pinned.size, run: () => { s.stopped.clear(); s.pinned.clear(); s.marked.clear(); this.render(); this.notice("Sample jobs restored.") } },
+    ], anchor);
+  }
+  jobMenu(j, anchor) {
+    const site = j.site && sites[j.site];
+    const s = this.state;
+    const items = [];
+    if (site) items.push({ title: `Open localhost:${j.port}`, run: () => this.openSite(j.site, anchor instanceof Element ? anchor : null) }, { title: `Preview :${j.port} in WebKit`, run: () => this.openSite(j.site, anchor instanceof Element ? anchor : null) }, "-");
+    if (j.thread) items.push({ title: "Open Conversation in Codex", run: () => this.notice(`Opens “${threads.find((t) => t.id === j.thread).name}” in Codex on your Mac.`) }, "-");
+    items.push(
+      { title: s.pinned.has(j.id) ? "Unpin" : "Pin to Top", run: () => this.act("pin", { job: j.id }) },
+      { title: "Copy for Agent", run: () => this.copy(agentContext(j), "Copied context for your agent.") },
+      { title: "Copy Command", run: () => this.copy(j.command, "Copied the command.") },
+      { title: "Copy PID", run: () => this.copy(String(j.pid), `Copied PID ${j.pid}.`) });
+    if (!j.locked) items.push("-", { title: j.lane === "Apps" ? "Quit" : "Stop", run: () => { this.state.armed = j.id; this.state.cover ? this.renderCover() : this.render() } });
+    this.openMenu(items, anchor);
+  }
+  previewMenu({ id }, anchor) {
+    const item = [...shared, ...live, { id: "possible-relay", owner: "relay" }].find((x) => x.id === id);
+    const j = item.owner && byId[item.owner];
+    const items = [];
+    if (j && !item.image) items.push({ title: `Inspect ${j.name}`, run: () => this.openJob(j) });
+    if (item.image) items.push({ title: "Open in Preview", run: () => this.openImage({ src: item.image, title: item.address }, anchor) }, { title: "Copy Path", run: () => this.copy("/Users/demo/Pictures/Screenshots/Orbit/" + item.address, "Copied the path.") });
+    else {
+      const site = item.site || j.site;
+      items.push({ title: "Open in WebKit", run: () => this.openSite(site, anchor, { route: item.route, width: item.width }) },
+        { title: "Open in Safari", run: () => this.openSite(site, anchor, { safari: true, route: item.route }) },
+        { title: "Copy URL", run: () => this.copy(`http://${sites[site].host}${item.route || "/"}`, "Copied the URL.") });
+    }
+    if (id.startsWith("shared")) items.push("-", { title: "Remove from Previews", disabled: true });
+    this.openMenu(items, anchor);
+  }
+  projectMenu({ project }, anchor) {
+    const rows = this.visibleJobs.filter((j) => j.project === project && !j.locked);
+    this.openMenu([
+      { title: "Open in Finder", run: () => this.notice(`Opens /Users/demo/Projects/${project} in Finder on your Mac.`) },
+      { title: "Copy Directory", run: () => this.copy(`/Users/demo/Projects/${project}`, "Copied the folder path.") },
+      "-",
+      { title: `Review ${rows.length} Jobs…`, disabled: !rows.length, run: () => this.confirm(rows, false) },
+    ], anchor);
+  }
+
+  // MARK: Actions
+
+  openPort(j, el) {
+    if (j.site) this.openSite(j.site, el);
+    else this.copy(String(j.port), `Copied port ${j.port}.`);
+  }
+  openSite(site, from, options = {}) {
+    this.closeMenu();
+    this.dispatchEvent(new CustomEvent("open", { detail: { kind: "site", site, from: from instanceof Element ? from : null, ...options } }));
+  }
+  openImage({ src, title }, from) {
+    this.dispatchEvent(new CustomEvent("open", { detail: { kind: "image", images: [{ src, title }], from } }));
+  }
+  openGallery(index, from) {
+    const c = captures[index];
+    this.dispatchEvent(new CustomEvent("open", { detail: { kind: "image", project: c.project, images: c.files.map((src) => ({ src, title: src.split("/").pop().replace(".webp", ".png") })), from: from.querySelector(".shot") || from } }));
+  }
+  async copy(text, note) {
+    try { await navigator.clipboard.writeText(text); this.notice(note || "Copied.") }
+    catch { this.notice("Copy isn’t available here. Select the text instead.") }
+  }
+  notice(message) {
+    const el = this.$(".bp-notice");
+    el.innerHTML = `${sf("info.circle.fill", 13)}<span>${esc(message)}</span><button type="button" data-action="notice-close" aria-label="Dismiss">${sf("xmark.circle.fill", 13, "dim")}</button>`;
+    el.classList.toggle("raised", !!this.state.cover);
+    el.classList.add("visible");
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => el.classList.remove("visible"), 4000);
+  }
+
+  // MARK: Live readings
+
+  startTicking() {
+    this.visible = true;
+    new IntersectionObserver(([e]) => { this.visible = e.isIntersecting }).observe(this.root);
+    this.timer = setInterval(() => {
+      if (!this.visible || document.hidden || reduced.matches) return;
+      this.tick();
+    }, 2000);
+  }
+  tick() {
+    const n = ++this.state.tick;
+    const pick = (series, base) => base[(n + series.length) % base.length];
+    this.samples.cpu.push(Math.max(8, Math.min(80, pick(this.samples.cpu, cpuSeries) + (Math.random() * 8 - 4))));
+    this.samples.memory.push(+(13.2 + Math.random() * 0.5).toFixed(2));
+    this.samples.traffic.push(Math.max(1, pick(this.samples.traffic, traffic) * (0.7 + Math.random() * 0.6)));
+    for (const k of ["cpu", "memory", "traffic"]) this.samples[k].shift();
+    if (this.state.page !== "previews") this.renderVitals();
+  }
+}
+
+// MARK: Helpers
+
+// Mirrors Workload.jobTitle: agents keep their session name, a job named after its kind keeps its own name.
+function jobTitle(j) { return j.lane === "Agents" || j.job === j.kind ? j.name : j.job }
+function compact(bytes) {
+  if (bytes >= 1e6) return (bytes / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  if (bytes >= 1e3) return Math.round(bytes / 1e3) + "K";
+  return Math.round(bytes) + "";
+}
+function trace(svg, values, floor) {
+  const w = svg.clientWidth || svg.getBoundingClientRect().width;
+  const h = svg.clientHeight || 22;
+  if (!w || !values.length) return;
+  const top = Math.max(floor, ...values);
+  const right = w - 3;
+  const spacing = (right - 1) / Math.max(1, values.length - 1);
+  const pts = values.map((v, i) => [right - (values.length - 1 - i) * spacing, 3 + (h - 7) * (1 - Math.min(1, Math.max(v, 0) / top))]);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
+  const [ex, ey] = pts.at(-1);
+  const id = "g" + Math.random().toString(36).slice(2, 8);
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.innerHTML = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".35"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line}L${ex.toFixed(1)} ${h}L${pts[0][0].toFixed(1)} ${h}Z" fill="url(#${id})"/>
+    <path d="${line}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="2.2" fill="currentColor"/>`;
+}
+function agentContext(j) {
+  return `Bollard job: ${j.name}\nKind: ${j.kind}\nPID: ${j.pid}\nStarted by: ${j.origin}\nFolder: /Users/demo/Projects/${j.project}\n${j.port ? `URL: http://localhost:${j.port}\n` : ""}Command: ${j.command}`;
+}
+const agentInstructions = "When a UI is ready to see, keep the local preview running and share the exact localhost URL in Bollard. For headless tests, share a PNG screenshot too. Use share_preview if available, or run:\n/Applications/Bollard.app/Contents/MacOS/Bollard --preview \"http://localhost:3000/the-page\" \"Project · page\"\n/Applications/Bollard.app/Contents/MacOS/Bollard --preview \"/absolute/path/to/screenshot.png\" \"Project · screenshot\"\nReplace the examples with the real address, path and title. Omit credentials and private query parameters.";
+
+window.BollardPanel = Panel;
+window.BollardSites = sites;
+})();

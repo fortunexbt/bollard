@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Notebook · Component library</title>
+<style>
+:root {
+  --shell: #f4f5f7; --panel: #fff; --text: #1d2330; --soft: #5b6372; --faint: #626977; --line: #1d23301a;
+  --sel: #0f766e; --sel-soft: #e3f3f1;
+  --paper: #fffdf6; --ink: #24211c; --ink-soft: #6b655a; --mari: #e39b0b; --mari-soft: #fdf1d6; --sage: #4f7a5a; --rose: #c2525a; --sky: #3f74b5;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--text); background: var(--shell); font: 450 13px/1.45 var(--sans); -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+html, body { height: 100% }
+body { margin: 0; display: grid; grid-template-columns: 250px 1fr; overflow: hidden }
+h1, h2, h3, p { margin: 0 }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; border-radius: 4px }
+svg.i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
+
+/* Sidebar */
+.side { display: flex; flex-direction: column; min-height: 0; padding: 14px 10px; gap: 12px; background: var(--shell) }
+.head { display: flex; align-items: center; gap: 9px; padding: 2px 6px; font-weight: 700; font-size: 15px; letter-spacing: -.02em }
+.head .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--ink); display: grid; place-items: center; color: var(--mari) }
+.head .mark svg { width: 13px; height: 13px; stroke-width: 2 }
+.head small { margin-left: auto; font: 500 11px var(--mono); color: var(--faint) }
+.search { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); color: var(--faint) }
+.search input { border: 0; outline: 0; background: none; font: inherit; color: var(--text); width: 100%; min-width: 0 }
+.search kbd { font: 500 10.5px var(--mono); padding: 1px 5px; border-radius: 4px; box-shadow: 0 0 0 1px var(--line) }
+.tree { overflow: auto; flex: 1; padding-bottom: 20px }
+.group { font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); padding: 14px 8px 6px }
+.comp { display: flex; align-items: center; gap: 7px; padding: 5px 8px; font-weight: 560; color: var(--text) }
+.comp svg { color: var(--sky) }
+.story { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; padding: 5px 8px 5px 30px; border-radius: 6px; color: var(--soft) }
+.story svg { color: var(--sage) }
+.story:hover { background: #1d23300a; color: var(--text) }
+.story[aria-current] { background: var(--sel); color: #fff; font-weight: 560 }
+.story[aria-current] svg { color: #fff }
+.story.doc svg { color: var(--mari) }
+.story[hidden] { display: none }
+
+/* Main */
+.main { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; margin: 8px 8px 8px 0; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 1px 3px #1d23300d; overflow: hidden }
+.tools { display: flex; align-items: center; gap: 2px; padding: 0 8px; height: 40px; border-bottom: 1px solid var(--line) }
+.tab { height: 40px; padding: 0 10px; font-weight: 560; color: var(--soft); box-shadow: inset 0 -2px 0 transparent }
+.tab[aria-selected=true] { color: var(--sel); box-shadow: inset 0 -2px 0 var(--sel) }
+.sep { width: 1px; height: 18px; background: var(--line); margin: 0 6px }
+.tb { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--soft) }
+.tb:hover { background: #1d23300d; color: var(--text) }
+.tb[aria-pressed=true] { color: var(--sel); background: var(--sel-soft) }
+.menu { display: none }
+.spacer { flex: 1 }
+.crumb { font: 500 11.5px var(--mono); color: var(--faint); padding-right: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.canvas { overflow: auto; display: grid; place-items: center; padding: 40px 24px; background: var(--paper); transition: background .2s }
+.canvas.grid { background: var(--paper) linear-gradient(#24211c0d 1px, transparent 1px) 0 0/16px 16px, linear-gradient(90deg, #24211c0d 1px, transparent 1px) 0 0/16px 16px }
+.canvas.dark { background: #1f1c18 }
+.stage { width: 100%; display: grid; place-items: center; transform-origin: center; transition: transform .25s cubic-bezier(.21,.76,.18,1); max-width: 100% }
+.docs { overflow: auto; padding: 32px clamp(20px, 5vw, 56px); display: none }
+.docs h1 { font-size: 28px; letter-spacing: -.03em } .docs p { color: var(--soft); margin: 8px 0 20px; max-width: 60ch; font-size: 14px }
+.docs .preview { border-radius: 8px; box-shadow: 0 0 0 1px var(--line); padding: 32px; display: grid; place-items: center; background: var(--paper) }
+.panel { border-top: 1px solid var(--line); max-height: 34vh; overflow: auto }
+.ptabs { display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel) }
+.ptabs span { padding: 9px 8px; font-weight: 560; color: var(--soft) }
+.ptabs span:first-child { color: var(--sel); box-shadow: inset 0 -2px 0 var(--sel) }
+.ptabs em { font-style: normal; font: 500 10.5px var(--mono); padding: 0 5px; border-radius: 99px; background: var(--sel-soft); color: var(--sel); margin-left: 4px }
+table { width: 100%; border-collapse: collapse }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font-size: 11px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .06em }
+td:first-child { font: 600 12px var(--mono) } td small { color: var(--faint); display: block; font-family: var(--mono); font-size: 11px; margin-top: 2px }
+.ctl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); font: 500 12px var(--mono); color: var(--text); background: var(--panel) }
+.sw { display: inline-block; vertical-align: middle; width: 26px; height: 15px; border-radius: 99px; background: #c9ced6; position: relative } .sw.on { background: var(--sel) }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: left .2s } .sw.on::after { left: 13px }
+
+/* Notebook design system: the components under test */
+.n { font-family: var(--sans); color: var(--ink) }
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 10px; font: 600 14px/1 var(--sans); letter-spacing: -.01em }
+.btn.primary { background: var(--ink); color: var(--paper); box-shadow: 0 1px 0 #ffffff26 inset, 0 2px 6px -2px #24211c66 }
+.btn.secondary { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px #24211c2e, 0 1px 2px #24211c14 }
+.btn.ghost { color: var(--ink) } .btn.ghost:hover { background: #24211c0d }
+.btn.sm { height: 30px; padding: 0 12px; font-size: 13px; border-radius: 8px }
+.btn .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fffdf655; border-top-color: var(--paper); animation: spin .8s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: center }
+.tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 99px; font: 600 12px/1.4 var(--sans); background: var(--mari-soft); color: #8a5a00 }
+.tag i { width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.tag.sage { background: #e7f0e9; color: #35583e } .tag.rose { background: #f8e4e5; color: #9a3940 } .tag.sky { background: #e3ecf7; color: #2c5a90 } .tag.plain { background: #24211c0f; color: var(--ink-soft) }
+.ncard { width: min(320px, 100%); background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 0 0 1px #24211c14, 0 8px 24px -12px #24211c33; text-align: left }
+.ncard header { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--ink-soft); font-size: 12px }
+.ncard h3 { font-size: 17px; letter-spacing: -.02em; margin: 10px 0 6px; line-height: 1.25 }
+.ncard p { color: var(--ink-soft); font-size: 13.5px; line-height: 1.5 }
+.ncard footer { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap }
+.ncard.pinned { box-shadow: 0 0 0 1.5px var(--mari), 0 8px 24px -12px #24211c33 }
+.pin { color: var(--mari) }
+.editor { width: min(560px, 100%); background: #fff; border-radius: 14px; box-shadow: 0 0 0 1px #24211c14, 0 18px 40px -20px #24211c40; overflow: hidden; text-align: left }
+.ebar { display: flex; gap: 2px; padding: 8px 10px; border-bottom: 1px solid #24211c12; align-items: center; color: var(--ink-soft); flex-wrap: wrap }
+.ebar b { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; font-size: 13px }
+.ebar b.on { background: #24211c0f; color: var(--ink) }
+.ebar .sep { background: #24211c14 }
+.ebar small { margin-left: auto; font-size: 11.5px }
+.ebody { padding: 22px 24px 26px; font-size: 15px; line-height: 1.6 }
+.ebody h2 { font-size: 22px; letter-spacing: -.025em; line-height: 1.2; margin-bottom: 4px }
+.ebody .meta { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap }
+.ebody p { margin-bottom: 10px } .ebody mark { background: var(--mari-soft); color: inherit; padding: 0 2px; border-radius: 3px }
+.ebody ul { margin: 0; padding: 0; list-style: none }
+.ebody li { display: flex; gap: 10px; align-items: center; padding: 3px 0 }
+.ebody li i { width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px #24211c40; flex-shrink: 0 }
+.ebody li.done i { background: var(--sage); box-shadow: none; position: relative } .ebody li.done i::after { content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) }
+.ebody li.done span { color: var(--ink-soft); text-decoration: line-through }
+.caret { display: inline-block; width: 1.5px; height: 1.1em; background: var(--mari); vertical-align: -3px; animation: blink 1s steps(2) infinite }
+@keyframes blink { 50% { opacity: 0 } }
+.ebody .ph { color: #a39d91 }
+.av { display: flex } .av span { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 650 13px var(--sans); box-shadow: 0 0 0 3px var(--paper); margin-left: -8px }
+.av span:first-child { margin-left: 0 }
+.swatches { display: grid; grid-template-columns: repeat(4, minmax(90px, 1fr)); gap: 14px; width: min(560px, 100%) }
+.swatches div { border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px #24211c14; background: #fff }
+.swatches div > i { display: block; height: 64px }
+.swatches p { padding: 8px 10px; font-size: 12px; font-weight: 600 } .swatches small { display: block; font: 500 11px var(--mono); color: var(--ink-soft) }
+.scale { width: min(560px, 100%); text-align: left }
+.scale div { display: flex; align-items: baseline; gap: 18px; padding: 10px 0; border-bottom: 1px solid #24211c12 }
+.scale small { width: 70px; flex-shrink: 0; font: 500 11px var(--mono); color: var(--ink-soft) }
+.list { width: min(380px, 100%); display: grid; gap: 10px }
+.dark .ncard, .dark .editor { box-shadow: 0 0 0 1px #ffffff1a }
+
+.scrim { display: none }
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr }
+  .side { position: fixed; z-index: 10; inset: 0 auto 0 0; width: 280px; transform: translateX(-100%); transition: transform .3s cubic-bezier(.21,.76,.18,1); box-shadow: 0 0 40px #1d233033 }
+  body.open .side { transform: none }
+  body.open .scrim { display: block; position: fixed; inset: 0; z-index: 9; background: #1d233040 }
+  .main { margin: 0; border-radius: 0 }
+  .menu { display: grid }
+  .tools .hide-s { display: none }
+  .canvas { padding: 28px 16px }
+  .panel { max-height: 30vh }
+  td:nth-child(2), th:nth-child(2), .crumb { display: none }
+  .swatches { grid-template-columns: repeat(2, 1fr) }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
+}
+</style>
+</head>
+<body>
+<nav class="side" aria-label="Stories">
+  <div class="head"><span class="mark"><svg class="i" viewBox="0 0 16 16"><path d="M4 2.5h7.5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4zM4 2.5v11M6.5 6h4"/></svg></span>Notebook<small>v2.3.0</small></div>
+  <label class="search"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><input id="q" type="search" placeholder="Find components" aria-label="Find components"><kbd>/</kbd></label>
+  <div class="tree" id="tree"></div>
+</nav>
+<div class="scrim" id="scrim"></div>
+<section class="main">
+  <div class="tools">
+    <button class="tb menu" type="button" id="menu" aria-label="Show stories"><svg class="i" viewBox="0 0 16 16"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></button>
+    <button class="tab" type="button" role="tab" aria-selected="true" data-tab="canvas">Canvas</button>
+    <button class="tab" type="button" role="tab" aria-selected="false" data-tab="docs">Docs</button>
+    <span class="sep"></span>
+    <button class="tb hide-s" type="button" data-z="1.1" aria-label="Zoom in"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14M5 7h4M7 5v4"/></svg></button>
+    <button class="tb hide-s" type="button" data-z=".9" aria-label="Zoom out"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14M5 7h4"/></svg></button>
+    <button class="tb hide-s" type="button" data-z="0" aria-label="Reset zoom"><svg class="i" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5"/></svg></button>
+    <span class="sep hide-s"></span>
+    <button class="tb" type="button" id="bg" aria-pressed="false" aria-label="Dark background"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11" /><path d="M8 4a4 4 0 0 1 0 8z" fill="currentColor"/></svg></button>
+    <button class="tb" type="button" id="gridb" aria-pressed="false" aria-label="Show grid"><svg class="i" viewBox="0 0 16 16"><path d="M2.5 6h11M2.5 10h11M6 2.5v11M10 2.5v11"/></svg></button>
+    <span class="spacer"></span>
+    <span class="crumb" id="crumb"></span>
+  </div>
+  <div class="canvas" id="canvas"><div class="stage" id="stage"></div></div>
+  <div class="docs" id="docs"></div>
+  <div class="panel" id="panel"></div>
+</section>
+
+<script>
+const ic = {
+  comp: '<svg class="i" viewBox="0 0 16 16"><path d="M8 2l5.5 3v6L8 14l-5.5-3V5z"/></svg>',
+  story: '<svg class="i" viewBox="0 0 16 16"><path d="M5 2.5h6.5v11L8.2 11 5 13.5z"/></svg>',
+  doc: '<svg class="i" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg>'
+};
+const T = (c, s, d = "plain") => `<span class="tag ${d}"><i></i>${s}</span>`;
+const editorBar = '<div class="ebar"><b class="on">B</b><b><i>I</i></b><b><u>U</u></b><span class="sep"></span><b>H</b><b>☰</b><b>☑</b><small>Saved · just now</small></div>';
+const S = {
+  "colors": { g: "Foundations", c: "Colors", n: "Palette", doc: 1, desc: "Warm paper surfaces, a soft-black ink and one marigold accent. Status colours are reserved for tags.",
+    r: () => `<div class="swatches n">${[["Paper", "#fffdf6"], ["Ink", "#24211c"], ["Marigold", "#e39b0b"], ["Sage", "#4f7a5a"], ["Rose", "#c2525a"], ["Sky", "#3f74b5"], ["Ink soft", "#6b655a"], ["Marigold soft", "#fdf1d6"]].map(([n, h]) => `<div><i style="background:${h}"></i><p>${n}<small>${h}</small></p></div>`).join("")}</div>`, a: [] },
+  "type": { g: "Foundations", c: "Typography", n: "Scale", doc: 1, desc: "A five-step scale on the system font. Headings tighten tracking as they grow.",
+    r: () => `<div class="scale n">${[["display/28", 28, 700, "Weekly review"], ["title/22", 22, 680, "Kitchen renovation"], ["body/15", 15, 450, "Call the tiler before Friday."], ["meta/13", 13, 500, "Edited 4 minutes ago"], ["label/12", 12, 600, "PINNED · 3 NOTES"]].map(([k, s, w, t]) => `<div><small>${k}</small><span style="font-size:${s}px;font-weight:${w};letter-spacing:${s > 20 ? "-.03em" : "0"}">${t}</span></div>`).join("")}</div>`, a: [] },
+  "button--primary": { g: "Components", c: "Button", n: "Primary", desc: "Use one primary button per view for the main action.",
+    r: () => `<div class="row n"><button class="btn primary">New note</button><button class="btn primary sm">Save</button></div>`,
+    a: [["label", "string", '"New note"'], ["variant", "primary | secondary | ghost", "primary"], ["size", "md | sm", "md"], ["loading", "boolean", false]] },
+  "button--secondary": { g: "Components", c: "Button", n: "Secondary", desc: "For actions that sit beside a primary.",
+    r: () => `<div class="row n"><button class="btn secondary">Share</button><button class="btn secondary">Export as PDF</button></div>`,
+    a: [["label", "string", '"Share"'], ["variant", "primary | secondary | ghost", "secondary"], ["size", "md | sm", "md"], ["loading", "boolean", false]] },
+  "button--ghost": { g: "Components", c: "Button", n: "Ghost", desc: "Low-emphasis actions in toolbars and menus.",
+    r: () => `<div class="row n"><button class="btn ghost">Cancel</button><button class="btn ghost sm">Move to…</button></div>`,
+    a: [["label", "string", '"Cancel"'], ["variant", "primary | secondary | ghost", "ghost"], ["size", "md | sm", "md"], ["loading", "boolean", false]] },
+  "button--loading": { g: "Components", c: "Button", n: "Loading", desc: "Keeps its width while the action is pending.",
+    r: () => `<div class="row n"><button class="btn primary"><span class="spin"></span>Syncing</button></div>`,
+    a: [["label", "string", '"Syncing"'], ["variant", "primary | secondary | ghost", "primary"], ["size", "md | sm", "md"], ["loading", "boolean", true]] },
+  "card--default": { g: "Components", c: "Card", n: "Default", desc: "A note preview in lists and search results.",
+    r: () => `<article class="ncard n"><header><span>Tue, Dec 8</span>${T(0, "Home", "sage")}</header><h3>Kitchen renovation</h3><p>Tiles arrive the 14th. Ask Marco about moving the outlet left of the sink before the backsplash goes on.</p><footer>${T(0, "3 tasks")}${T(0, "2 photos")}</footer></article>`,
+    a: [["title", "string", '"Kitchen renovation"'], ["excerpt", "string", "…"], ["pinned", "boolean", false], ["tags", "Tag[]", "[Home]"]] },
+  "card--pinned": { g: "Components", c: "Card", n: "Pinned", desc: "Pinned notes get a marigold ring and stay at the top.",
+    r: () => `<article class="ncard pinned n"><header><span class="pin">● Pinned</span>${T(0, "Work", "sky")}</header><h3>Q1 planning, open questions</h3><p>Hiring plan for design, whether the mobile beta ships before or after the sync rewrite.</p><footer>${T(0, "Due Fri", "rose")}${T(0, "5 comments")}</footer></article>`,
+    a: [["title", "string", '"Q1 planning…"'], ["excerpt", "string", "…"], ["pinned", "boolean", true], ["tags", "Tag[]", "[Work]"]] },
+  "tag--all": { g: "Components", c: "Tag", n: "All colors", desc: "Tags label notes by area or status.",
+    r: () => `<div class="row n">${T(0, "Ideas")}${T(0, "Home", "sage")}${T(0, "Work", "sky")}${T(0, "Urgent", "rose")}${T(0, "Archive", "plain")}</div>`,
+    a: [["label", "string", '"Ideas"'], ["color", "marigold | sage | sky | rose | plain", "marigold"]] },
+  "editor--content": { g: "Components", c: "NoteEditor", n: "With content", desc: "The main editing surface, with a formatting bar and autosave state.",
+    r: () => `<div class="editor n">${editorBar}<div class="ebody"><h2>Weekend in Lisbon</h2><div class="meta">${T(0, "Travel", "sky")}${T(0, "Shared with 2")}</div><p>Flights land Friday 18:40. Book the <mark>tram 28</mark> early or walk up to Graça.</p><ul><li class="done"><i></i><span>Reserve dinner at the place in Alfama</span></li><li class="done"><i></i><span>Check museum hours</span></li><li><i></i><span>Pack the film camera<span class="caret"></span></span></li></ul></div></div>`,
+    a: [["value", "Doc", "{…}"], ["readOnly", "boolean", false], ["toolbar", "boolean", true], ["saveState", "idle | saving | saved", "saved"]] },
+  "editor--empty": { g: "Components", c: "NoteEditor", n: "Empty", desc: "Placeholder shown for a new note.",
+    r: () => `<div class="editor n">${editorBar.replace("Saved · just now", "New note")}<div class="ebody"><h2 class="ph">Untitled</h2><p class="ph"><span class="caret"></span>Start writing, or type / for blocks</p></div></div>`,
+    a: [["value", "Doc", "null"], ["readOnly", "boolean", false], ["toolbar", "boolean", true], ["placeholder", "string", '"Start writing…"']] },
+  "avatar--group": { g: "Components", c: "Avatar", n: "Group", desc: "Collaborators on a shared note. Overflows into a count.",
+    r: () => `<div class="av n"><span style="background:#4f7a5a">AL</span><span style="background:#3f74b5">MR</span><span style="background:#c2525a">JS</span><span style="background:#24211c">+4</span></div>`,
+    a: [["people", "Person[]", "[…7]"], ["max", "number", 3], ["size", "sm | md", "md"]] },
+  "list--recent": { g: "Patterns", c: "NoteList", n: "Recent", desc: "Composes Card for the sidebar list.",
+    r: () => `<div class="list n">${S["card--pinned"].r()}${S["card--default"].r()}</div>`,
+    a: [["notes", "Note[]", "[…2]"], ["sort", "recent | title", "recent"]] }
+};
+const groups = [...new Set(Object.values(S).map(s => s.g))];
+document.getElementById("tree").innerHTML = groups.map(g => `<p class="group">${g}</p>` + [...new Set(Object.values(S).filter(s => s.g === g).map(s => s.c))].map(c =>
+  `<div data-c="${c}"><p class="comp">${ic.comp}${c}</p>${Object.entries(S).filter(([, s]) => s.c === c).map(([id, s]) => `<button type="button" class="story${s.doc ? " doc" : ""}" data-id="${id}">${s.doc ? ic.doc : ic.story}${s.n}</button>`).join("")}</div>`).join("")).join("");
+
+let cur, zoom = 1, tab = "canvas";
+const $ = id => document.getElementById(id);
+const ctl = v => typeof v === "boolean" ? `<span class="sw${v ? " on" : ""}"></span>` : `<span class="ctl">${v}</span>`;
+function select(id) {
+  if (!S[id]) id = "editor--content";
+  cur = id; const s = S[id];
+  document.querySelectorAll(".story").forEach(b => b.toggleAttribute("aria-current", b.dataset.id === id));
+  $("stage").innerHTML = s.r();
+  $("crumb").textContent = `${s.c.toLowerCase()}--${s.n.toLowerCase().replace(/ /g, "-")}`;
+  $("docs").innerHTML = `<h1>${s.c}</h1><p>${s.desc}</p><div class="preview">${s.r()}</div>`;
+  $("panel").innerHTML = `<div class="ptabs"><span>Controls<em>${s.a.length}</em></span><span>Actions</span><span>Accessibility</span></div>` +
+    (s.a.length ? `<table><thead><tr><th>Name</th><th>Type</th><th>Control</th></tr></thead><tbody>${s.a.map(([n, t, v]) => `<tr><td>${n}</td><td><small>${t}</small></td><td>${ctl(v)}</td></tr>`).join("")}</tbody></table>` : `<table><tbody><tr><td style="font-family:inherit;font-weight:450;color:var(--soft)">This story has no controls.</td></tr></tbody></table>`);
+  document.body.classList.remove("open");
+  document.title = `${s.c} / ${s.n} · Notebook`;
+}
+$("tree").addEventListener("click", e => { const b = e.target.closest(".story"); if (b) location.hash = "/story/" + b.dataset.id });
+addEventListener("hashchange", () => select(location.hash.replace("#/story/", "")));
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  tab = t.dataset.tab;
+  document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", x === t));
+  $("canvas").style.display = tab === "canvas" ? "" : "none";
+  $("docs").style.display = tab === "docs" ? "block" : "none";
+  $("panel").style.display = tab === "canvas" ? "" : "none";
+});
+document.querySelectorAll("[data-z]").forEach(b => b.onclick = () => {
+  const z = +b.dataset.z; zoom = z ? Math.min(2, Math.max(.5, zoom * z)) : 1;
+  $("stage").style.transform = `scale(${zoom})`;
+});
+const toggle = (btn, cls) => $(btn).onclick = function () { const on = this.getAttribute("aria-pressed") !== "true"; this.setAttribute("aria-pressed", on); $("canvas").classList.toggle(cls, on) };
+toggle("bg", "dark"); toggle("gridb", "grid");
+$("menu").onclick = () => document.body.classList.add("open");
+$("scrim").onclick = () => document.body.classList.remove("open");
+$("q").oninput = e => {
+  const q = e.target.value.toLowerCase();
+  document.querySelectorAll("[data-c]").forEach(d => d.hidden = q && !d.dataset.c.toLowerCase().includes(q) && ![...d.querySelectorAll(".story")].some(b => b.textContent.toLowerCase().includes(q)));
+};
+addEventListener("keydown", e => { if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus() } });
+select(location.hash.replace("#/story/", ""));
+</script>
+<script>(()=>{const report=()=>{if(parent!==window)parent.postMessage({type:"bollard-route",path:location.hash.replace(/^#/,"")||"/"},"*")};addEventListener("hashchange",report);report()})()</script>
+</body>
+</html>

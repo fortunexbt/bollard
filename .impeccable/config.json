@@ -1,0 +1,62 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "site/demo/atlas/index.html"
+        ],
+        "createdAt": "2026-12-12T18:10:40.418Z",
+        "reason": "Atlas is a fictional print studio sample site; the paper ground is its art direction and matches the committed screenshots"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "site/demo/atlas/index.html"
+        ],
+        "createdAt": "2026-12-12T18:10:40.445Z",
+        "reason": "Warm drop shadow under a book cover on a light page, not a glow"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/demo/atlas/index.html"
+        ],
+        "createdAt": "2026-12-12T18:10:40.466Z",
+        "reason": "Flagged boxes are a book-cover illustration and a full-bleed image lightbox"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "site/demo/relay/index.html"
+        ],
+        "createdAt": "2026-12-12T18:10:40.489Z",
+        "reason": "The dot marks a genuinely live event stream that appends entries"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/demo/notebook/index.html"
+        ],
+        "createdAt": "2026-12-12T18:10:46.547Z",
+        "reason": "Editor toolbar buttons fill the 40px bar by design, like the app toolbars they imitate"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/demo/orbit/index.html"
+        ],
+        "createdAt": "2026-12-12T18:10:46.568Z",
+        "reason": "Checkout step labels sit under their progress bar, which is a pseudo-element, not a border"
+      }
+    ]
+  }
+}
