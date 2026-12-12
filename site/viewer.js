@@ -120,9 +120,9 @@ class Viewer {
     const from = this.source?.isConnected ? this.fromRect : null;
     const to = this.win.getBoundingClientRect();
     const anim = this.win.animate(from ? [
-      { transform: "none", opacity: 1, borderRadius: getComputedStyle(this.win).borderRadius },
+      { transform: "none", opacity: 1 },
       { opacity: 1, offset: 0.65 },
-      { transform: this.flip(from, to), opacity: 0, borderRadius: this.radius(from, to) },
+      { transform: this.flip(from, to), opacity: 0 },
     ] : [{ transform: "none", opacity: 1 }, { transform: "scale(.96)", opacity: 0 }], { duration: 300, easing: spring });
     anim.onfinish = finish;
   }
@@ -132,11 +132,6 @@ class Viewer {
     const r = s.getBoundingClientRect();
     if (r.width < 2 || r.bottom < 0 || r.top > innerHeight) return null;
     return r;
-  }
-  // A radius that reads as the source's own corners once the scale is applied.
-  radius(from, to) {
-    const r = parseFloat(getComputedStyle(this.source).borderRadius) || 10;
-    return `${r * to.width / from.width}px / ${r * to.height / from.height}px`;
   }
   flip(from, to) {
     const sx = from.width / to.width;
@@ -152,9 +147,9 @@ class Viewer {
     const to = this.win.getBoundingClientRect();
     if (!from) { this.win.animate([{ transform: "scale(.96)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: spring }); return }
     this.win.animate([
-      { transform: this.flip(from, to), opacity: 0, borderRadius: this.radius(from, to) },
+      { transform: this.flip(from, to), opacity: 0 },
       { opacity: 1, offset: 0.28 },
-      { transform: "none", opacity: 1, borderRadius: getComputedStyle(this.win).borderRadius },
+      { transform: "none", opacity: 1 },
     ], { duration: 440, easing: spring });
   }
 

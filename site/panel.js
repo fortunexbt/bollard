@@ -227,7 +227,7 @@ class Panel extends EventTarget {
     });
     this.$(".bp-pagebar").addEventListener("pointerleave", () => this.tabs.forEach((t) => t.classList.remove("hover")));
     // Native panels show tooltips; touch has none, so long titles stay in title attributes only.
-    new ResizeObserver(() => this.drawTraces()).observe(this.$(".bp-vitals"));
+    new ResizeObserver(() => { traceSizes = new WeakMap(); this.drawTraces() }).observe(this.$(".bp-vitals"));
   }
 
   keys(e) {
@@ -373,12 +373,29 @@ class Panel extends EventTarget {
         <span class="val">${display}</span>
         <svg class="trace" data-trace="${metric}" aria-hidden="true"></svg>
       </button>`;
-    this.$(".bp-vitals").innerHTML =
-      meter("cpu", "cpu", "blue", "CPU", `<b>${cpu.toFixed(0)}</b><small>%</small>`, "All cores combined. Show the busiest workloads.") +
-      `<span class="bp-vdiv"></span>` +
-      meter("memory", "memorychip", "purple", "Memory", `<b>${mem.toFixed(1)}</b><small>GB</small>`, "Used of 16 GB. Normal memory pressure. Show the largest workloads.") +
-      `<span class="bp-vdiv"></span>` +
-      meter("network", "arrow.up.arrow.down", "teal", "Network", `<span class="rate">${sf("arrow.down", 10, "dim")}${compact(t * 240000)}</span><span class="rate">${sf("arrow.up", 10, "dim")}${compact(t * 32000)}</span>`, "Download and upload in bytes per second. Graph shows their sum. Show listening ports.");
+    const values = {
+      cpu: `<b>${cpu.toFixed(0)}</b><small>%</small>`,
+      memory: `<b>${mem.toFixed(1)}</b><small>GB</small>`,
+      network: `<span class="rate">${sf("arrow.down", 10, "dim")}${compact(t * 240000)}</span><span class="rate">${sf("arrow.up", 10, "dim")}${compact(t * 32000)}</span>`,
+    };
+    const vitals = this.$(".bp-vitals");
+    // Built once; each tick only rewrites the readings and graphs, so focus and hover survive it.
+    if (!vitals.firstChild) {
+      vitals.innerHTML =
+        meter("cpu", "cpu", "blue", "CPU", values.cpu, "All cores combined. Show the busiest workloads.") +
+        `<span class="bp-vdiv"></span>` +
+        meter("memory", "memorychip", "purple", "Memory", values.memory, "Used of 16 GB. Normal memory pressure. Show the largest workloads.") +
+        `<span class="bp-vdiv"></span>` +
+        meter("network", "arrow.up.arrow.down", "teal", "Network", values.network, "Download and upload in bytes per second. Graph shows their sum. Show listening ports.");
+    } else {
+      for (const button of vitals.querySelectorAll(".bp-meter")) {
+        const metric = button.dataset.metric;
+        button.classList.toggle("on", s.metric === metric);
+        button.setAttribute("aria-pressed", s.metric === metric);
+        const val = button.querySelector(".val");
+        if (val.innerHTML !== values[metric]) val.innerHTML = values[metric];
+      }
+    }
     this.drawTraces();
   }
   drawTraces() {
@@ -991,9 +1008,15 @@ function compact(bytes) {
   if (bytes >= 1e3) return Math.round(bytes / 1e3) + "K";
   return Math.round(bytes) + "";
 }
+// Graph sizes are read once per resize and the SVG is built once; later ticks only move its points.
+let traceSizes = new WeakMap();
 function trace(svg, values, floor) {
-  const w = svg.clientWidth || svg.getBoundingClientRect().width;
-  const h = svg.clientHeight || 22;
+  let size = traceSizes.get(svg);
+  if (!size) {
+    size = [svg.clientWidth || svg.getBoundingClientRect().width, svg.clientHeight || 22];
+    if (size[0]) traceSizes.set(svg, size);
+  }
+  const [w, h] = size;
   if (!w || !values.length) return;
   const top = Math.max(floor, ...values);
   const right = w - 3;
@@ -1001,12 +1024,18 @@ function trace(svg, values, floor) {
   const pts = values.map((v, i) => [right - (values.length - 1 - i) * spacing, 3 + (h - 7) * (1 - Math.min(1, Math.max(v, 0) / top))]);
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
   const [ex, ey] = pts.at(-1);
-  const id = "g" + Math.random().toString(36).slice(2, 8);
+  if (!svg.firstChild) {
+    const id = "g" + Math.random().toString(36).slice(2, 8);
+    svg.innerHTML = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".35"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+      <path fill="url(#${id})"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle r="2.2" fill="currentColor"/>`;
+  }
+  const [area, stroke] = svg.querySelectorAll("path");
+  const dot = svg.querySelector("circle");
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  svg.innerHTML = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".35"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
-    <path d="${line}L${ex.toFixed(1)} ${h}L${pts[0][0].toFixed(1)} ${h}Z" fill="url(#${id})"/>
-    <path d="${line}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="2.2" fill="currentColor"/>`;
+  area.setAttribute("d", `${line}L${ex.toFixed(1)} ${h}L${pts[0][0].toFixed(1)} ${h}Z`);
+  stroke.setAttribute("d", line);
+  dot.setAttribute("cx", ex.toFixed(1));
+  dot.setAttribute("cy", ey.toFixed(1));
 }
 function agentContext(j) {
   return `Bollard job: ${j.name}\nKind: ${j.kind}\nPID: ${j.pid}\nStarted by: ${j.origin}\nFolder: /Users/demo/Projects/${j.project}\n${j.port ? `URL: http://localhost:${j.port}\n` : ""}Command: ${j.command}`;

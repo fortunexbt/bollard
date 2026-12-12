@@ -358,6 +358,7 @@
 .pv-loading { position: absolute; inset: 0; background: white; display: grid; place-items: center; transition: opacity .2s .05s }
 .pv-loading::after { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgb(0 0 0 / 10%); border-top-color: rgb(0 0 0 / 45%); animation: pv-spin .8s linear infinite }
 .pv-window.loaded .pv-loading { opacity: 0; pointer-events: none }
+.pv-window.loaded .pv-loading::after { animation: none }
 @keyframes pv-spin { to { transform: rotate(1turn) } }
 .pv.image .pv-frame { display: none }
 .pv:not(.image) .pv-photo, .pv:not(.image) .pv-thumbs { display: none }
@@ -429,8 +430,9 @@
 .pv.shown .pv-return { opacity: 1; transform: translate(-50%, 0); transition-delay: .12s }
 .pv-return:hover { background: rgb(10 30 48 / 78%) }
 .pv-return kbd { font: 500 11px/1 -apple-system, system-ui, sans-serif; padding: 5px 7px; border-radius: 9px; background: rgb(255 255 255 / 16%) }
-.bp-host { transition: transform .3s cubic-bezier(.2,.9,.22,1), opacity .3s ease, filter .3s ease }
-.bp-host.receded { transform: scale(.94); opacity: .55 }
+/* Only scale: opacity below 1 on the host would switch off the panel's own backdrop blur. The dialog backdrop dims it. */
+.bp-host { transition: transform .3s cubic-bezier(.2,.9,.22,1) }
+.bp-host.receded { transform: scale(.94) }
 @media (hover: none) { .pv-return kbd { display: none } }
 @media (max-width: 700px), (max-height: 500px) {
   .pv-window { width: 100vw; height: 100dvh; margin: 0; border-radius: 0 }
@@ -444,6 +446,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bp-capsule, .bp-cover, .bp-main, .bp-notice, .bp-host, .pv-return, .pv::backdrop, .pv-frame.animate, .bp .chev { transition: none !important }
+  .pv-loading::after { animation-duration: 2.4s }
 }
 
 /* Slots on the page */
