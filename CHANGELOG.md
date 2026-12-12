@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.2.2 — 2026-12-13
+
+- With the panel closed, Bollard uses about a third of the CPU it did (0.4–0.6% instead of 1.3%) and holds a flat 33–35 MB instead of climbing past 100 MB. Menu bar readouts no longer redraw the hidden panel, and idle scans do less work.
+
 ## 4.2.1 — 2026-12-13
 
 - Resizing the panel redraws its rows in step with the edge, so ports, stop buttons and sizes no longer smear or stretch as it widens.
