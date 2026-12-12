@@ -68,6 +68,8 @@ final class MenuPanel: NSPanel {
   /// The screen and zoom the open panel was placed for.
   private var placed: (screen: CGRect, scale: Double)?
   var outsideMonitor: Any?
+  /// When the status item's ⋯ menu last closed, on the event clock.
+  private var menuClosedAt: TimeInterval = 0
   var keyMonitor: Any?
   var spaceObserver: NSObjectProtocol?
   let log = Logger(subsystem: "com.fortunexbt.bollard", category: "panel")
@@ -390,6 +392,9 @@ final class MenuPanel: NSPanel {
   /// Where the click came from: the status item that was clicked, or the menu bar's screen for the hotkey.
   var clickScreen: NSScreen? { item.button?.window?.screen ?? NSScreen.main }
   @objc func statusClick() {
+    // The click that dismisses the ⋯ menu also reaches the icon. It was pressed while the menu was
+    // still open, so it only closes the menu, as a second click on any menu bar item does.
+    if let event = NSApp.currentEvent, event.timestamp <= menuClosedAt { return }
     if NSApp.currentEvent?.type == .rightMouseDown {
       showOptionsMenu()
       return
@@ -402,6 +407,7 @@ final class MenuPanel: NSPanel {
     item.menu = menu
     item.button?.performClick(nil)
     item.menu = nil
+    menuClosedAt = ProcessInfo.processInfo.systemUptime
   }
   @objc func toggle() {
     // A panel left open on another Space or display is invisible here; treat it as closed and reopen
