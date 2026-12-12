@@ -95,8 +95,9 @@ h1 {
 .primary:hover { background: #153f63; transform: translateY(-2px); box-shadow: 0 9px 24px -8px #112e5366 }
 .secondary:hover { background: #ffffffa6; transform: translateY(-2px) }
 .primary:active, .secondary:active, button:active { transform: scale(.975) }
-.fineprint { color: #364f61; font-size: 13.5px; letter-spacing: -.012em; font-weight: 485 }
+.fineprint { color: #364f61; font-size: 13.5px; letter-spacing: -.012em; font-weight: 485; text-wrap: balance }
 .fineprint span { margin-inline: 3px }
+.fineprint strong { font-weight: 650; color: #14324a }
 .product { display: grid; justify-items: center; padding-right: 2% }
 /* The live panel is the product: native size (458 points) wherever the hero has room. */
 .app-shot { width: min(34vw, calc(var(--height) * .52), 458px); max-width: 100%; position: relative; touch-action: pan-y pinch-zoom }

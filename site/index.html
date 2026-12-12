@@ -65,7 +65,7 @@
           <a class="primary" data-download href="https://github.com/fortunexbt/bollard/releases/download/v4.0.2/Bollard-4.0.2.dmg"><svg class="icon"><use href="#apple"/></svg>Download for Mac</a>
           <a class="secondary" href="#install"><svg class="icon"><use href="#terminal"/></svg>Homebrew</a>
         </div>
-        <p class="fineprint">Free &amp; open source <span>·</span> v4.0.2 <span>·</span> Apple silicon, macOS 26+</p>
+        <p class="fineprint">Free&nbsp;&amp;&nbsp;open&nbsp;source&nbsp;<span>·</span> <strong>Zero&nbsp;dependencies</strong>&nbsp;<span>·</span> v4.0.2&nbsp;<span>·</span> Apple&nbsp;silicon,&nbsp;macOS&nbsp;26+</p>
       </div>
       <figure class="product" id="demo">
         <div class="app-shot">
@@ -112,7 +112,7 @@
   <section class="install wrap" id="install" aria-labelledby="install-heading">
     <div class="section-copy">
       <h2 id="install-heading">Get Bollard.</h2>
-      <p>Version 4.0.2 for Apple silicon and macOS 26 or later. Signed and notarized. Open the disk image, then drag Bollard to Applications.</p>
+      <p>Version 4.0.2 for Apple silicon and macOS 26 or later. Zero dependencies, signed and notarized. Open the disk image, then drag Bollard to Applications.</p>
       <a class="primary" data-download href="https://github.com/fortunexbt/bollard/releases/download/v4.0.2/Bollard-4.0.2.dmg"><svg class="icon"><use href="#apple"/></svg>Download for Mac</a>
     </div>
     <div class="brew">
@@ -143,6 +143,10 @@ brew install --cask fortunexbt/tap/bollard</pre>
       <details>
         <summary>What happens when I stop a job?</summary>
         <p>Bollard checks that the process still belongs to the job you picked, asks it to quit and reports anything left running. You can decide whether to force quit a survivor. Some services restart automatically under their own supervisor.</p>
+      </details>
+      <details>
+        <summary>What is Bollard built with?</summary>
+        <p>Swift and Apple’s own frameworks, and nothing else. No third-party packages, no Electron, no background helper and no telemetry SDK. It’s one 12&nbsp;MB download, and every line is on GitHub.</p>
       </details>
       <details>
         <summary>Does anything leave my Mac?</summary>
