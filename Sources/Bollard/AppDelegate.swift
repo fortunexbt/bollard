@@ -8,7 +8,9 @@ final class MenuPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
-  func configure(store: Store) {
+  private let glass = NSGlassEffectView()
+
+  func configure(store: Store, zoom: PanelZoom = PanelZoom()) {
     title = isPreview ? "Bollard Preview" : "Bollard"
     level = .popUpMenu
     isOpaque = false
@@ -19,19 +21,27 @@ final class MenuPanel: NSPanel {
     // The panel is a surface, not a control: interactive glass darkens the whole panel on every
     // press. The glass also paints faintly outside its corner radius, which gives a borderless
     // window a square shadow, so the layer is clipped to the same rounded shape.
-    let glass = NSGlassEffectView()
-    glass.cornerRadius = Theme.radius
     glass.wantsLayer = true
-    glass.layer?.cornerRadius = Theme.radius
     glass.layer?.cornerCurve = .continuous
     glass.layer?.masksToBounds = true
-    glass.contentView = NSHostingView(rootView: Panel(store: store))
+    round(zoom.applied)
+    // Only Bollard sizes the panel. By default a hosting view resizes its window to fit the
+    // SwiftUI content, so the panel would follow the list as rows come and go.
+    let host = NSHostingView(rootView: ZoomedPanel(store: store, zoom: zoom))
+    host.sizingOptions = []
+    glass.contentView = host
     contentView = glass
+  }
+  /// The glass corner follows the panel's scale, so the content's own corner lines up with it.
+  func round(_ scale: Double) {
+    glass.cornerRadius = Theme.radius * scale
+    glass.layer?.cornerRadius = Theme.radius * scale
   }
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
   let store = Store()
+  let zoom = PanelZoom(saves: true)
   let panel = MenuPanel(
     contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
     defer: false)
@@ -44,6 +54,8 @@ final class MenuPanel: NSPanel {
   var sampler: SystemSampler?
   private var lastSample: Date?
   var refreshInterval: TimeInterval?
+  /// The screen and zoom the open panel was placed for.
+  private var placed: (screen: CGRect, scale: Double)?
   var outsideMonitor: Any?
   var keyMonitor: Any?
   var spaceObserver: NSObjectProtocol?
@@ -62,7 +74,8 @@ final class MenuPanel: NSPanel {
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
     item.button?.toolTip =
       "Bollard \(Bollard.version)\(isPreview ? " Preview" : "") · \(Hotkey.description)"
-    panel.configure(store: store)
+    panel.configure(store: store, zoom: zoom)
+    zoom.changed = { [weak self] in self?.updatePanel() }
     observe()
     keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
       guard let self, panel.isVisible, event.window == self.panel else { return event }
@@ -78,6 +91,7 @@ final class MenuPanel: NSPanel {
         store.focusRequest += 1
         return nil
       }
+      if zoom.handle(event) { return nil }
       return store.handle(event) ? nil : event
     }
     spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -210,10 +224,20 @@ final class MenuPanel: NSPanel {
     } else {
       anchor = NSRect(x: screen.visibleFrame.maxX, y: screen.visibleFrame.maxY, width: 0, height: 0)
     }
-    // A stable frame keeps the search field and toolbar under the pointer as rows change.
+    let scale = zoom.fit(screen.visibleFrame)
+    if zoom.applied != scale {
+      zoom.applied = scale
+      panel.round(scale)
+    }
+    // An open panel stays where it opened, under the pointer, even as the menu bar item and its
+    // neighbours change width with their counts. Opening again, zooming or a new screen moves it.
+    if panel.isVisible, let placed, placed.screen == screen.visibleFrame, placed.scale == scale {
+      return
+    }
+    placed = (screen.visibleFrame, scale)
     let frame = PanelPlacement.frame(
-      anchor: anchor, screen: screen.visibleFrame,
-      desiredHeight: Theme.height, desiredWidth: Theme.width)
+      anchor: anchor, screen: screen.visibleFrame, desiredHeight: Theme.height * scale,
+      desiredWidth: Theme.width * scale, maxHeight: 760 * scale)
     if abs(panel.frame.height - frame.height) > 1 || abs(panel.frame.minY - frame.minY) > 1
       || abs(panel.frame.minX - frame.minX) > 1
       || abs(panel.frame.width - frame.width) > 1
@@ -250,6 +274,7 @@ final class MenuPanel: NSPanel {
       close(reason: "toggle")
     } else {
       if panel.isVisible { panel.orderOut(nil) }
+      placed = nil
       store.visible = true
       store.opened += 1
       scheduleRefresh()

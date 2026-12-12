@@ -56,6 +56,7 @@
       AppDelegate.installMenu()
       try launchChecks()
       try conversationChecks()
+      try zoomChecks()
       try check(
         NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] }.contains {
           $0.keyEquivalent == "w"
@@ -322,6 +323,18 @@
       install([queued, preview])
       try check(
         store.threadPressure?.row.id == queued.id, "thread pressure points to the exact busy group")
+      // Rows coming and going, however long their names, never resize the panel.
+      window.orderFront(nil)
+      var long = server
+      long.name = String(repeating: "an-unbreakable-project-name-", count: 6)
+      install(
+        [long, preview, busy, host]
+          + (1...40).map { sample(912000 + Int32($0), "job-\($0).mjs", 4000 + $0) })
+      try await Task.sleep(for: .milliseconds(600))
+      install([server])
+      try await Task.sleep(for: .milliseconds(600))
+      try check(window.frame.size == frame.size, "rows never resize the panel")
+      window.orderOut(nil)
       window.contentView = nil
       print(
         "UI checks passed: native panel, keyboard, back stack, exact search, pins, aliases, history, conversations and reviewed scope"
@@ -338,6 +351,70 @@
         let image = try await SimulatorFrame.read(device)
         print("Verified a live Simulator frame at \(image.width) × \(image.height)")
       }
+    }
+
+    /// ⌘= ⌘− ⌘0 step the panel's size, and a scaled panel still lays out and takes clicks where
+    /// it draws, including the AppKit search field inside it.
+    private static func zoomChecks() throws {
+      let zoom = PanelZoom()
+      func press(_ key: String, _ flags: NSEvent.ModifierFlags = .command) -> Bool {
+        guard
+          let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+            keyCode: 0)
+        else { return false }
+        return zoom.handle(event)
+      }
+      try check(press("=") && zoom.level == 1.1, "⌘= zooms in")
+      try check(press("+", [.command, .shift]) && zoom.level == 1.2, "⌘+ zooms in")
+      try check(press("-") && press("-") && press("-") && zoom.level == 0.95, "⌘− zooms out")
+      try check(press("0") && zoom.level == 1, "⌘0 restores the standard size")
+      try check(
+        !press("=", [.command, .option]) && !press("x") && !press("=", []) && zoom.level == 1,
+        "other keys pass through")
+      for _ in 0..<20 { _ = press("=") }
+      try check(zoom.level == PanelZoom.levels.last, "zoom stops at the largest size")
+      try check(
+        zoom.fit(CGRect(x: 0, y: 0, width: 1512, height: 945)) == zoom.level,
+        "a laptop screen fits the largest size")
+      try check(
+        zoom.fit(CGRect(x: 0, y: 0, width: 800, height: 500)) == 1,
+        "a small screen gets the standard size, not a cropped zoom")
+      for _ in 0..<20 { _ = press("-") }
+      try check(zoom.fit(CGRect(x: 0, y: 0, width: 800, height: 500)) == 0.75, "small stays small")
+
+      func field(at scale: Double) throws -> (frame: NSRect, hit: Bool) {
+        zoom.applied = scale
+        let size = NSSize(width: Theme.width * scale, height: Theme.height * scale)
+        let window = MenuPanel(
+          contentRect: NSRect(origin: .zero, size: size),
+          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.configure(store: Store(), zoom: zoom)
+        window.setFrame(NSRect(origin: .zero, size: size), display: true)
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        guard let content = window.contentView,
+          let search = all(content).first(where: { $0 is NSTextField })
+        else { throw SafetyError("Zoom checks: no search field at \(scale)×.") }
+        // AppKit rounds window frames to whole points.
+        try check(
+          abs(window.frame.width - size.width) < 1 && abs(window.frame.height - size.height) < 1,
+          "the panel keeps the size Bollard gives it")
+        let frame = search.convert(search.bounds, to: nil)
+        let hit = content.hitTest(NSPoint(x: frame.midX, y: frame.midY))
+        return (frame, hit.map { $0 === search || $0.isDescendant(of: search) } ?? false)
+      }
+      let standard = try field(at: 1)
+      let large = try field(at: 1.3)
+      try check(standard.hit && large.hit, "a click lands on the search field at any size")
+      try check(
+        abs(large.frame.width / standard.frame.width - 1.3) < 0.02
+          && abs(large.frame.minX / standard.frame.minX - 1.3) < 0.02,
+        "the search field scales with the panel")
+      print("Zoom checks passed: shortcuts, limits, screen fit, scaled layout and hit testing")
     }
 
     private static func checkGallery() async throws {

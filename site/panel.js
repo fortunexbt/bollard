@@ -964,6 +964,11 @@ class Panel extends EventTarget {
         if (p.readouts.has(name)) p.readouts.delete(name); else p.readouts.add(name);
         this.notice(`On your Mac, the menu bar ${p.readouts.has(name) ? "shows" : "hides"} ${name === "Servers" ? "the server count" : name}.`);
       } })) },
+      { title: "Zoom", submenu: [
+        { title: "Zoom In", key: "⌘+", run: () => this.notice("On your Mac, ⌘+ makes the whole panel larger, up to 150%.") },
+        { title: "Zoom Out", key: "⌘−", run: () => this.notice("On your Mac, ⌘− makes the whole panel smaller, down to 75%.") },
+        { title: "Actual Size", key: "⌘0", disabled: true },
+      ] },
       "-",
       pref("notify", "Notify When Servers Start or Stop", (on) => on ? "On your Mac, Bollard notifies you when a server starts or stops." : "Bollard won’t notify you about servers."),
       pref("hotkey", "Global Shortcut ⌃⌥B", (on) => on ? "⌃⌥B opens Bollard from any app on your Mac." : "⌃⌥B no longer opens Bollard."),

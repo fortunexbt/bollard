@@ -29,7 +29,7 @@ Try `bollard --version`, `bollard --list` or `bollard --json`.
 | Projects · ⌘4 | See jobs together by checkout or folder. Open the project or review eligible jobs together. |
 | Review · ⌘5 | Inspect duplicate commands, orphaned jobs, activity after a turn finishes and sustained CPU, memory or thread growth. Auto Clean shows a proposed list before sending anything. |
 
-Press **⌘L** and enter `:5173/gallery` to open a local route. Use **↑ ↓** to select, **⌘I** to inspect and **Esc** to go back. The filter menu sits inside search. The **⋯** menu has the running version, settings, menu bar readouts and actions for the current view.
+Press **⌘L** and enter `:5173/gallery` to open a local route. Use **↑ ↓** to select, **⌘I** to inspect and **Esc** to go back. **⌘−** and **⌘+** make the whole panel smaller or larger, and **⌘0** restores it. The filter menu sits inside search. The **⋯** menu has the running version, settings, menu bar readouts and actions for the current view.
 
 ### See what an agent is seeing
 

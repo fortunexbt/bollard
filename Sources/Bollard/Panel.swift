@@ -35,6 +35,8 @@ struct Panel: View {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.colorScheme) private var scheme
+  /// Absent where the panel is drawn on its own, as in renders.
+  @Environment(PanelZoom.self) private var zoom: PanelZoom?
 
   var body: some View {
     let inspecting = store.inspecting.flatMap(store.workload)
@@ -314,6 +316,13 @@ struct Panel: View {
           Toggle(
             readout.title,
             isOn: Binding(get: { store.binding(readout) }, set: { store.set(readout, $0) }))
+        }
+      }
+      if let zoom {
+        Menu("Zoom") {
+          Button("Zoom In") { zoom.step(1) }.keyboardShortcut("+").disabled(!zoom.canZoomIn)
+          Button("Zoom Out") { zoom.step(-1) }.keyboardShortcut("-").disabled(!zoom.canZoomOut)
+          Button("Actual Size") { zoom.reset() }.keyboardShortcut("0").disabled(zoom.level == 1)
         }
       }
     }

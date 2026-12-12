@@ -62,8 +62,10 @@ async function inspect(browser, width, height) {
     const settings = await el("#live-panel .bp-menu:not(.bp-submenu)").innerText();
     assert.match(settings, /Show[\s\S]*Agent Conversation Details[\s\S]*Update Automatically[\s\S]*Check for Updates…[\s\S]*Quit Bollard/);
     assert.doesNotMatch(settings, /MCP/);
-    await click("#live-panel .bp-menu .mi[aria-haspopup]");
+    await el("#live-panel .bp-menu .mi[aria-haspopup]").first().click();
     assert.match(await el("#live-panel .bp-submenu").innerText(), /Load Average/);
+    await el("#live-panel .bp-menu .mi[aria-haspopup]").last().click();
+    assert.match(await el("#live-panel .bp-submenu").innerText(), /Zoom In[\s\S]*Zoom Out[\s\S]*Actual Size/);
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     assert.ok(await el("#live-panel .bp-menu:not(.bp-submenu)").isHidden());

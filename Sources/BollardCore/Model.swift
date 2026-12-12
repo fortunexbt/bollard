@@ -296,11 +296,12 @@ public func uptimeText(_ n: TimeInterval) -> String {
 
 public enum PanelPlacement {
   public static func frame(
-    anchor: CGRect, screen: CGRect, desiredHeight: Double, desiredWidth: Double = 500
+    anchor: CGRect, screen: CGRect, desiredHeight: Double, desiredWidth: Double = 500,
+    maxHeight: Double = 760
   ) -> CGRect {
     let safe = screen.insetBy(dx: 8, dy: 8)
     let width = min(desiredWidth, safe.width)
-    let height = min(desiredHeight, safe.height, 760)
+    let height = min(desiredHeight, safe.height, maxHeight)
     let x = max(safe.minX, min(anchor.maxX - width, safe.maxX - width))
     let y = max(safe.minY, min(anchor.minY - height - 6, safe.maxY - height))
     return CGRect(x: x, y: y, width: width, height: height)

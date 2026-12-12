@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **⌘−**, **⌘+** and **⌘0** zoom the whole panel from 75% to 150%. Everything scales together and stays sharp. Bollard remembers the size and fits it to smaller screens. The same commands are under **Zoom** in the ⋯ menu.
+- An open panel stays where it opened. It no longer shifts sideways when the menu bar item or its neighbours change width as counts change.
+
 ## 4.1.0 — 2026-12-12
 
 - Previews no longer needs an agent to share anything. A local site opens at the page a Claude Code or Codex agent last visited, through a browser tool or a headless script. **From agents** shows the images an agent sent or linked, and its newest screenshot, with earlier checks hidden. Screenshots that only exist inside a transcript are copied to a private cache for a day. Bollard reads tool calls, commands, code and image links, never other message text.
