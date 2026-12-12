@@ -42,8 +42,10 @@
 .bp :where(header, footer) { height: auto; min-height: 0; padding-bottom: 0; justify-content: normal; border-top: 0 }
 .bp :where(kbd), .pv :where(kbd) { background: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; display: inline }
 
-.bp-main { display: flex; flex-direction: column; height: 100%; transition: opacity .1s ease-out, transform .21s cubic-bezier(.2,.9,.3,1) }
-.bp-main.covered { opacity: 0; transform: translateX(-28px); pointer-events: none }
+.bp-main { display: flex; flex-direction: column; height: 100%; transition: transform .21s cubic-bezier(.2,.9,.3,1) }
+/* A confirmation swaps in at once. An inspector pushes the page aside: neither ever shows through the other. */
+.bp-main.covered { visibility: hidden; pointer-events: none }
+.bp-main.pushed { transform: translateX(-100%); pointer-events: none }
 
 /* Vitals */
 .bp-vitals { display: flex; align-items: center; gap: 4px; padding: 12px 12px 6px; flex: none }
@@ -244,11 +246,9 @@
 
 /* Detail covers */
 .bp-cover { position: absolute; inset: 0; background: transparent; z-index: 2 }
-.bp-cover.slide { transform: translateX(100%); opacity: 0; transition: transform .21s cubic-bezier(.2,.9,.3,1), opacity .16s ease-out .05s }
-.bp-cover.fade { opacity: 0; transition: opacity .18s ease-out }
-.bp-cover.in { transform: none; opacity: 1 }
-.bp-cover.out.slide { transform: translateX(100%); opacity: 0 }
-.bp-cover.out.fade { opacity: 0 }
+.bp-cover.slide { transform: translateX(100%); transition: transform .21s cubic-bezier(.2,.9,.3,1) }
+.bp-cover.in { transform: none }
+.bp-cover.out.slide { transform: translateX(100%) }
 .bp-detail { height: 100%; display: flex; flex-direction: column }
 .bp-dhead { display: flex; align-items: center; gap: 10px; padding: 14px 16px; flex: none; border-bottom: 1px solid var(--line) }
 .bp-dhead .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }

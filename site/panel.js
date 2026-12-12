@@ -713,12 +713,12 @@ class Panel extends EventTarget {
     const main = this.$(".bp-main");
     const from = this.state.cover;
     this.state.cover = null;
-    main.classList.remove("covered");
+    main.classList.remove("covered", "pushed");
     main.inert = false;
-    if (reduced.matches || !from) { cover.hidden = true; cover.innerHTML = ""; }
+    if (reduced.matches || !from || from.type === "confirm") { cover.hidden = true; cover.innerHTML = ""; cover.className = "bp-cover" }
     else {
       cover.classList.remove("in");
-      cover.classList.add("out", from.type === "confirm" ? "fade" : "slide");
+      cover.classList.add("out", "slide");
       setTimeout(() => { if (!this.state.cover) { cover.hidden = true; cover.innerHTML = ""; cover.className = "bp-cover" } }, 220);
     }
     this.render();
@@ -732,13 +732,13 @@ class Panel extends EventTarget {
     const cover = this.$(".bp-cover");
     const main = this.$(".bp-main");
     if (!c) return;
-    if (c.type === "job" && this.state.stopped.has(c.id)) { this.state.cover = null; cover.hidden = true; main.classList.remove("covered"); main.inert = false; return }
+    if (c.type === "job" && this.state.stopped.has(c.id)) { this.state.cover = null; cover.hidden = true; main.classList.remove("covered", "pushed"); main.inert = false; return }
     cover.hidden = false;
     cover.innerHTML = c.type === "job" ? this.detail(byId[c.id]) : c.type === "thread" ? this.threadDetail(threads.find((t) => t.id === c.id)) : this.confirmation(c);
-    main.classList.add("covered");
+    main.classList.add(c.type === "confirm" ? "covered" : "pushed");
     main.inert = true;
     if (entering) {
-      cover.className = "bp-cover " + (c.type === "confirm" ? "fade" : "slide");
+      cover.className = "bp-cover " + (c.type === "confirm" ? "" : "slide");
       if (!reduced.matches) { void cover.offsetWidth; }
       requestAnimationFrame(() => cover.classList.add("in"));
       // Focus moves at once: the pressed row is gone, and Escape must still reach the panel.

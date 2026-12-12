@@ -40,6 +40,9 @@ struct Panel: View {
     let inspecting = store.inspecting.flatMap(store.workload)
     let covered =
       store.welcoming || inspecting != nil || store.plan != nil || store.conversation != nil
+    // An inspector pushes the page aside rather than fading over it. Two translucent layers on the
+    // glass would show both texts at once mid-transition.
+    let pushed = !store.welcoming && store.plan == nil && covered
     ZStack {
       VStack(spacing: 0) {
         if store.showStats && store.page != .previews { Vitals(store: store) }
@@ -117,20 +120,22 @@ struct Panel: View {
         if store.page == .review { cleanupBar }
         PageBar(store: store)
       }
-      .opacity(covered ? 0 : 1).allowsHitTesting(!covered).accessibilityHidden(covered)
+      .visualEffect { page, proxy in page.offset(x: pushed ? -proxy.size.width : 0) }
+      .opacity(covered && !pushed ? 0 : 1).allowsHitTesting(!covered).accessibilityHidden(covered)
       if store.welcoming {
         Welcome(store: store).transition(.opacity)
       } else if let plan = store.plan {
         Confirmation(store: store, plan: plan).transition(.opacity)
       } else if let w = inspecting {
-        Detail(store: store, w: w).id(w.id)
-          .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+        Detail(store: store, w: w).id(w.id).transition(
+          reduceMotion ? .identity : .move(edge: .trailing))
       } else if let thread = store.conversation {
         ThreadDetail(store: store, root: thread).id(thread.id)
-          .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+          .transition(reduceMotion ? .identity : .move(edge: .trailing))
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .clipShape(.rect(cornerRadius: Theme.radius))
     .background(
       Color(nsColor: .windowBackgroundColor)
         .opacity(
