@@ -1,6 +1,6 @@
 # Bollard 4 reference
 
-Bollard is a status item. The small **4** and **⌃⌥⇧B** identify the separate preview build. The regular bundle uses **⌃⌥B**. Right-click either 4.0 status item to jump straight to Previews.
+Bollard is a status item. The small **4** and **⌃⌥⇧B** identify the separate preview build. The regular bundle uses **⌃⌥B**. Right-click either 4.0 status item to open the settings menu directly.
 
 ## Finding a job
 

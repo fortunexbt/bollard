@@ -82,7 +82,7 @@ final class MenuPanel: NSPanel {
       ?? NSImage(systemSymbolName: "server.rack", accessibilityDescription: "Bollard")
     item.button?.target = self
     item.button?.action = #selector(statusClick)
-    item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    item.button?.sendAction(on: [.leftMouseUp, .rightMouseDown])
     item.button?.toolTip =
       "Bollard \(Bollard.version)\(isPreview ? " Preview" : "") · \(Hotkey.description)"
     panel.configure(store: store, zoom: zoom)
@@ -390,22 +390,18 @@ final class MenuPanel: NSPanel {
   /// Where the click came from: the status item that was clicked, or the menu bar's screen for the hotkey.
   var clickScreen: NSScreen? { item.button?.window?.screen ?? NSScreen.main }
   @objc func statusClick() {
-    if NSApp.currentEvent?.type == .rightMouseUp {
-      store.page = .previews
-      store.search = ""
-      store.filter = nil
-      store.resetSelection()
-      if !panel.isVisible
-        || (!store.pinned && (!panel.isOnActiveSpace || panel.screen != clickScreen))
-      {
-        toggle()
-      } else {
-        store.refreshNow()
-        store.focusRequest += 1
-      }
+    if NSApp.currentEvent?.type == .rightMouseDown {
+      showOptionsMenu()
       return
     }
     toggle()
+  }
+  /// A right-click opens the ⋯ menu straight from the status item, the way other menu bar items do.
+  private func showOptionsMenu() {
+    let menu = NSHostingMenu(rootView: OptionsMenuItems(store: store).environment(zoom))
+    item.menu = menu
+    item.button?.performClick(nil)
+    item.menu = nil
   }
   @objc func toggle() {
     // A panel left open on another Space or display is invisible here; treat it as closed and reopen
@@ -501,9 +497,15 @@ final class MenuPanel: NSPanel {
       Task { @MainActor in
         guard let self else { return }
         // A click on the status item itself belongs to toggle(), not to "clicked elsewhere".
+        // The menu bar sends clicks on the screen's top pixel to the item too, but that pixel sits
+        // at the frame's maxY, which contains() excludes, so check the column above the item.
         if let button = self.item.button, let window = button.window {
           let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
-          if frame.contains(NSEvent.mouseLocation) || frame.contains(location) { return }
+          let onItem = { (p: NSPoint) in
+            p.x >= frame.minX && p.x <= frame.maxX && p.y >= frame.minY
+              && p.y <= (window.screen?.frame.maxY ?? frame.maxY)
+          }
+          if onItem(NSEvent.mouseLocation) || onItem(location) { return }
         }
         self.close(reason: "outside click")
       }

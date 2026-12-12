@@ -372,17 +372,24 @@ private struct FilterMenu: View {
 }
 
 private struct OptionsMenu: View {
-  @Bindable var store: Store
-  @Environment(PanelZoom.self) private var zoom: PanelZoom?
+  let store: Store
 
   var body: some View {
     Menu {
-      menu
+      OptionsMenuItems(store: store)
     } label: {
       Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
         .frame(width: 32, height: 32).background(.fill.quaternary, in: .circle)
     }.menuButton("Bollard settings and actions")
   }
+}
+
+/// The ⋯ menu's items. The panel's ⋯ button and a right-click on the status item show the same menu.
+struct OptionsMenuItems: View {
+  @Bindable var store: Store
+  @Environment(PanelZoom.self) private var zoom: PanelZoom?
+
+  var body: some View { menu }
 
   @ViewBuilder private var updateItem: some View {
     switch store.updater.state {
@@ -415,7 +422,10 @@ private struct OptionsMenu: View {
         }
       }
     }
-    if (store.page == .activity || store.page == .projects) && !store.showsProcesses {
+    // These open a confirmation in the panel, so the status item's menu leaves them out while it's closed.
+    if store.visible && (store.page == .activity || store.page == .projects)
+      && !store.showsProcesses
+    {
       let servers = store.servers
       Divider()
       Button("Review Shown Servers…") { store.prepare(servers) }.disabled(servers.isEmpty)

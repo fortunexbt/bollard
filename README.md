@@ -10,7 +10,7 @@ A native Mac menu bar app for seeing what your tools and coding agents have runn
 
 ## Install
 
-On Apple silicon with macOS 26 or later, open the disk image and drag Bollard to Applications. Open Bollard and press **⌃⌥B**. Right-click the menu bar icon to jump straight to local previews. For the CLI on your path, install with Homebrew.
+On Apple silicon with macOS 26 or later, open the disk image and drag Bollard to Applications. Open Bollard and press **⌃⌥B**. Right-click the menu bar icon for settings. For the CLI on your path, install with Homebrew.
 
 ```sh
 brew trust --cask fortunexbt/tap/bollard
@@ -72,6 +72,6 @@ The preview runs alongside the installed release, with its own bundle identifier
 open "build/Bollard Preview.app"
 ```
 
-Look for the bollard with the small **4**. Click it or press **⌃⌥⇧B**. Right-click it to go directly to **Previews**. The build is locally signed by default. This command leaves the installed app, CLI and agent configuration in place.
+Look for the bollard with the small **4**. Click it or press **⌃⌥⇧B**. Right-click it for settings. The build is locally signed by default. This command leaves the installed app, CLI and agent configuration in place.
 
 [MIT licence](LICENSE)

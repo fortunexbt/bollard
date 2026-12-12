@@ -27,7 +27,7 @@ struct Welcome: View {
           "Every server, script and agent job, with its port, project, CPU and memory.")
         feature(
           "safari", .teal, "Previews",
-          "Local sites and recent screenshots. Right-click the menu bar icon to jump here.")
+          "Local sites and recent screenshots, and the page an agent last visited.")
         feature(
           "bubble.left.and.text.bubble.right", .orange, "Sessions",
           "Claude Code and Codex conversations, and the processes each one started.")
