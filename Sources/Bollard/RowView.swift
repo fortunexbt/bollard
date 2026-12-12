@@ -69,7 +69,10 @@ final class WorkRowView: NSView {
   override init(frame: NSRect) {
     super.init(frame: frame)
     wantsLayer = true
-    layerContentsRedrawPolicy = .onSetNeedsDisplay
+    // A resize redraws in the same step as the new frame. Otherwise AppKit stretches the old
+    // bitmap to the new width for a frame, and the whole row shakes while the panel widens.
+    layerContentsRedrawPolicy = .duringViewResize
+    layerContentsPlacement = .left
     setAccessibilityElement(true)
     setAccessibilityRole(.button)
   }
@@ -77,8 +80,8 @@ final class WorkRowView: NSView {
   override var isFlipped: Bool { true }
   override var wantsUpdateLayer: Bool { false }
 
-  // The redraw policy skips redraws on resize, and the trailer is pinned to the right edge, so a
-  // new width must lay out and redraw, or the old bitmap smears across the widened row.
+  // The trailer is pinned to the right edge, so a new width must lay out and redraw, or the old
+  // bitmap smears across the widened row.
   override func setFrameSize(_ newSize: NSSize) {
     let changed = newSize != frame.size
     super.setFrameSize(newSize)
