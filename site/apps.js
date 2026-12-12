@@ -36,9 +36,7 @@ const paths = {
   plug: '<path d="m14.5 4.5-3 3M19.5 9.5l-3 3M9 10l5 5M8 11l-2.5 2.5a3.5 3.5 0 0 0 0 5 3.5 3.5 0 0 0 5 0L13 16"/><path d="m11 8 5 5"/><path d="M4.5 19.5 6 18"/>',
   chatsearch: '<path d="M19.5 11.5a7 7 0 1 0-3.2 5.9l3.2.9-.9-3.1"/><circle cx="11.5" cy="11" r="2.6"/><path d="m13.4 12.9 1.6 1.6"/>',
   code: '<path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13"/>',
-  enter: '<path d="M19 6v4.5a2.5 2.5 0 0 1-2.5 2.5H5.5"/><path d="m9 9-3.5 4L9 17"/>',
   wave: '<path d="M5 10.5v3M8.5 8v8M12 5v14M15.5 8v8M19 10.5v3"/>',
-  file: '<path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/>',
   stop: '<rect x="8" y="8" width="8" height="8" rx="1.5" fill="currentColor" stroke="none"/>',
 };
 const icon = (name, size = 16, cls = "") => `<svg class="ax-i ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
@@ -145,60 +143,76 @@ const claudeSessions = {
   library: {
     folder: "notebook",
     title: "Organize the component library",
+    // The end of the turn before, with the card Claude adds once a turn has changed files.
+    before: "Storybook 9 is set up with the theme from `tokens.css`, and `npm run storybook` starts it at port 6006.",
+    changed: [["package.json", "", 4, 1], [".storybook/main.ts", "A", 18, 0], [".storybook/preview.ts", "A", 12, 0]],
     ask: "Organize the component library: group the components by role, fold in the duplicates and give each one stories.",
-    lead: "Storybook is running at `localhost:6006`. I grouped the components by role and folded in the duplicates:",
-    ran: "Ran 3 commands, edited 14 files",
-    items: ["**Structure:** components live in Forms, Feedback, Navigation and Layout, each with its own index.",
-      "**Duplicates:** `Button` and `LegacyButton` are one component now; the old name re-exports the new one.",
-      "**Stories:** every component has a default story and its states, so Storybook lists 31 stories.",
-      "**Checks:** typecheck, lint and the 112 component tests pass."],
-    tail: "Next I’m updating the import paths in the app’s pages.",
-    files: [["Button.tsx", 48, 31], ["index.ts", 22, 4], ["Forms.stories.tsx", 96, 0], ["LegacyButton.tsx", 3, 87]],
-    draft: "also add a story for the empty state",
+    // A turn still running: activity lines with their line counts, then what Claude says between them.
+    turn: [
+      ["act", "Ran 2 commands, read `package.json`"],
+      ["p", "Storybook is running at `localhost:6006`. The library keeps 46 components in one folder, and `Button` and `LegacyButton` do the same job. Grouping them by role first:"],
+      ["act", "Edited 14 files, created 5 files, ran 2 commands", 169, 122],
+      ["p", "Components now live in Forms, Feedback, Navigation and Layout, each with its own index. `LegacyButton` re-exports `Button`, so nothing that imports it breaks."],
+      ["act", "Created 31 files, ran a command", 412, 0],
+      ["p", "Every component has a default story and its states, so Storybook lists 31 stories. Updating the import paths in the app’s pages next:"],
+    ],
+    intro: "Organizing the component library by role, with a story for every component.",
+    steps: [["Group the components by role", "done"], ["Fold LegacyButton into Button", "done"], ["Write a story for every component", "done"],
+      ["Update the import paths in the app’s pages", "now"], ["Run typecheck, lint and the component tests", ""]],
+    running: ["Running a command", "1m 12s"],
   },
 };
+
+// Activity lines show file names in full white, not as code.
+const act = (v) => esc(v).replace(/`(.+?)`/g, '<span class="f">$1</span>');
+const step = { done: '<svg class="cl-step done" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7"/><path d="m5 8.2 2 2 4-4.2"/></svg>',
+  now: '<svg class="cl-step now" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg>',
+  "": '<svg class="cl-step" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg>' };
 
 function claude({ session }) {
   const s = claudeSessions[session] || claudeSessions.library;
   const groups = [
-    ["notebook", [["Organize the component library", "on"], ["Add a dark theme", "dot"], ["Fix the sync script", ""], ["Search across notes", ""], ["Offline drafts", ""]]],
-    ["orbit", [["Payment form validation", "dot"], ["Order confirmation emails", ""], ["Speed up the product grid", ""], ["Coupon edge cases", ""]]],
+    ["notebook", [["Organize the component library", "on"], ["Add a dark theme", "dot"], ["Fix the sync script", "seen"], ["Search across notes", ""], ["Offline drafts", ""]]],
+    ["orbit", [["Payment form validation", "dot"], ["Order confirmation emails", "seen"], ["Speed up the product grid", ""], ["Coupon edge cases", ""]]],
     ["relay", [["Event replay tool", ""], ["Retry with backoff", ""], ["Webhook signatures", ""]]],
     ["atlas-studio", [["Photo upload limits", ""], ["Share links for albums", ""]]],
   ];
-  const added = s.files.reduce((a, f) => a + f[1], 0);
-  const removed = s.files.reduce((a, f) => a + f[2], 0);
+  const mark = { on: icon("dots", 16, "cl-more"), dot: '<i class="cl-dot"></i>', seen: '<i class="cl-dot seen"></i>' };
   return `<div class="ax ax-claude" style="--w:1512;--h:894">${lights}
     <aside class="cl-side"><div class="ax-list">
       <div class="cl-bar"><span class="cl-tool">${icon("sidebar", 17)}</span><span class="cl-tool">${icon("back", 16)}</span><span class="cl-tool off">${icon("forward", 16)}</span><span class="cl-seg"><span>${icon("chatsearch", 16)}</span><span class="on">${icon("code", 16)}</span></span></div>
       <nav class="cl-nav">
+        <div class="cl-row">${icon("plus", 16)}<span class="t">New</span></div>
         <div class="cl-row">${icon("search", 16)}<span class="t">Search</span></div>
         <div class="cl-row">${icon("projects", 16)}<span class="t">Projects</span><span class="cl-beta">Beta</span></div>
         <div class="cl-row">${icon("library", 16)}<span class="t">Your library</span></div>
         <div class="cl-row">${icon("plug", 16)}<span class="t">Plugins</span></div>
         <div class="cl-row">${icon("dots", 16)}<span class="t">More</span></div>
       </nav>
-      ${groups.map(([folder, rows]) => `<h4>${esc(folder)}${icon("down", 12)}</h4>${rows.map(([t, state]) => `<div class="cl-row${state === "on" ? " on" : ""}"><span class="t">${esc(t)}</span>${state === "on" ? icon("dots", 16, "cl-more") : state === "dot" ? '<i class="cl-dot"></i>' : ""}</div>`).join("")}`).join("")}
+      ${groups.map(([folder, rows]) => `<h4>${esc(folder)}${icon("down", 12)}</h4>${rows.map(([t, state]) => `<div class="cl-row${state === "on" ? " on" : ""}"><span class="t">${esc(t)}</span>${mark[state] || ""}</div>`).join("")}`).join("")}
       </div><div class="cl-me"><span class="cl-avatar">D</span><span>Demo</span><span class="dim">· Pro</span><span class="grow"></span>${icon("down", 12)}</div>
     </aside>
     <main class="cl-main">
       <header class="cl-head"><span>${esc(s.title)}</span>${icon("dots", 16)}<span class="grow"></span><span class="cl-tool">${icon("share", 16)}</span><span class="cl-tool">${icon("checklist", 16)}</span><span class="cl-tool">${icon("panel", 16)}</span></header>
       <div class="cl-thread">
         <div class="cl-col">
-          <div class="cl-you">${esc(s.ask)}</div>
-          <p>${md(s.lead)}</p>
-          <p class="cl-ran">${esc(s.ran)}${icon("right", 12)}</p>
-          <ul>${s.items.map((i) => `<li>${md(i)}</li>`).join("")}</ul>
-          <p>${md(s.tail)}</p>
-          <div class="cl-card">
-            <div class="cl-card-h"><span>Edited ${s.files.length} files</span><span class="grow"></span><span class="dim">Undo</span></div>
-            ${s.files.map(([f, a, r]) => `<div class="cl-file">${icon("file", 13)}<span>${esc(f)}</span><span class="grow"></span><span class="add">+${a}</span><span class="del">−${r}</span></div>`).join("")}
-            <div class="cl-card-f">View changes <span class="add">+${added}</span><span class="del">−${removed}</span></div>
+          <p>${md(s.before)}</p>
+          <div class="cl-changed"><p>Changed ${s.changed.length} files</p>
+            ${s.changed.map(([f, a, add, del]) => `<div class="cl-file${a ? " new" : ""}">${icon("code", 13)}<span class="t">${esc(f)}</span><span class="grow"></span>${a ? `<span class="add">${a}</span>` : ""}<span class="add">+${add}</span><span class="del">−${del}</span></div>`).join("")}
+            <p>View changes <span class="add">+${s.changed.reduce((n, f) => n + f[2], 0)}</span> <span class="del">−${s.changed.reduce((n, f) => n + f[3], 0)}</span></p>
           </div>
+          <div class="cl-you">${esc(s.ask)}</div>
+          ${s.turn.map(([kind, text, add, del]) => kind === "act"
+            ? `<p class="cl-act">${act(text)}${add == null ? "" : `<span class="add">+${add}</span><span class="del">−${del}</span>`}${icon("right", 12)}</p>`
+            : `<p>${md(text)}</p>`).join("")}
+          <div class="cl-tasks"><p>${esc(s.intro)}</p>
+            ${s.steps.map(([t, state]) => `<div class="cl-task${state === "now" ? " now" : ""}">${step[state]}<span>${esc(t)}</span></div>`).join("")}
+          </div>
+          <p class="cl-run"><i class="cl-mark"><b></b><b></b><b></b><b></b></i><span class="cl-working">${esc(s.running[0])}</span><span class="dim">${esc(s.running[1])}</span>${icon("right", 12)}</p>
         </div>
       </div>
       <div class="cl-composer">
-        <div class="cl-input">${icon("plus", 18)}<span>${esc(s.draft)}</span><span class="grow"></span>${icon("enter", 17)}${icon("mic", 17)}${icon("wave", 17)}</div>
+        <div class="cl-input">${icon("plus", 18)}<span class="cl-hint">⌘↩ to queue</span><span class="grow"></span><i class="cl-stop"></i>${icon("mic", 17)}${icon("wave", 17)}</div>
       </div>
       <div class="cl-status"><span>Opus 5.5 <span class="dim">High</span></span><span>Accept edits</span><i class="cl-spin"></i></div>
     </main>
