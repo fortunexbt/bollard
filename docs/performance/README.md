@@ -1,5 +1,19 @@
 # Discovery performance
 
+## 2026-12-13 · Idle footprint with the panel closed
+
+Measured with `scripts/measure-usage.c` over 60 s windows after a 100 s warm-up, release builds, menu bar readouts set to load, memory, CPU and servers, on a Mac under a load average of 4 to 12 from other builds. Two runs each.
+
+| | CPU, one core | Footprint |
+|---|---:|---:|
+| Before | 1.26 to 1.29% | 37 to 112 MB, swinging every second or two |
+| After | 0.43 to 0.56% | 33 to 35 MB, flat |
+
+- The menu bar readouts published the panel's whole sample history every two seconds, so the closed panel redrew and held up to 120 MB of graphics memory. They now read their own latest sample, and the history is published only while the panel is open.
+- With the panel closed the readouts change every five seconds, as Activity Monitor does by default. Each change makes AppKit render the status item again for every display.
+- Apps' activation policies are asked once per app instance and refreshed every five minutes. Asking was a LaunchServices round trip per app on every scan.
+- `launchctl list` runs only when a process launchd started appears. Orphans reparented to launchd keep their original parent's unique ID and can't carry a label.
+
 ## 2026-12-12 · 4.0 development measurements
 
 [Release-mode benchmark](scan-2026-12-12.json) on an Apple silicon Mac with 1,553 processes, 143 listeners and 42 workload rows. Over 15 samples, the median scanning-thread CPU cost was **22.25 ms** per warm scan and **18.68 ms** per closed-panel scan. The first scan took 104.77 ms of CPU. The screenshot listing and session lookup are separate measurements. These figures exclude time waiting to run, window rendering and page loads.

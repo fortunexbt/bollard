@@ -70,9 +70,12 @@ enum WorkloadSort: String, CaseIterable {
   var readouts: Set<Readout> {
     didSet { defaults?.set(readouts.map(\.rawValue), forKey: "readouts") }
   }
-  /// Recent whole-Mac samples, as the graphs and menu bar readouts show them.
+  /// Recent whole-Mac samples, as the panel's graphs show them.
   var samples: [SystemSample] = []
   var system: SystemSample? { samples.last }
+  /// The newest sample, for the menu bar readouts alone. Publishing `samples` for them made the
+  /// closed panel redraw every two seconds, which cost about 120 MB of graphics memory.
+  var latest: SystemSample?
   /// The sampler keeps running while nothing shows it, so opening the panel finds full graphs.
   /// Those samples wait here instead of invalidating views no one can see.
   @ObservationIgnored private var unpublished: [SystemSample] = []
