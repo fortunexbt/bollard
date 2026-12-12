@@ -15,7 +15,7 @@ Activity groups your work into servers, background jobs, agents, agent commands,
 
 | Key | Action |
 | --- | --- |
-| ⌘1 through ⌘5 | Activity, Previews, Sessions, Projects, Review |
+| ⌘1 through ⌘5 | The tabs, in the order you dragged them into: Activity, Previews, Sessions, Projects, Review by default |
 | ⌘− ⌘+ ⌘0 | Zoom the whole panel from 75% to 150%, or back to actual size. Bollard remembers the size and fits it to smaller screens |
 | ⌘F | Focus search |
 | ⌘L | Go to Previews and enter a local address such as `:5173/gallery` |

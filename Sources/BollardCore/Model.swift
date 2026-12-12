@@ -294,6 +294,47 @@ public func uptimeText(_ n: TimeInterval) -> String {
   return "\(h/24)d \(h%24)h"
 }
 
+extension CGRect {
+  /// The top-left corner in screen coordinates, where y grows upward.
+  public var topLeft: CGPoint { CGPoint(x: minX, y: maxY) }
+  /// The rect shrunk to fit inside `bounds` if it must, keeping its top, then moved inside them.
+  public func fitted(in bounds: CGRect) -> CGRect {
+    let w = min(width, bounds.width)
+    let h = min(height, bounds.height)
+    return CGRect(
+      x: max(bounds.minX, min(minX, bounds.maxX - w)),
+      y: max(bounds.minY, min(maxY - h, bounds.maxY - h)), width: w, height: h)
+  }
+}
+
+/// The order you dragged a page's sections into.
+public enum Arrangement {
+  /// `ids` in the saved order. An id the saved order doesn't know keeps its place just after the
+  /// id before it, so sections that appear later land where they would by default.
+  public static func apply(_ ids: [String], saved: [String]) -> [String] {
+    guard !saved.isEmpty else { return ids }
+    let rank = Dictionary(saved.enumerated().map { ($1, Double($0)) }, uniquingKeysWith: min)
+    var previous = -1.0
+    let keys = ids.enumerated().map { index, id -> Double in
+      if let r = rank[id] {
+        previous = r
+        return r
+      }
+      return previous + 0.5 + Double(index) / Double(ids.count * 4 + 4)
+    }
+    return ids.indices.sorted { (keys[$0], $0) < (keys[$1], $1) }.map { ids[$0] }
+  }
+  /// Moves `id` into `target`'s place: after it when moving down, before it when moving up.
+  public static func move(_ id: String, to target: String, in ids: [String]) -> [String] {
+    guard id != target, let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: target)
+    else { return ids }
+    var result = ids
+    result.remove(at: from)
+    result.insert(id, at: to)
+    return result
+  }
+}
+
 public enum PanelPlacement {
   public static func frame(
     anchor: CGRect, screen: CGRect, desiredHeight: Double, desiredWidth: Double = 500,

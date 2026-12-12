@@ -17,6 +17,9 @@ final class MenuPanel: NSPanel {
     backgroundColor = .clear
     hasShadow = true
     hidesOnDeactivate = false
+    // AppKit then works out the Tab order when it's needed. Otherwise SwiftUI rebuilds it on every
+    // layout, a third of each frame while the panel is resized.
+    autorecalculatesKeyViewLoop = true
     collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     // The panel is a surface, not a control: interactive glass darkens the whole panel on every
     // press. The glass also paints faintly outside its corner radius, which gives a borderless
@@ -29,9 +32,18 @@ final class MenuPanel: NSPanel {
     // SwiftUI content, so the panel would follow the list as rows come and go.
     let host = NSHostingView(rootView: ZoomedPanel(store: store, zoom: zoom))
     host.sizingOptions = []
-    glass.contentView = host
+    glass.contentView = PanelFrame(content: host)
     contentView = glass
   }
+  /// Which edges resize the panel now, and the sizes it may take. Set by the app delegate.
+  var resizableEdges: () -> ResizeEdges = { [] }
+  var resizeLimits: () -> (min: NSSize, max: NSSize) = {
+    (NSSize(width: 1, height: 1), NSSize(width: 10_000, height: 10_000))
+  }
+  var resizeBegan: () -> Void = {}
+  var resizeEnded: () -> Void = {}
+  /// Starts moving the panel from a drag on its background.
+  var grab: (NSEvent) -> Void = { _ in }
   /// The glass corner follows the panel's scale, so the content's own corner lines up with it.
   func round(_ scale: Double) {
     glass.cornerRadius = Theme.radius * scale
@@ -52,7 +64,6 @@ final class MenuPanel: NSPanel {
   var timer: Timer?
   var sampling: Timer?
   var sampler: SystemSampler?
-  private var lastSample: Date?
   var refreshInterval: TimeInterval?
   /// The screen and zoom the open panel was placed for.
   private var placed: (screen: CGRect, scale: Double)?
@@ -76,13 +87,14 @@ final class MenuPanel: NSPanel {
       "Bollard \(Bollard.version)\(isPreview ? " Preview" : "") · \(Hotkey.description)"
     panel.configure(store: store, zoom: zoom)
     zoom.changed = { [weak self] in self?.updatePanel() }
+    installResizing()
     observe()
     keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
       guard let self, panel.isVisible, event.window == self.panel else { return event }
       if event.keyCode == 53 {
         if store.escape() { return nil }
         store.finishWelcome()
-        close(reason: "escape")
+        if !store.pinned { close(reason: "escape") }
         return nil
       }
       if event.keyCode == 3, event.modifierFlags.contains(.command) {  // ⌘F
@@ -97,7 +109,10 @@ final class MenuPanel: NSPanel {
     spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
     ) { [weak self] _ in
-      Task { @MainActor in self?.close(reason: "space changed") }
+      Task { @MainActor in
+        guard self?.store.pinned == false else { return }
+        self?.close(reason: "space changed")
+      }
     }
     updateShortcut()
     if store.notify { store.notifier.prepare() }
@@ -118,13 +133,13 @@ final class MenuPanel: NSPanel {
     }
     // A menu bar app opened from Finder shows nothing by default, so the first launch opens the
     // panel under its icon with a welcome.
-    if CommandLine.arguments.contains("--show") || store.welcoming {
+    if CommandLine.arguments.contains("--show") || store.welcoming || store.pinned {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.toggle() }
     }
     #if DEBUG
       if CommandLine.arguments.contains("--scrolltest") {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-          self.scrollTest = ScrollTest(in: self.panel)
+          self.scrollTest = ScrollTest(in: self.panel, store: self.store)
         }
       }
     #endif
@@ -193,7 +208,7 @@ final class MenuPanel: NSPanel {
     withObservationTracking {
       _ = (
         store.scan?.date, store.showStats, store.visible, store.hotkeyEnabled, store.readouts,
-        store.system, store.threads
+        store.system, store.threads, store.pinned, store.panelSize
       )
     } onChange: { [weak self] in
       Task { @MainActor in
@@ -202,7 +217,120 @@ final class MenuPanel: NSPanel {
       }
     }
   }
+  // MARK: Placement
+
+  private var pinApplied = false
+  /// Carries the panel between the menu bar and where it floats. While it moves, a refresh
+  /// leaves the frame alone rather than snap it to the end of the move.
+  private lazy var spring = WindowSpring(window: panel)
+  private var gliding: Bool { spring.isMoving }
+  /// Set while an edge is dragged: the drag owns the frame until it ends.
+  private var resizing = false
+  /// A pinned panel floats above ordinary windows on every Space. Docking it returns it under
+  /// the status item and to closing on an outside click. Returns whether the mode changed.
+  @discardableResult private func applyPin() -> Bool {
+    guard store.pinned != pinApplied else { return false }
+    pinApplied = store.pinned
+    if store.pinned {
+      panel.level = .floating
+      panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+      removeOutsideMonitor()
+    } else {
+      if panel.isVisible { store.pinnedCorner = panel.frame.topLeft }
+      panel.level = .popUpMenu
+      panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+      if panel.isVisible { observeOutsideClicks() }
+    }
+    return true
+  }
+  /// The panel's size on screen: the size you chose, at the current zoom.
+  private var scaledSize: NSSize {
+    NSSize(
+      width: store.panelSize.width * zoom.applied, height: store.panelSize.height * zoom.applied)
+  }
+  private func dockedFrame(on screen: NSScreen) -> NSRect {
+    let anchor: NSRect
+    if let button = item.button, let window = button.window, window.screen == screen,
+      !window.frame.isEmpty
+    {
+      anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+    } else {
+      anchor = NSRect(x: screen.visibleFrame.maxX, y: screen.visibleFrame.maxY, width: 0, height: 0)
+    }
+    return PanelPlacement.frame(
+      anchor: anchor, screen: screen.visibleFrame, desiredHeight: scaledSize.height,
+      desiredWidth: scaledSize.width, maxHeight: .infinity)
+  }
+  /// Where picture in picture floats: where you left it, or just off the menu bar the first time.
+  private func floatingFrame(on screen: NSScreen) -> NSRect {
+    let size = scaledSize
+    let frame =
+      store.pinnedCorner.map {
+        NSRect(x: $0.x, y: $0.y - size.height, width: size.width, height: size.height)
+      } ?? dockedFrame(on: screen).offsetBy(dx: -24, dy: -24)
+    let visible =
+      NSScreen.screens.first { $0.visibleFrame.intersects(frame) }?.visibleFrame
+      ?? screen.visibleFrame
+    return frame.fitted(in: visible.insetBy(dx: 8, dy: 8))
+  }
+  private func glide(to frame: NSRect) {
+    guard panel.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+      spring.stop()
+      panel.setFrame(frame, display: true)
+      return
+    }
+    spring.move(to: frame)
+  }
+  /// Dragging the panel's background moves it. Dragging the docked panel tears it off into
+  /// picture in picture, wherever it is dropped.
+  private func grab(_ event: NSEvent) {
+    spring.stop()
+    if !store.pinned {
+      store.pinned = true
+      applyPin()
+    }
+    panel.performDrag(with: event)
+  }
+  private func installResizing() {
+    panel.resizableEdges = { [weak self] in
+      self?.store.pinned == true ? .all : [.left, .bottom]
+    }
+    panel.resizeLimits = { [weak self] in
+      let scale = self?.zoom.applied ?? 1
+      let screen = self?.panel.screen?.visibleFrame.size ?? NSSize(width: 4000, height: 4000)
+      return (
+        NSSize(width: Theme.minWidth * scale, height: Theme.minHeight * scale),
+        NSSize(width: screen.width - 16, height: screen.height - 16)
+      )
+    }
+    panel.resizeBegan = { [weak self] in
+      self?.spring.stop()
+      self?.resizing = true
+      self?.store.resizing = true
+    }
+    panel.resizeEnded = { [weak self] in
+      guard let self else { return }
+      resizing = false
+      store.resizing = false
+      store.panelSize = CGSize(
+        width: (panel.frame.width / zoom.applied).rounded(),
+        height: (panel.frame.height / zoom.applied).rounded())
+      if store.pinned { store.pinnedCorner = panel.frame.topLeft }
+      placed = nil
+    }
+    panel.grab = { [weak self] in self?.grab($0) }
+    NotificationCenter.default.addObserver(
+      forName: NSWindow.didMoveNotification, object: panel, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, self.store.pinned, self.panel.isVisible, !self.gliding, !self.resizing
+        else { return }
+        self.store.pinnedCorner = self.panel.frame.topLeft
+      }
+    }
+  }
   func updatePanel() {
+    let modeChanged = applyPin()
     scheduleRefresh()
     updateShortcut()
     scheduleSampling()
@@ -215,32 +343,46 @@ final class MenuPanel: NSPanel {
     if let button = item.button, !button.attributedTitle.isEqual(to: title) {
       button.attributedTitle = title
     }
-    guard store.visible, let screen = clickScreen else { return }
-    let anchor: NSRect
-    if let button = item.button, let window = button.window, window.screen == screen,
-      !window.frame.isEmpty
-    {
-      anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-    } else {
-      anchor = NSRect(x: screen.visibleFrame.maxX, y: screen.visibleFrame.maxY, width: 0, height: 0)
-    }
-    let scale = zoom.fit(screen.visibleFrame)
+    guard store.visible, !resizing,
+      let screen = store.pinned && panel.isVisible ? panel.screen ?? clickScreen : clickScreen
+    else { return }
+    let scale = zoom.fit(screen.visibleFrame, width: store.panelSize.width)
     if zoom.applied != scale {
       zoom.applied = scale
       panel.round(scale)
     }
+    if store.pinned {
+      if modeChanged || !panel.isVisible {
+        glide(to: floatingFrame(on: screen))
+        return
+      }
+      // Zooming a floating panel keeps its top-left corner where you put it.
+      let size = scaledSize
+      guard !gliding,
+        abs(panel.frame.width - size.width) > 1 || abs(panel.frame.height - size.height) > 1
+      else { return }
+      let top = panel.frame.topLeft
+      panel.setFrame(
+        NSRect(x: top.x, y: top.y - size.height, width: size.width, height: size.height)
+          .fitted(in: screen.visibleFrame.insetBy(dx: 8, dy: 8)), display: true)
+      return
+    }
     // An open panel stays where it opened, under the pointer, even as the menu bar item and its
-    // neighbours change width with their counts. Opening again, zooming or a new screen moves it.
-    if panel.isVisible, let placed, placed.screen == screen.visibleFrame, placed.scale == scale {
+    // neighbours change width with their counts. Opening again, zooming, resizing, docking or a
+    // new screen moves it.
+    if !modeChanged, panel.isVisible, let placed, placed.screen == screen.visibleFrame,
+      placed.scale == scale
+    {
       return
     }
     placed = (screen.visibleFrame, scale)
-    let frame = PanelPlacement.frame(
-      anchor: anchor, screen: screen.visibleFrame, desiredHeight: Theme.height * scale,
-      desiredWidth: Theme.width * scale, maxHeight: 760 * scale)
-    if abs(panel.frame.height - frame.height) > 1 || abs(panel.frame.minY - frame.minY) > 1
-      || abs(panel.frame.minX - frame.minX) > 1
-      || abs(panel.frame.width - frame.width) > 1
+    let frame = dockedFrame(on: screen)
+    if modeChanged {
+      glide(to: frame)
+    } else if !gliding,
+      abs(panel.frame.height - frame.height) > 1 || abs(panel.frame.minY - frame.minY) > 1
+        || abs(panel.frame.minX - frame.minX) > 1
+        || abs(panel.frame.width - frame.width) > 1
     {
       panel.setFrame(frame, display: true)
     }
@@ -253,7 +395,9 @@ final class MenuPanel: NSPanel {
       store.search = ""
       store.filter = nil
       store.resetSelection()
-      if !panel.isVisible || !panel.isOnActiveSpace || panel.screen != clickScreen {
+      if !panel.isVisible
+        || (!store.pinned && (!panel.isOnActiveSpace || panel.screen != clickScreen))
+      {
         toggle()
       } else {
         store.refreshNow()
@@ -266,7 +410,8 @@ final class MenuPanel: NSPanel {
   @objc func toggle() {
     // A panel left open on another Space or display is invisible here; treat it as closed and reopen
     // where the user is, instead of silently closing it.
-    let here = panel.isVisible && panel.isOnActiveSpace && panel.screen == clickScreen
+    let here =
+      panel.isVisible && (store.pinned || (panel.isOnActiveSpace && panel.screen == clickScreen))
     log.info(
       "toggle: visible=\(self.panel.isVisible) onActiveSpace=\(self.panel.isOnActiveSpace) sameScreen=\(self.panel.screen == self.clickScreen)"
     )
@@ -277,43 +422,46 @@ final class MenuPanel: NSPanel {
       placed = nil
       store.visible = true
       store.opened += 1
+      sampleSystem()
       scheduleRefresh()
       store.refreshNow()
       updatePanel()
       panel.makeKeyAndOrderFront(nil)
       if !isHarness { Task { @MainActor in self.store.readLoginItem() } }
-      observeOutsideClicks()
+      if !store.pinned { observeOutsideClicks() }
       log.info(
         "opened on \(self.panel.screen?.localizedName ?? "unknown screen", privacy: .public)")
     }
   }
-  /// The whole-Mac sampler runs while a readout is visible. Process scans have their own timer.
+  /// The whole-Mac sampler reads a few kernel counters every two seconds and launches no
+  /// processes, so it keeps running while the panel is closed. Opening the panel then shows current
+  /// rates and a full graph at once instead of a dash and an empty trace.
   func scheduleSampling() {
-    let wanted = (store.visible && store.showStats) || store.readouts.contains { $0.sampled }
-    guard wanted != (sampling != nil) else { return }
-    sampling?.invalidate()
-    sampling = nil
-    guard wanted else { return }
-    if let lastSample, Date().timeIntervalSince(lastSample) > 8 {
-      store.samples.removeAll()
-      sampler = nil
+    let shown = (store.visible && store.showStats) || store.readouts.contains { $0.sampled }
+    if shown { store.publishSamples() }
+    let tolerance = shown ? 0.3 : 1.0
+    if let sampling {
+      sampling.tolerance = tolerance
+      return
     }
-    if sampler == nil { sampler = SystemSampler() }
-    sampleSystem()
-    let first = store.system?.hasRates == true ? 2.0 : 0.45
+    sampler = SystemSampler()
     sampling = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated {
         self?.sampleSystem()
       }
     }
-    sampling?.tolerance = 0.3
-    sampling?.fireDate = Date().addingTimeInterval(first)
+    sampling?.tolerance = tolerance
+    // The first reading only sets the baseline, so rates appear after a short first interval.
+    sampling?.fireDate = Date().addingTimeInterval(0.25)
   }
   private func sampleSystem() {
-    guard let sampler, !store.moving else { return }
+    guard let sampler else { return }
+    let shown = (store.visible && store.showStats) || store.readouts.contains { $0.sampled }
+    // A sample taken mid-scroll waits in the buffer; the next one after the scroll publishes it.
     let sample = sampler.sample()
-    if sample.hasRates || store.samples.isEmpty { store.record(sample) }
-    lastSample = Date()
+    if sample.hasRates || store.samples.isEmpty {
+      store.record(sample, publish: shown && !store.moving)
+    }
   }
   func scheduleRefresh() {
     let interval: TimeInterval =
@@ -361,13 +509,15 @@ final class MenuPanel: NSPanel {
       }
     }
   }
+  private func removeOutsideMonitor() {
+    guard let monitor = outsideMonitor else { return }
+    NSEvent.removeMonitor(monitor)
+    outsideMonitor = nil
+  }
   func close(reason: String = "close") {
     guard store.visible || panel.isVisible else { return }
     log.info("close: \(reason, privacy: .public)")
-    if let monitor = outsideMonitor {
-      NSEvent.removeMonitor(monitor)
-      outsideMonitor = nil
-    }
+    removeOutsideMonitor()
     panel.orderOut(nil)
     store.visible = false
     store.captures = []

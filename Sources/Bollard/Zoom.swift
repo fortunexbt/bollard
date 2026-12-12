@@ -48,11 +48,11 @@ import SwiftUI
     changed()
   }
 
-  /// The largest size up to `level` that fits the screen. The panel never gets narrower than its
-  /// standard layout, and keeps room for its pages when taller than the screen allows.
-  func fit(_ screen: CGRect) -> Double {
+  /// The largest size up to `level` that fits the screen. A panel you widened still zooms to at
+  /// least its standard scale, and keeps room for its pages when taller than the screen allows.
+  func fit(_ screen: CGRect, width: Double = Theme.width) -> Double {
     let safe = screen.insetBy(dx: 8, dy: 8)
-    return min(level, safe.width / Theme.width, max(1, safe.height / 560))
+    return min(level, max(1, safe.width / width), max(1, safe.height / 560))
   }
 }
 

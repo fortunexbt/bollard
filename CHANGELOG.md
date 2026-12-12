@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+- Picture in picture keeps Bollard on screen as a floating window, above other windows on every Space. Turn it on with the button at the panel’s top right, or tear the panel off the menu bar by dragging its top edge or any empty space. It ignores outside clicks and Escape, reopens where you left it, and stays on after a relaunch. The button glides it back under the menu bar.
+- Drag the panel’s edges to resize it: any edge while floating, the left and bottom edges under the menu bar. Bollard remembers the size, and it works with zoom.
+- Wider than 620 points, the tab bar gathers into a floating glass dock, with the list scrolling beneath it. Dragging an edge scrubs the change back and forth at the display's full rate. Wider than 780 points, a job or conversation opens beside the list instead of over it.
+- Drag tabs sideways, and section headers up and down, to reorder them. A tab or header’s context menu has the same moves, and ⌘1 to ⌘5 follow your tab order. **Reset Panel Size and Order** in the ⋯ menu restores the defaults.
 - **Open in Claude** reopens a Claude Code session in the Claude desktop app, from the session’s inspector or ⋯ menu. Bollard matches the session against the desktop app’s local session records and reads only their IDs, title and archive flag.
+- CPU, memory and network readings and their graphs are current the moment the panel opens. The sampler keeps reading kernel counters every two seconds while the panel is closed. It launches no processes.
+- Lists scroll at the display's full 120 Hz. Job lists are a native AppKit table whose rows are drawn directly, so a fling moves already-drawn layers and builds only the rows coming into view. Switching to Activity takes about a millisecond.
+- Scrolling and typing in the panel no longer stall when a scan lands. Rows are sorted once per update instead of several times, application names are looked up off the main thread, and the search bar's menus redraw on their own.
 
 ## 4.1.1 — 2026-12-12
 

@@ -265,7 +265,7 @@ struct Previews: View {
       store.previewSelection?.hasPrefix("device:")
       ?? (noSite && captures.isEmpty && !devices.isEmpty)
     ScrollViewReader { reader in
-      ScrollView {
+      ListScroll(store: store) {
         LazyVStack(alignment: .leading, spacing: 2) {
           Color.clear.frame(height: 1).id("top")
           if !shared.isEmpty { section("Saved & shared", items: shared) }
@@ -325,12 +325,6 @@ struct Previews: View {
       .onChange(of: store.scrollRequest) { reader.scrollTo("top", anchor: .top) }
       .onChange(of: store.previewSelection) { _, id in
         if let id { reader.scrollTo(id.hasPrefix("project-shots:") ? "capture-strip" : id) }
-      }
-      .onScrollPhaseChange { _, phase in store.scrolling = phase.isScrolling }
-      .onScrollGeometryChange(for: Int.self) {
-        Int($0.contentOffset.y / 8)
-      } action: { _, _ in
-        store.lastMovement = .now
       }
     }
     HStack {

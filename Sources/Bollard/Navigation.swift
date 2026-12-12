@@ -85,8 +85,9 @@ extension Store {
     }
   }
 
-  func before(_ a: Workload, _ b: Workload) -> Bool {
-    if metric == nil, pinned(a) != pinned(b) { return pinned(a) }
+  /// Sorts rows in display order. Each row's key is computed once: totals sum every member
+  /// process and names come from history, which is too much work to repeat per comparison.
+  func ordered(_ rows: [Workload]) -> [Workload] {
     let order: WorkloadSort
     switch metric {
     case .cpu: order = .cpu
@@ -94,13 +95,26 @@ extension Store {
     case .network: order = .port
     case nil: order = sort
     }
-    switch order {
-    case .name: return (name(a).lowercased(), a.root.pid) < (name(b).lowercased(), b.root.pid)
-    case .port: return (a.ports.first ?? .max, a.root.pid) < (b.ports.first ?? .max, b.root.pid)
-    case .memory: return a.memory == b.memory ? a.root.pid < b.root.pid : a.memory > b.memory
-    case .cpu: return a.cpu == b.cpu ? a.root.pid < b.root.pid : a.cpu > b.cpu
-    case .uptime: return a.root.identity.start < b.root.identity.start
+    // Pins lead in the overview but not in a metric's ranking.
+    let pins = metric == nil
+    var keyed = rows.map { w -> (pinned: Bool, number: Double, text: String, row: Workload) in
+      let number: Double
+      switch order {
+      case .name: number = 0
+      case .port: number = Double(w.ports.first ?? .max)
+      case .memory: number = -Double(w.memory)
+      case .cpu: number = -w.cpu
+      case .uptime: number = Double(w.root.identity.start)
+      }
+      return (pins && pinned(w), number, order == .name ? name(w).lowercased() : "", w)
     }
+    keyed.sort { a, b in
+      if a.pinned != b.pinned { return a.pinned }
+      if a.number != b.number { return a.number < b.number }
+      if a.text != b.text { return a.text < b.text }
+      return a.row.root.pid < b.row.root.pid
+    }
+    return keyed.map(\.row)
   }
 
   private func includes(_ w: Workload) -> Bool {
@@ -109,12 +123,55 @@ extension Store {
   var autoCleanReady: [Workload] {
     guard error == nil else { return [] }
     let now = Date()
-    return all.filter { $0.autoCleanCandidate(at: now) && canMark($0) && includes($0) }.sorted(
-      by: before)
+    return ordered(all.filter { $0.autoCleanCandidate(at: now) && canMark($0) && includes($0) })
+  }
+
+  // MARK: Arrangement
+
+  /// The sections you can drag on a page, in their default order. Projects follow the sort
+  /// order instead, and T3 Code conversations stay first.
+  static func sectionIDs(_ page: Page) -> [String] {
+    switch page {
+    case .activity:
+      Lane.allCases.filter { $0 != .system }.map(\.rawValue)
+        + ["simulators", Lane.system.rawValue, "Recent"]
+    case .sessions: ["sessions", "hosts", "commands"]
+    case .review: ["ready", "review", "other"]
+    case .previews, .projects: []
+    }
+  }
+  func canArrange(_ id: String) -> Bool {
+    metric == nil && search.isEmpty && Self.sectionIDs(page).contains(id)
+  }
+  private var fullOrder: [String] {
+    Arrangement.apply(Self.sectionIDs(page), saved: sectionOrder[page.rawValue] ?? [])
+  }
+  func arranged<T>(_ items: [T], id: (T) -> String) -> [T] {
+    guard metric == nil, sectionOrder[page.rawValue] != nil else { return items }
+    let order = Arrangement.apply(items.map(id), saved: fullOrder)
+    let byID = Dictionary(items.map { (id($0), $0) }, uniquingKeysWith: { a, _ in a })
+    return order.compactMap { byID[$0] }
+  }
+  /// Moves a section into another's place on the current page.
+  func moveSection(_ id: String, to target: String) {
+    let order = Arrangement.move(id, to: target, in: fullOrder)
+    if order != fullOrder { sectionOrder[page.rawValue] = order }
+  }
+  func movePage(_ page: Page, to index: Int) {
+    guard let from = pageOrder.firstIndex(of: page) else { return }
+    let to = max(0, min(index, pageOrder.count - 1))
+    guard from != to else { return }
+    var order = pageOrder
+    order.remove(at: from)
+    order.insert(page, at: to)
+    pageOrder = order
   }
 
   func groups(reasons: [Identity: String]) -> [Group] {
-    let sorted = all.filter { includes($0) }.sorted(by: before)
+    arranged(unarrangedGroups(reasons: reasons), id: \.id)
+  }
+  private func unarrangedGroups(reasons: [Identity: String]) -> [Group] {
+    let sorted = ordered(all.filter { includes($0) })
     func group(_ id: String, _ title: String, _ rows: [Workload], _ detail: String? = nil) -> Group
     {
       Group(
@@ -164,6 +221,7 @@ extension Store {
     case .projects:
       let dev = sorted.filter { $0.section != .apps && $0.section != .system }
       let byProject = Dictionary(grouping: dev) { $0.sharedHost ? "shared" : $0.projectKey }
+      let rank = Dictionary(dev.enumerated().map { ($1.id, $0) }, uniquingKeysWith: min)
       let checkoutNames = Dictionary(grouping: byProject.values.compactMap { $0.first }, by: \.name)
       return byProject.compactMap { key, rows -> Group? in
         guard let w = rows.first else { return nil }
@@ -199,7 +257,7 @@ extension Store {
         if sort == .name || sort == .cpu || sort == .memory {
           return (a.title, a.id) < (b.title, b.id)
         }
-        return before(first, second)
+        return (rank[first.id] ?? .max) < (rank[second.id] ?? .max)
       }
     case .review:
       let ready = autoCleanReady

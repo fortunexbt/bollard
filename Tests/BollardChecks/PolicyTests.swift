@@ -752,6 +752,25 @@ struct PolicyTests {
       }
     }
   }
+  func testPanelLayoutHelpers() {
+    let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    let off = CGRect(x: 900, y: -100, width: 400, height: 300).fitted(in: screen)
+    check(screen.contains(off) && off.size == CGSize(width: 400, height: 300), "moved inside")
+    let tall = CGRect(x: 10, y: 100, width: 400, height: 2000).fitted(in: screen)
+    check(tall.height == 800 && tall.minY == 0 && screen.contains(tall), "shrunk to fit")
+    check(CGRect(x: 5, y: 10, width: 20, height: 30).topLeft == CGPoint(x: 5, y: 40), "corner")
+    let ids = ["a", "b", "c", "d"]
+    check(Arrangement.apply(ids, saved: []) == ids, "no saved order keeps defaults")
+    check(Arrangement.apply(ids, saved: ["c", "a", "b", "d"]) == ["c", "a", "b", "d"], "saved")
+    check(
+      Arrangement.apply(["a", "new", "b", "c"], saved: ["c", "a", "b"]) == ["c", "a", "new", "b"],
+      "a new section follows the one before it by default")
+    check(
+      Arrangement.apply(["x", "c", "a"], saved: ["c", "a"]) == ["x", "c", "a"], "unknown first")
+    check(Arrangement.move("a", to: "c", in: ids) == ["b", "c", "a", "d"], "down lands after")
+    check(Arrangement.move("d", to: "b", in: ids) == ["a", "d", "b", "c"], "up lands before")
+    check(Arrangement.move("a", to: "zz", in: ids) == ids, "unknown target")
+  }
   func testTextHelpers() {
     check(
       shellQuote("abc") == "abc" && shellQuote("a b") == "'a b'"
@@ -866,6 +885,7 @@ struct PolicyTests {
     try t.testLaunchOwnershipTransitions()
     t.testTextHelpers()
     t.testPanelWithinEveryScreen()
+    t.testPanelLayoutHelpers()
     try t.testGitCheckouts()
     try workspaceChecks()
     try processReadingChecks()

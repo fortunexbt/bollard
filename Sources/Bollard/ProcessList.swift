@@ -97,6 +97,8 @@ struct MetricScope: View {
 
 struct ProcessList: View {
   let store: Store
+  /// Room under the footer for the page bar, which floats over the page.
+  var bottomInset: Double = 0
 
   var body: some View {
     let items = store.matchingProcesses
@@ -110,7 +112,8 @@ struct ProcessList: View {
       }.font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
         .padding(.horizontal, 19).padding(.vertical, 5)
       ScrollViewReader { reader in
-        ScrollView {
+        // Lazy: a Mac can run hundreds of processes, and readings refresh every few seconds.
+        ListScroll(store: store) {
           LazyVStack(spacing: 1) {
             Color.clear.frame(height: 1).id("top")
             if let message = store.readingsError {
@@ -127,18 +130,15 @@ struct ProcessList: View {
             }
           }.padding(.horizontal, 9)
         }
-        .onScrollPhaseChange { _, phase in store.scrolling = phase.isScrolling }
-        .onScrollGeometryChange(for: Int.self) {
-          Int($0.contentOffset.y / 8)
-        } action: { _, _ in
-          store.lastMovement = .now
-        }
         .onChange(of: store.scrollRequest) { reader.scrollTo("top", anchor: .top) }
         .onChange(of: store.processFocus) { _, id in if let id { reader.scrollTo(id) } }
         .onChange(of: store.processDetails) { _, id in if let id { reader.scrollTo(id) } }
+        // The footer, not the list, sits on the page bar.
+        .contentMargins(.bottom, 0, for: .scrollContent)
       }
       Text("Read only  ·  Your processes and macOS services")
         .font(.system(size: 11)).foregroundStyle(.secondary).padding(.vertical, 8)
+        .padding(.bottom, bottomInset)
         .help(
           "CPU is a recent per-core estimate. Resident memory may count shared pages more than once."
         )

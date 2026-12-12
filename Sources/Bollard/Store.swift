@@ -70,12 +70,19 @@ enum WorkloadSort: String, CaseIterable {
   var readouts: Set<Readout> {
     didSet { defaults?.set(readouts.map(\.rawValue), forKey: "readouts") }
   }
-  /// The latest whole-Mac sample, while a readout that needs one is on.
+  /// Recent whole-Mac samples, as the graphs and menu bar readouts show them.
   var samples: [SystemSample] = []
   var system: SystemSample? { samples.last }
-  func record(_ sample: SystemSample) {
-    samples.append(sample)
-    if samples.count > 45 { samples.removeFirst() }
+  /// The sampler keeps running while nothing shows it, so opening the panel finds full graphs.
+  /// Those samples wait here instead of invalidating views no one can see.
+  @ObservationIgnored private var unpublished: [SystemSample] = []
+  func record(_ sample: SystemSample, publish: Bool = true) {
+    unpublished.append(sample)
+    if unpublished.count > 45 { unpublished.removeFirst(unpublished.count - 45) }
+    if publish { publishSamples() }
+  }
+  func publishSamples() {
+    if samples != unpublished { samples = unpublished }
   }
   func binding(_ readout: Readout) -> Bool { readouts.contains(readout) }
   func set(_ readout: Readout, _ on: Bool) {
@@ -219,6 +226,39 @@ enum WorkloadSort: String, CaseIterable {
   /// Counts panel openings, so the search field can take focus each time.
   var opened = 0
   var visible = false
+  /// Picture in picture: the panel floats above other windows, on every Space, wherever it was dragged.
+  var pinned: Bool {
+    didSet { defaults?.set(pinned, forKey: "pinned") }
+  }
+  /// Where the floating panel's top-left corner was left, in screen points.
+  @ObservationIgnored var pinnedCorner: CGPoint? {
+    didSet { defaults?.set(pinnedCorner.map { [$0.x, $0.y] }, forKey: "pinnedCorner") }
+  }
+  /// The panel's size at standard zoom, chosen by dragging its edges.
+  var panelSize: CGSize {
+    didSet { defaults?.set([panelSize.width, panelSize.height], forKey: "panelSize") }
+  }
+  /// The tabs in the order you dragged them into.
+  var pageOrder: [Page] {
+    didSet { defaults?.set(pageOrder.map(\.rawValue), forKey: "pageOrder") }
+  }
+  /// Whether an edge of the panel is being dragged, so the dock can follow the width live.
+  var resizing = false
+  /// The section being dragged by its header.
+  var draggingSection: String?
+  /// Each page's sections in the order you dragged them into, by page.
+  var sectionOrder: [String: [String]] {
+    didSet { defaults?.set(sectionOrder, forKey: "sectionOrder") }
+  }
+  var customLayout: Bool {
+    !sectionOrder.isEmpty || pageOrder != Page.allCases
+      || panelSize != CGSize(width: Theme.width, height: Theme.height)
+  }
+  func resetLayout() {
+    sectionOrder = [:]
+    pageOrder = Page.allCases
+    panelSize = CGSize(width: Theme.width, height: Theme.height)
+  }
   @ObservationIgnored let history = History()
   @ObservationIgnored let notifier = Notifier()
   let updater = Updater()
@@ -277,6 +317,18 @@ enum WorkloadSort: String, CaseIterable {
     notify = !isHarness && (defaults?.object(forKey: "notify") as? Bool ?? !isPreview)
     hotkeyEnabled = !isHarness && (defaults?.object(forKey: "hotkey") as? Bool ?? true)
     welcoming = !isHarness && defaults?.bool(forKey: "welcomed.4") == false
+    pinned = defaults?.bool(forKey: "pinned") ?? false
+    if let corner = defaults?.array(forKey: "pinnedCorner") as? [Double], corner.count == 2 {
+      pinnedCorner = CGPoint(x: corner[0], y: corner[1])
+    }
+    let size = defaults?.array(forKey: "panelSize") as? [Double] ?? []
+    panelSize =
+      size.count == 2
+      ? CGSize(width: max(size[0], Theme.minWidth), height: max(size[1], Theme.minHeight))
+      : CGSize(width: Theme.width, height: Theme.height)
+    let pages = (defaults?.stringArray(forKey: "pageOrder") ?? []).compactMap(Page.init)
+    pageOrder = pages + Page.allCases.filter { !pages.contains($0) }
+    sectionOrder = defaults?.dictionary(forKey: "sectionOrder") as? [String: [String]] ?? [:]
   }
 
   // MARK: Rows
@@ -329,7 +381,11 @@ enum WorkloadSort: String, CaseIterable {
         }
       }
       do {
-        let (apps, accessories) = applicationRoster()
+        // Each app's activation policy is a round trip to LaunchServices: about 100 ms in all,
+        // which would stall scrolling if it ran on the main thread.
+        let (apps, accessories) = await Task.detached(priority: .userInitiated) {
+          applicationRoster()
+        }.value
         var next = try await monitor.scan(
           sampling: visible, apps: apps,
           titles: showConversations, browserActivity: true)
@@ -816,11 +872,12 @@ enum WorkloadSort: String, CaseIterable {
     case (34, [.command]):
       guard let w = current ?? visibleRows.first else { return false }
       if inspecting != nil { back() } else { select(w) }
-    case (18, [.command]): page = .activity
-    case (19, [.command]): page = .previews
-    case (20, [.command]): page = .sessions
-    case (21, [.command]): page = .projects
-    case (23, [.command]): page = .review
+    // ⌘1 to ⌘5 follow the tabs in the order you arranged them.
+    case (18, [.command]): page = pageOrder[0]
+    case (19, [.command]): page = pageOrder[1]
+    case (20, [.command]): page = pageOrder[2]
+    case (21, [.command]): page = pageOrder[3]
+    case (23, [.command]): page = pageOrder[4]
     case (51, [.command]):
       guard let w = current, w.blocked == nil else { return false }
       arm(w, .terminate)

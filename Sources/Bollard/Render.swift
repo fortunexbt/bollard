@@ -120,8 +120,8 @@
         rootView: Panel(store: store).background(background))
       window.contentView = host
       spin(0.5)
-      window.setContentSize(NSSize(width: Theme.width, height: Theme.height))
-      spin(0.5)
+      window.setContentSize(panelSize)
+      spin(0.8)
       guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
         throw SafetyError("Could not allocate the bitmap.")
       }
@@ -131,13 +131,22 @@
   }
 
   extension Render {
+    /// BOLLARD_RENDER_SIZE=900x700 draws the panel at a size you dragged it to.
+    static var panelSize: NSSize {
+      let size =
+        ProcessInfo.processInfo.environment["BOLLARD_RENDER_SIZE"].map {
+          $0.split(separator: "x").compactMap { Double($0) }
+        } ?? []
+      return size.count == 2
+        ? NSSize(width: size[0], height: size[1]) : NSSize(width: Theme.width, height: Theme.height)
+    }
     /// Exercise the shipping window and its system material over a controlled, opaque background.
     static func captureGlass(store: Store, path: String, light: Bool) throws {
       guard let screen = NSScreen.screens.first, CGPreflightScreenCaptureAccess() else {
         throw SafetyError("Capturing a live panel requires screen capture access.")
       }
-      let width = Theme.width + 84
-      let height = Theme.height + 84
+      let width = panelSize.width + 84
+      let height = panelSize.height + 84
       let region = NSRect(
         x: screen.visibleFrame.maxX - width - 18,
         y: screen.visibleFrame.maxY - height - 12, width: width, height: height
@@ -257,63 +266,174 @@
     }
   }
 
-  /// Development aid, debug builds only: scrolls the open panel's list end to end for a few
-  /// seconds and reports how late each frame's turn on the main thread came. A late turn is a
-  /// dropped frame. `swift run Bollard --show --scrolltest`
-  @MainActor final class ScrollTest {
-    private var gaps: [Double] = []
-    private var hitches: [String] = []
-    private var last = CACurrentMediaTime()
-    private let started = CACurrentMediaTime()
-    private var timer: Timer?
-    init(in window: NSWindow, seconds: Double = 6) {
+  /// Development aid, debug builds only: flings the open panel's list like a trackpad, with
+  /// gesture and momentum phases, and counts the display frames that came late. A display link
+  /// paces the events, so a frame the main thread could not produce in time shows up as a skipped
+  /// vsync. `BOLLARD_SCROLL_PAGE` picks a page (Activity, Projects, Sessions, Review, CPU,
+  /// Memory). `swift run Bollard --show --scrolltest`
+  @MainActor final class ScrollTest: NSObject {
+    private let scroll: NSScrollView
+    private let seconds: Double
+    private var link: CADisplayLink?
+    private var started: CFTimeInterval = 0
+    private var previous: CFTimeInterval = 0
+    private var intervals: [Double] = []
+    private var late: [String] = []
+    private var period: Double = 1 / 120
+    /// Main-thread CPU time between display frames. Wall-clock gaps also count time the system
+    /// gave to other processes; this counts only Bollard's own work.
+    private var cpu: [Double] = []
+    private var lastCPU = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+    private var times: [Double] = []
+
+    init(in window: NSWindow, store: Store, seconds: Double = 8) {
+      // Pinned, so a click elsewhere on the Mac during the run doesn't close the panel.
+      store.pinned = true
+      RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+      // BOLLARD_FLIP alternates Activity and the chosen page and reports each switch's cost.
+      if let page = ProcessInfo.processInfo.environment["BOLLARD_FLIP"].flatMap(Page.init) {
+        var costs: [Double] = []
+        for i in 0..<30 {
+          let begin = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+          store.page = i % 2 == 0 ? page : .activity
+          window.contentView?.layoutSubtreeIfNeeded()
+          window.displayIfNeeded()
+          CATransaction.flush()
+          costs.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - begin) / 1e6)
+          RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        print("switch ms", costs.map { String(format: "%.1f", $0) }.joined(separator: " "))
+        exit(0)
+      }
+      // How long the page takes to appear: the update, layout and drawing of its first frame.
+      let switchStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+      switch ProcessInfo.processInfo.environment["BOLLARD_SCROLL_PAGE"] {
+      case "Projects": store.page = .projects
+      case "Sessions": store.page = .sessions
+      case "Review": store.page = .review
+      case "CPU": store.metric = .cpu
+      case "Memory": store.metric = .memory
+      case "CPU processes":
+        store.metric = .cpu
+        store.byProcess = true
+      default: break
+      }
+      window.contentView?.layoutSubtreeIfNeeded()
+      window.displayIfNeeded()
+      CATransaction.flush()
+      let switchCost = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - switchStart) / 1e6
+      self.seconds = seconds
       // The list, not the row of filter pills: the scroll view with the tallest content.
       func all(_ view: NSView) -> [NSScrollView] {
         (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(all)
       }
-      let lists = window.contentView.map(all) ?? []
+      // Give the page a moment to build before picking its list.
+      RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+      let shown = (window.contentView.map(all) ?? []).filter({
+        !$0.isHiddenOrHasHiddenAncestor && $0.visibleRect.height > 100
+      })
       guard
-        let scroll = lists.max(by: {
+        let scroll = shown.max(by: {
           ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
-        }),
-        let document = scroll.documentView
+        })
       else {
         print("no scroll view")
         exit(1)
       }
-      let clip = scroll.contentView
+      self.scroll = scroll
+      super.init()
       func layers(_ layer: CALayer) -> Int { 1 + (layer.sublayers ?? []).map(layers).reduce(0, +) }
       func views(_ view: NSView) -> Int { 1 + view.subviews.map(views).reduce(0, +) }
+      print(String(format: "page switch %.1f ms", switchCost))
       print(
-        "layers \(window.contentView?.layer.map(layers) ?? 0) · views \(window.contentView.map(views) ?? 0)"
+        "layers \(window.contentView?.layer.map(layers) ?? 0) · views \(window.contentView.map(views) ?? 0) · list \(Int(scroll.documentView?.frame.height ?? 0)) pt"
       )
-      timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
-        MainActor.assumeIsolated {
-          guard let self else { return }
-          let now = CACurrentMediaTime()
-          self.gaps.append((now - self.last) * 1000)
-          if now - self.last > 0.025 {
-            self.hitches.append(
-              String(format: "%.0f ms at %.1f s", (now - self.last) * 1000, now - self.started))
-          }
-          self.last = now
-          let travel = max(1, document.frame.height - clip.bounds.height)
-          let phase = (now - self.started).truncatingRemainder(dividingBy: 2) / 2
-          clip.scroll(to: NSPoint(x: 0, y: travel * (phase < 0.5 ? phase * 2 : 2 - phase * 2)))
-          scroll.reflectScrolledClipView(clip)
-          if now - self.started > seconds {
-            let sorted = self.gaps.sorted()
-            print(
-              String(
-                format:
-                  "frames %d · median %.1f ms · p95 %.1f ms · worst %.1f ms · over 25 ms: %d · list %.0f pt",
-                sorted.count, sorted[sorted.count / 2], sorted[Int(Double(sorted.count) * 0.95)],
-                sorted.last ?? 0, sorted.filter { $0 > 25 }.count, document.frame.height))
-            print("hitches: " + self.hitches.joined(separator: ", "))
-            exit(0)
-          }
-        }
+      fflush(stdout)
+      // The screen's link keeps firing whatever happens to the views inside the panel.
+      link = (window.screen ?? NSScreen.main)?.displayLink(
+        target: self, selector: #selector(frame(_:)))
+      link?.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
+      link?.add(to: .main, forMode: .common)
+    }
+
+    /// One wheel event, as a trackpad sends it.
+    private func wheel(_ delta: Double, phase: NSEvent.Phase, momentum: NSEvent.Phase) {
+      guard
+        let event = CGEvent(
+          scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+          wheel1: Int32(delta.rounded()),
+          wheel2: 0, wheel3: 0)
+      else { return }
+      event.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: delta)
+      event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: delta)
+      event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+      event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+      event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(momentum.rawValue))
+      if let window = scroll.window {
+        let point = scroll.convert(NSPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: nil)
+        event.location = CGPoint(
+          x: window.frame.minX + point.x,
+          y: (NSScreen.screens.first?.frame.height ?? 0) - (window.frame.minY + point.y))
       }
+      if let ns = NSEvent(cgEvent: event) { scroll.scrollWheel(with: ns) }
+    }
+
+    @objc private func frame(_ link: CADisplayLink) {
+      if started == 0 {
+        started = link.timestamp
+        previous = link.timestamp
+        period = link.duration > 0 ? link.duration : period
+        lastCPU = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        return
+      }
+      let interval = link.timestamp - previous
+      previous = link.timestamp
+      intervals.append(interval)
+      let now = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+      cpu.append(Double(now - lastCPU) / 1e9)
+      times.append(link.timestamp - started)
+      lastCPU = now
+      let elapsed = link.timestamp - started
+      if interval > period * 1.5 {
+        late.append(String(format: "%.1f ms at %.2f s", interval * 1000, elapsed))
+      }
+      // A 1.6 s cycle: a drag down, a momentum glide, then the same back up. Speeds up to
+      // 3000 pt/s are a brisk two-finger flick.
+      let cycle = elapsed.truncatingRemainder(dividingBy: 1.6)
+      let direction: Double = elapsed.truncatingRemainder(dividingBy: 3.2) < 1.6 ? -1 : 1
+      let step = interval * 3000 * direction
+      switch cycle {
+      case ..<(interval * 1.01): wheel(step, phase: .began, momentum: [])
+      case ..<0.5: wheel(step, phase: .changed, momentum: [])
+      case ..<(0.5 + interval * 1.01): wheel(0, phase: .ended, momentum: [])
+      case ..<(0.5 + 2 * interval * 1.01): wheel(step, phase: [], momentum: .began)
+      case ..<1.4:
+        wheel(step * max(0.05, 1 - (cycle - 0.5) / 0.9), phase: [], momentum: .changed)
+      case ..<(1.4 + interval * 1.01): wheel(0, phase: [], momentum: .ended)
+      default: break
+      }
+      guard elapsed > seconds else { return }
+      link.invalidate()
+      let sorted = intervals.sorted()
+      let expected = elapsed / period
+      let skipped = intervals.reduce(0) { $0 + max(0, ($1 / period).rounded() - 1) }
+      let busy = cpu.sorted()
+      // A frame whose main-thread work alone overran the frame budget is Bollard's to fix.
+      let over = cpu.filter { $0 > period }.count
+      print(
+        String(
+          format:
+            "%.0f Hz · frames %d of %.0f · skipped vsyncs %.0f (%.1f%%) · p99 %.2f ms · worst %.1f ms · main CPU per frame median %.2f p99 %.2f max %.2f ms · over budget %d",
+          1 / period, intervals.count, expected, skipped, skipped / expected * 100,
+          sorted[Int(Double(sorted.count) * 0.99)] * 1000, (sorted.last ?? 0) * 1000,
+          busy[busy.count / 2] * 1000, busy[Int(Double(busy.count) * 0.99)] * 1000,
+          (busy.last ?? 0) * 1000, over))
+      let heavy = cpu.enumerated().filter { $0.element > period }.map {
+        String(format: "%.1f ms at %.2f s", $0.element * 1000, times[$0.offset])
+      }
+      print("late: " + late.prefix(20).joined(separator: ", "))
+      print("over budget: " + heavy.prefix(20).joined(separator: ", "))
+      exit(0)
     }
   }
 #endif

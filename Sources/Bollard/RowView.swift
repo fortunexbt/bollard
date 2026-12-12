@@ -1,0 +1,624 @@
+import AppKit
+import BollardCore
+import SwiftUI
+
+/// A workload's row in the list, drawn by AppKit.
+///
+/// Text, the tile and the port capsules are drawn straight into the view's layer, so a row costs
+/// a handful of string draws when its data changes and nothing at all while it scrolls. Controls
+/// that only some rows show, such as the confirm button and the review checkbox, are made on
+/// demand. The context menu is the same SwiftUI menu the inspector uses.
+final class WorkRowView: NSView {
+  private weak var store: Store?
+  private var w: Workload?
+  private var reason: String?
+  private var showPID = false
+  private var hovering = false {
+    didSet { if hovering != oldValue { refresh() } }
+  }
+
+  // What the row shows, worked out once per update.
+  private var heading = ""
+  private var subtitle = ""
+  private var info = ""
+  private var branch: String?
+  private var warning = false
+  private var pinned = false
+  private var selected = false
+  private var reviewing = false
+  private var ports: [Chip] = []
+  private var morePorts = 0
+  private var lock: String?
+  private var trailing = Trailing.metrics("", "", false)
+  private var stoppable = false
+
+  private struct Chip {
+    let port: Int
+    let browser: Bool
+    let exposed: Bool
+    let help: String
+    var rect = NSRect.zero
+  }
+  private enum Trailing {
+    case metrics(String, String, Bool)
+    case stop
+    case control
+  }
+  private enum Target: Equatable {
+    case row
+    case port(Int)
+    case more, stop
+  }
+
+  // Controls made on demand.
+  private var checkbox: NSButton?
+  private var spinner: NSProgressIndicator?
+  private var button: NSButton?
+  private var buttonSignal: Signal?
+
+  // Layout, from the last update.
+  private var tileRect = NSRect.zero
+  private var textRect = NSRect.zero
+  private var moreRect = NSRect.zero
+  private var stopRect = NSRect.zero
+  private var trailingRect = NSRect.zero
+  private var pressed: Target?
+
+  static let height = 47.0
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    layerContentsRedrawPolicy = .onSetNeedsDisplay
+    setAccessibilityElement(true)
+    setAccessibilityRole(.button)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  override var isFlipped: Bool { true }
+  override var wantsUpdateLayer: Bool { false }
+
+  func show(_ w: Workload, reason: String?, showPID: Bool, store: Store) {
+    if self.w?.id != w.id { hovering = false }
+    self.store = store
+    self.w = w
+    self.reason = reason
+    self.showPID = showPID
+    refresh()
+  }
+
+  /// Recomputes what the row shows from the workload and the store, then redraws.
+  private func refresh() {
+    guard let store, let w else { return }
+    let copy = RowCopy(w, store: store, reason: reason)
+    heading = copy.heading
+    subtitle = copy.subtitle
+    info = copy.info
+    branch =
+      w.branch.flatMap { $0 != "main" && $0 != "master" ? $0 : nil }
+      .flatMap { reason == nil && w.section != .agents && store.page != .projects ? $0 : nil }
+    warning = w.sessionWarning != nil || w.orphan
+    pinned = store.pinned(w)
+    selected = store.selected == w.id
+    reviewing = store.page == .review
+    let armed = store.armed.flatMap { $0.id == w.id ? $0.signal : nil }
+    ports = []
+    morePorts = 0
+    lock = nil
+    if armed == nil {
+      if !w.ports.isEmpty
+        && (w.section == .servers || store.metric == .network
+          || !w.tcpPorts.isEmpty && w.section != .agents)
+      {
+        let pages = w.pagePorts
+        let ordered = pages + w.ports.filter { !pages.contains($0) }
+        for port in ordered.prefix(ordered.count == 2 && !reviewing ? 2 : 1) {
+          let url = w.pageURL(port: port)
+          let exposed =
+            w.section == .servers && w.listeners.contains { $0.wildcard && $0.port == port }
+          ports.append(
+            Chip(
+              port: port, browser: url != nil, exposed: exposed,
+              help: (url.map { "Open \($0.absoluteString)" } ?? "Copy port \(port)")
+                + (exposed ? " · All interfaces" : "")))
+        }
+        if w.ports.count > 2 || (reviewing && w.ports.count == 2) { morePorts = w.ports.count - 1 }
+      } else if w.blocked != nil && !reviewing {
+        lock = w.blocked
+      }
+    }
+    stoppable = store.canControl(w) && !reviewing && w.section != .agents
+    var control: (String, Signal, Bool)?
+    if store.acting.contains(w.id) {
+      trailing = .control
+    } else if let armed {
+      trailing = .control
+      control = (w.actionTitle(armed) + "?", armed, true)
+    } else if store.lingering.contains(w.id) && store.canControl(w) {
+      trailing = .control
+      control = ("Force Quit", .kill, false)
+    } else if hovering && stoppable {
+      trailing = .stop
+    } else if w.members.isEmpty {
+      trailing = .metrics("", "", true)
+    } else if store.metric == .cpu {
+      trailing = .metrics(String(format: "%.1f%%", w.cpu), memoryText(w.memory), false)
+    } else {
+      trailing = .metrics(
+        memoryText(w.memory),
+        w.cpu >= 1 ? String(format: "%.0f%% CPU", w.cpu) : uptimeText(w.uptime), false)
+    }
+    // Controls.
+    if store.acting.contains(w.id) {
+      if spinner == nil {
+        let s = NSProgressIndicator()
+        s.style = .spinning
+        s.controlSize = .small
+        s.isDisplayedWhenStopped = false
+        addSubview(s)
+        spinner = s
+      }
+      spinner?.startAnimation(nil)
+    } else if let spinner {
+      spinner.stopAnimation(nil)
+      spinner.removeFromSuperview()
+      self.spinner = nil
+    }
+    if let (title, signal, destructive) = control {
+      let b =
+        button
+        ?? {
+          let b = NSButton(title: "", target: self, action: #selector(confirm))
+          b.controlSize = .small
+          b.bezelStyle = .push
+          addSubview(b)
+          button = b
+          return b
+        }()
+      b.title = title
+      b.hasDestructiveAction = destructive
+      b.bezelColor = destructive ? .systemRed : nil
+      b.keyEquivalent = ""
+      b.sizeToFit()
+      buttonSignal = signal
+    } else if let button {
+      button.removeFromSuperview()
+      self.button = nil
+      buttonSignal = nil
+    }
+    if reviewing {
+      if store.canMark(w) {
+        let c =
+          checkbox
+          ?? {
+            let c = NSButton(checkboxWithTitle: "", target: self, action: #selector(mark))
+            c.controlSize = .regular
+            addSubview(c)
+            checkbox = c
+            return c
+          }()
+        c.state = store.marked.contains(w.id) ? .on : .off
+        c.setAccessibilityLabel("Select \(store.name(w))")
+      } else {
+        checkbox?.removeFromSuperview()
+        checkbox = nil
+      }
+    } else if let checkbox {
+      checkbox.removeFromSuperview()
+      self.checkbox = nil
+    }
+    setAccessibilityLabel(
+      "\(heading), PID \(String(w.root.pid)), \(info), \(subtitle)"
+        + (store.acting.contains(w.id) ? ", working" : ""))
+    setAccessibilityHelp("Show details")
+    setAccessibilitySelected(selected)
+    accessibilityActions()
+    needsLayout = true
+    needsDisplay = true
+  }
+
+  // MARK: Layout
+
+  private static let headingFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+  private static let infoFont = NSFont.systemFont(ofSize: 12)
+  private static let subtitleFont = NSFont.systemFont(ofSize: 11)
+  private static let pidFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+  private static let portFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
+  private static let moreFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+  private static let metricFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+  private static let metricBold = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+
+  private func width(_ text: String, _ font: NSFont) -> Double {
+    ceil((text as NSString).size(withAttributes: [.font: font]).width)
+  }
+
+  override func layout() {
+    super.layout()
+    let h = bounds.height
+    var x = 9.0
+    if let checkbox {
+      checkbox.frame = NSRect(x: x, y: (h - 16) / 2, width: 16, height: 16)
+      x += 16 + 8
+    }
+    tileRect = NSRect(x: x, y: (h - 32) / 2, width: 32, height: 32)
+    x = tileRect.maxX + 9
+    var right = bounds.width - 9
+    // Trailing column, 65 points unless a button needs more.
+    trailingRect = .zero
+    stopRect = .zero
+    if let button {
+      let size = button.fittingSize
+      let width = max(65, size.width)
+      button.frame = NSRect(
+        x: right - size.width, y: (h - size.height) / 2, width: size.width, height: size.height)
+      trailingRect = NSRect(x: right - width, y: 0, width: width, height: h)
+    } else {
+      trailingRect = NSRect(x: right - 65, y: 0, width: 65, height: h)
+      spinner?.frame = NSRect(x: right - 16, y: (h - 16) / 2, width: 16, height: 16)
+      if case .stop = trailing {
+        stopRect = NSRect(x: right - 25, y: (h - 25) / 2, width: 25, height: 25)
+      }
+    }
+    right = trailingRect.minX - 8
+    // Ports or the lock, right-aligned before the trailing column.
+    moreRect = .zero
+    if morePorts > 0 {
+      let width = max(20, self.width("+\(morePorts)", Self.moreFont))
+      moreRect = NSRect(x: right - width, y: (h - 23) / 2, width: width, height: 23)
+      right = moreRect.minX - 4
+    }
+    for i in ports.indices.reversed() {
+      let chip = ports[i]
+      let width = self.width(":\(chip.port)", Self.portFont) + 14 + (chip.exposed ? 13 : 0)
+      ports[i].rect = NSRect(x: right - width, y: (h - 21) / 2, width: width, height: 21)
+      right = ports[i].rect.minX - 4
+    }
+    if !ports.isEmpty || morePorts > 0 {
+      right += 4 - 8
+    } else if lock != nil {
+      right -= 10 + 8
+    }
+    textRect = NSRect(x: x, y: 0, width: max(0, right - x), height: h)
+    updateToolTips()
+  }
+
+  private func updateToolTips() {
+    removeAllToolTips()
+    for chip in ports { addToolTip(chip.rect, owner: chip.help as NSString, userData: nil) }
+    if let lock { addToolTip(lockRect, owner: lock as NSString, userData: nil) }
+    guard let w else { return }
+    switch trailing {
+    case .metrics:
+      addToolTip(
+        trailingRect,
+        owner: String(
+          format: "%.1f%% CPU · %@ · up %@", w.cpu, memoryText(w.memory), uptimeText(w.uptime))
+          as NSString, userData: nil)
+    case .stop:
+      addToolTip(
+        stopRect, owner: "\(w.actionTitle(.terminate)) · hold ⌥ to force quit" as NSString,
+        userData: nil)
+    case .control: break
+    }
+  }
+  private var lockRect: NSRect {
+    NSRect(x: textRect.maxX + 8, y: (bounds.height - 12) / 2, width: 10, height: 12)
+  }
+
+  // MARK: Drawing
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    needsDisplay = true
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    guard let w else { return }
+    let background =
+      selected
+      ? NSColor.controlAccentColor.withAlphaComponent(0.15)
+      : hovering ? NSColor.labelColor.withAlphaComponent(0.065) : nil
+    if let background {
+      background.setFill()
+      NSBezierPath(roundedRect: bounds, xRadius: 11, yRadius: 11).fill()
+    }
+    TileImages.image(for: w, appearance: effectiveAppearance)?.draw(
+      in: tileRect.insetBy(dx: -TileImages.margin, dy: -TileImages.margin))
+    drawText()
+    for chip in ports { draw(chip) }
+    if morePorts > 0 {
+      center(
+        "+\(morePorts)", in: moreRect, font: Self.moreFont,
+        color: NSColor.labelColor.withAlphaComponent(0.73))
+    }
+    if lock != nil {
+      Symbols.draw(
+        "lock.fill", size: 10, weight: .regular, color: .secondaryLabelColor, in: lockRect)
+    }
+    switch trailing {
+    case .metrics(let first, let second, let locked):
+      if locked {
+        Symbols.draw(
+          "lock.fill", size: 10, weight: .regular, color: .secondaryLabelColor,
+          in: NSRect(x: trailingRect.maxX - 10, y: (bounds.height - 12) / 2, width: 10, height: 12))
+      } else {
+        let top = (bounds.height - 29) / 2
+        right(first, at: top, font: Self.metricBold, color: .labelColor)
+        right(second, at: top + 16, font: Self.metricFont, color: .secondaryLabelColor)
+      }
+    case .stop:
+      NSColor.labelColor.withAlphaComponent(0.1).setFill()
+      NSBezierPath(ovalIn: stopRect).fill()
+      Symbols.draw(
+        "stop.fill", size: 10, weight: .regular, color: .labelColor,
+        in: stopRect.insetBy(dx: 7, dy: 7))
+    case .control: break
+    }
+  }
+
+  private func drawText() {
+    let top = (bounds.height - 32) / 2
+    // First line: pin, the name, then the PID and the task, which give way to the name.
+    var x = textRect.minX
+    let limit = textRect.maxX
+    if pinned {
+      Symbols.draw(
+        "pin.fill", size: 9, weight: .regular, color: .secondaryLabelColor,
+        in: NSRect(x: x, y: top + 3, width: 9, height: 11))
+      x += 9 + 5
+    }
+    let pid = showPID ? "PID \(String(w?.root.pid ?? 0))" : ""
+    let pidWidth = showPID ? width(pid, Self.pidFont) + 5 : 0
+    let headingWidth = min(width(heading, Self.headingFont), max(0, limit - x - pidWidth))
+    line(
+      heading, NSRect(x: x, y: top, width: headingWidth, height: 17), font: Self.headingFont,
+      color: .labelColor, mode: .byTruncatingMiddle)
+    x += headingWidth + 5
+    if showPID {
+      line(
+        pid, NSRect(x: x, y: top + 3, width: pidWidth - 5, height: 13), font: Self.pidFont,
+        color: .secondaryLabelColor, mode: .byClipping)
+      x += pidWidth
+    }
+    if !info.isEmpty, limit - x > 8 {
+      line(
+        info, NSRect(x: x, y: top + 1, width: limit - x, height: 16), font: Self.infoFont,
+        color: .secondaryLabelColor, mode: .byTruncatingTail)
+    }
+    // Second line: a warning, what it is, then the branch.
+    x = textRect.minX
+    let second = top + 19
+    let tone = NSColor.labelColor.withAlphaComponent(0.73)
+    if warning {
+      Symbols.draw(
+        "exclamationmark.circle.fill", size: 11, weight: .regular, color: .systemOrange,
+        in: NSRect(x: x, y: second, width: 12, height: 13))
+      x += 12 + 5
+    }
+    let branchWidth = branch.map { width($0, Self.subtitleFont) + 17 } ?? 0
+    let subtitleWidth = min(width(subtitle, Self.subtitleFont), max(0, limit - x))
+    line(
+      subtitle, NSRect(x: x, y: second, width: subtitleWidth, height: 14), font: Self.subtitleFont,
+      color: tone, mode: .byTruncatingTail)
+    x += subtitleWidth + 5
+    if let branch, limit - x > 24 {
+      Symbols.draw(
+        "arrow.triangle.branch", size: 10, weight: .medium, color: tone,
+        in: NSRect(x: x, y: second + 1, width: 12, height: 12))
+      line(
+        branch,
+        NSRect(x: x + 17, y: second, width: min(branchWidth - 17, limit - x - 17), height: 14),
+        font: Self.subtitleFont, color: tone, mode: .byTruncatingMiddle)
+    }
+  }
+
+  private func draw(_ chip: Chip) {
+    let fill =
+      chip.exposed
+      ? NSColor.systemOrange.withAlphaComponent(0.24)
+      : chip.browser
+        ? NSColor.controlAccentColor.withAlphaComponent(0.24)
+        : NSColor.labelColor.withAlphaComponent(0.09)
+    fill.setFill()
+    NSBezierPath(roundedRect: chip.rect, xRadius: 10.5, yRadius: 10.5).fill()
+    let color: NSColor = chip.browser || chip.exposed ? .labelColor : .secondaryLabelColor
+    var text = chip.rect.insetBy(dx: 7, dy: 0)
+    if chip.exposed {
+      Symbols.draw(
+        "antenna.radiowaves.left.and.right", size: 10, weight: .regular, color: color,
+        in: NSRect(x: text.minX, y: chip.rect.midY - 6, width: 12, height: 12))
+      text.origin.x += 13
+      text.size.width -= 13
+    }
+    center(":\(chip.port)", in: text, font: Self.portFont, color: color)
+  }
+
+  private func line(
+    _ text: String, _ rect: NSRect, font: NSFont, color: NSColor, mode: NSLineBreakMode
+  ) {
+    guard rect.width > 1 else { return }
+    let style = NSMutableParagraphStyle()
+    style.lineBreakMode = mode
+    (text as NSString).draw(
+      with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+      attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+  }
+  private func center(_ text: String, in rect: NSRect, font: NSFont, color: NSColor) {
+    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+    let size = (text as NSString).size(withAttributes: attributes)
+    (text as NSString).draw(
+      at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2),
+      withAttributes: attributes)
+  }
+  private func right(_ text: String, at y: Double, font: NSFont, color: NSColor) {
+    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+    let size = (text as NSString).size(withAttributes: attributes)
+    (text as NSString).draw(
+      at: NSPoint(x: trailingRect.maxX - size.width, y: y), withAttributes: attributes)
+  }
+
+  // MARK: Pointer
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(
+      NSTrackingArea(
+        rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+        owner: self))
+  }
+  override func mouseEntered(with event: NSEvent) {
+    hovering = !(store?.scrolling ?? false)
+  }
+  override func mouseExited(with event: NSEvent) { hovering = false }
+
+  private func target(at point: NSPoint) -> Target {
+    if let chip = ports.first(where: { $0.rect.contains(point) }) { return .port(chip.port) }
+    if moreRect.contains(point) { return .more }
+    if stopRect.contains(point) { return .stop }
+    return .row
+  }
+  override func mouseDown(with event: NSEvent) {
+    pressed = target(at: convert(event.locationInWindow, from: nil))
+  }
+  override func mouseUp(with event: NSEvent) {
+    defer { pressed = nil }
+    let point = convert(event.locationInWindow, from: nil)
+    guard let pressed, pressed == target(at: point), bounds.contains(point), let store, let w
+    else { return }
+    switch pressed {
+    case .row: store.select(w)
+    case .port(let port):
+      if w.pageURL(port: port) != nil {
+        store.openSite(w, port: port)
+      } else {
+        store.copy(String(port))
+      }
+    case .more:
+      let menu = NSHostingMenu(rootView: MorePorts(store: store, w: w))
+      menu.popUp(positioning: nil, at: NSPoint(x: moreRect.minX, y: moreRect.maxY), in: self)
+    case .stop:
+      store.arm(w, NSEvent.modifierFlags.contains(.option) ? .kill : .terminate)
+    }
+  }
+  override func menu(for event: NSEvent) -> NSMenu? {
+    guard let store, let w else { return nil }
+    return NSHostingMenu(rootView: WorkloadMenu(store: store, w: w))
+  }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+  @objc private func confirm() {
+    guard let store, let w, let buttonSignal else { return }
+    store.arm(w, buttonSignal)
+  }
+  @objc private func mark() {
+    guard let store, let w else { return }
+    if checkbox?.state == .on { store.marked.insert(w.id) } else { store.marked.remove(w.id) }
+  }
+
+  // MARK: Accessibility
+
+  override func accessibilityPerformPress() -> Bool {
+    guard let store, let w else { return false }
+    store.select(w)
+    return true
+  }
+  private func accessibilityActions() {
+    guard let store, let w else { return }
+    var actions = ports.map { chip in
+      let browser = w.pageURL(port: chip.port) != nil
+      return NSAccessibilityCustomAction(
+        name: "\(browser ? "Open" : "Copy") port \(String(chip.port))"
+      ) { [weak self] in
+        guard let self, let store = self.store, let w = self.w else { return false }
+        if browser { store.openSite(w, port: chip.port) } else { store.copy(String(chip.port)) }
+        return true
+      }
+    }
+    if stoppable {
+      actions.append(
+        NSAccessibilityCustomAction(name: "\(w.actionTitle(.terminate)) \(store.name(w))") {
+          [weak self] in
+          guard let self, let store = self.store, let w = self.w else { return false }
+          store.arm(w, .terminate)
+          return true
+        })
+    }
+    setAccessibilityCustomActions(actions)
+  }
+}
+
+/// The ports beyond the first, as the row's "+N" menu lists them.
+private struct MorePorts: View {
+  let store: Store
+  let w: Workload
+  var body: some View {
+    let pages = w.pagePorts
+    let ordered = pages + w.ports.filter { !pages.contains($0) }
+    ForEach(ordered.dropFirst(), id: \.self) { port in
+      if pages.contains(port) {
+        Button("Preview :\(String(port))") { store.openSite(w, port: port, inBrowser: false) }
+      }
+      Button("Copy :\(String(port))") { store.copy(String(port)) }
+    }
+    Divider()
+    Button("Inspect All Endpoints") { store.select(w) }
+  }
+}
+
+/// Tiles drawn once by SwiftUI, then reused as images by every row that shows the same one.
+@MainActor enum TileImages {
+  /// Room around the tile for its shadow.
+  static let margin = 4.0
+  private static let cache = NSCache<NSString, NSImage>()
+
+  static func image(for w: Workload, appearance: NSAppearance) -> NSImage? {
+    let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    let bundle =
+      w.section == .apps ? w.root.outerBundle : w.section == .agents ? Tile.agentApp(w) : nil
+    let key = (bundle ?? "\(w.kind.icon)|\(Theme.tint(w))") + (dark ? "|dark" : "|light")
+    if let hit = cache.object(forKey: key as NSString) { return hit }
+    let renderer = ImageRenderer(
+      content: Tile(w: w).padding(margin).environment(\.colorScheme, dark ? .dark : .light))
+    renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+    guard let image = renderer.nsImage else { return nil }
+    cache.setObject(image, forKey: key as NSString)
+    return image
+  }
+}
+
+/// SF Symbols tinted and sized once, then drawn from cache.
+@MainActor enum Symbols {
+  private static let cache = NSCache<NSString, NSImage>()
+
+  static func draw(
+    _ name: String, size: Double, weight: NSFont.Weight, color: NSColor, in rect: NSRect
+  ) {
+    // Dynamic colors resolve differently in light and dark, so the appearance is part of the key.
+    let appearance = NSAppearance.currentDrawing().name.rawValue
+    let key = "\(name)|\(size)|\(weight.rawValue)|\(color)|\(appearance)" as NSString
+    let image =
+      cache.object(forKey: key)
+      ?? {
+        // Monochrome, as SwiftUI tints a symbol: cutouts such as the mark in a filled circle
+        // stay clear instead of taking the same color.
+        let symbol =
+          NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+          .withSymbolConfiguration(.init(pointSize: size, weight: weight)) ?? NSImage()
+        let resolved = color.usingColorSpace(.sRGB) ?? color
+        let made = NSImage(size: symbol.size, flipped: false) { bounds in
+          symbol.draw(in: bounds)
+          resolved.set()
+          bounds.fill(using: .sourceIn)
+          return true
+        }
+        cache.setObject(made, forKey: key)
+        return made
+      }()
+    let fitted = image.size
+    let origin = NSPoint(
+      x: rect.midX - fitted.width / 2, y: rect.midY - fitted.height / 2)
+    image.draw(
+      in: NSRect(origin: origin, size: fitted), from: .zero, operation: .sourceOver, fraction: 1,
+      respectFlipped: true, hints: nil)
+  }
+}
