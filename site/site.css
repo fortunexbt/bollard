@@ -52,7 +52,7 @@ img { display: block; max-width: 100%; height: auto }
   min-height: var(--height); background: #cce5f1;
 }
 .coast { z-index: -1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill }
-header, footer, .brand, nav, nav a, .actions, .primary, .secondary, .tour-label, .text-link {
+header, footer, .brand, nav, nav a, .actions, .primary, .secondary, .text-link, .product figcaption, .product .appearance {
   display: flex; align-items: center;
 }
 header, footer { justify-content: space-between }
@@ -98,63 +98,13 @@ h1 {
 .fineprint { color: #364f61; font-size: 13.5px; letter-spacing: -.012em; font-weight: 485 }
 .fineprint span { margin-inline: 3px }
 .product { display: grid; justify-items: center; padding-right: 2% }
-.app-shot { display: grid; justify-items: center; width: min(31.3vw, calc(var(--height) * .465), 420px); position: relative }
-.panel {
-  width: 100%; aspect-ratio: 458 / 658; border-radius: 5.24% / 3.65%;
-  background-color: rgb(9 30 48 / 56%);
-  -webkit-backdrop-filter: blur(26px) saturate(1.7);
-  backdrop-filter: blur(26px) saturate(1.7);
-  box-shadow: 0 0 0 .5px #0b315329, 0 2px 5px #082a451c, 0 16px 36px -9px #0b2a4333, 0 45px 90px -24px #0b2e4d59;
-}
-.panel[src*="light"] { background-color: rgb(239 249 255 / 54%) }
-.app-shot, .hotspots { touch-action: pan-y pinch-zoom }
-.app-shot .panel, .tour-frame .panel { user-select: none; -webkit-user-select: none; -webkit-user-drag: none }
-.enlarge, .targets { position: absolute; inset: 0; border-radius: 5.24% / 3.65% }
-.enlarge { cursor: zoom-in }
-.targets { pointer-events: none }
-.targets button { position: absolute; pointer-events: auto; min-height: 36px; border-radius: 12px; transform: translateY(-50%) }
-.targets button:active, .tabs button:active { background: #238ee855 }
-.targets .atlas { top: 28.2%; left: 3%; width: 94%; height: 7.3% }
-.targets .gallery { top: 17.9%; left: 3%; width: 94%; height: 10.1% }
-.targets .studio { top: 32.8%; left: 3%; width: 94%; height: 10.1% }
-.targets .thread { top: 28%; left: 3%; width: 68%; height: 7.5% }
-.targets .session-port { top: 28%; left: 72%; width: 19%; height: 7.5% }
-.targets .project { top: 51.5%; left: 3%; width: 94%; height: 12% }
-.targets .clean { top: 22.5%; left: 71%; width: 26%; height: 6% }
-.targets .spare-job { top: 52.5%; left: 3%; width: 94%; height: 8% }
-.targets .back { top: 4.7%; left: 0; width: 15%; height: 9% }
-.targets .linked { top: 28.2%; left: 3%; width: 94%; height: 9% }
-.targets .cpu { top: 7.3%; left: 2%; width: 31%; height: 12% }
-.targets .memory { top: 7.3%; left: 34%; width: 31%; height: 12% }
-.targets .jobs { top: 22.2%; left: 6%; width: 22%; height: 6% }
-.tabs { position: absolute; inset: auto 2% 1.1%; display: flex; height: max(7.7%,44px); pointer-events: none }
-.tabs[hidden] { display: none }
-.tabs button { pointer-events: auto; flex: 1; min-width: 0; height: 100%; border-radius: 36px }
-.targets button:focus-visible, .tabs button:focus-visible { outline-offset: -2px; outline: 2px solid #56b5ff }
-@media (hover: hover) {
-  .targets button:hover, .tabs button:hover { background-color: #87c6ff29; box-shadow: inset 0 0 0 1px #bde1ff75 }
-}
-.app-shot[data-view="activity"] .atlas::after {
-  content: ""; position: absolute; top: 50%; left: 76.4%; width: 42px; height: 20px;
-  transform: translate(-50%,-50%); border-radius: 24px; opacity: 0; box-shadow: 0 0 0 1.5px #76caff;
-  animation: hint 2.5s ease-out 1s 2;
-}
-.app-shot:hover .atlas::after, .app-shot:focus-within .atlas::after { animation: none }
-@keyframes hint {
-  20%,45% { opacity: 1 }
-  90%,100% { opacity: 0; transform: translate(-50%,-50%) scale(1.45) }
-}
-.product figcaption { display: grid; place-items: center; margin-top: 16px }
-.tour-label {
-  justify-content: center; gap: 7px; min-height: 38px; padding: 0 15px; font-size: 14px;
-  letter-spacing: -.012em; font-weight: 595; border-radius: 26px; background: #fffffff0;
-  color: #123553; box-shadow: 0 2px 5px #0d29392b, 0 8px 26px #0d293914;
-  transition: background-color .24s, transform .24s;
-}
-.tour-label small { font-size: 13px; font-weight: 475; color: #3a5263 }
-.tour-label small::before { content: "·"; padding-right: 7px }
-.tour-label .icon { width: 18px; height: 18px }
-.tour-label:hover { transform: translateY(-2px); background: white }
+/* The live panel is the product: native size (458 points) wherever the hero has room. */
+.app-shot { width: min(34vw, calc(var(--height) * .52), 458px); max-width: 100%; position: relative; touch-action: pan-y pinch-zoom }
+.product figcaption { gap: 10px; margin-top: 16px; padding: 3px 3px 3px 14px; border-radius: 20px; background: #ffffffc7; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 1px 4px #0d293924; font-size: 13px; font-weight: 500; letter-spacing: -.012em; color: #2b465a; white-space: nowrap }
+.product .appearance { gap: 6px; min-height: 30px; padding: 0 12px 0 10px; border-radius: 16px; background: #0a27420f; color: #123553; font-weight: 580 }
+.product .appearance:hover { background: #0a27421c }
+.product .appearance[aria-pressed=true] { background: var(--ink); color: var(--paper) }
+.product .appearance .icon { width: 16px; height: 16px }
 
 h2 { font-size: clamp(48px, 4.7vw, 72px); font-weight: 600; line-height: .99; letter-spacing: -.066em; margin-left: -.035em }
 h3 { font-weight: 640; font-size: 26px; line-height: 1.2; letter-spacing: -.045em }
@@ -174,14 +124,12 @@ section + section, footer { border-top: 1px solid var(--border) }
 .text-link { margin-top: 21px; width: fit-content; gap: 6px; color: var(--blue); font-weight: 620; font-size: 16px; letter-spacing: -.016em }
 .text-link:hover { text-decoration: underline; text-underline-offset: 4px }
 .text-link:hover svg { transform: translateX(3px) }
-/* Crops of the real panel, rendered natively from the site's sample workspace at 2× */
-.cutout {
-  --edge: 0 0 0 .5px #0a274229; margin: 0 auto; width: min(100%, 458px); border-radius: 22px; overflow: hidden;
-  background: white; box-shadow: var(--edge), 0 1px 2px #0a274212, 0 18px 40px -18px #0a274240, 0 50px 90px -40px #0a274233;
-}
-.cutout:focus-visible { outline: 3px solid #0064cd; outline-offset: 5px }
-.cutout img { width: 100%; height: auto; user-select: none; -webkit-user-drag: none }
-.cutout.dark { --edge: 0 0 0 1px #cdeeff1f; background: #15293b; box-shadow: var(--edge), inset 0 1px 0 #ffffff14, 0 30px 70px -24px #000a }
+/* Live panels below the hero, at most their native width */
+.demo.bp-host { margin: 0 auto; width: min(100%, 458px) }
+.try { display: flex; align-items: baseline; gap: 9px; margin-top: 21px !important; color: #4a6479 !important; font-size: 15px !important }
+.try::before { content: ""; flex: none; translate: 0 -2px; width: 7px; height: 7px; border-radius: 50%; background: #0a84ff; box-shadow: 0 0 0 4px #0a84ff26 }
+.after-hours .try { color: #ffd594 !important }
+.after-hours .try::before { background: #ffd594; box-shadow: 0 0 0 4px #ffd59426 }
 .after-hours {
   position: relative; isolation: isolate; overflow: hidden; color: var(--paper);
   background-color: #031f39; border-top: 0;
@@ -192,15 +140,6 @@ section + section, footer { border-top: 1px solid var(--border) }
   padding: clamp(68px, 7vw, 122px) 0 clamp(175px, 15vw, 310px); min-height: min(45vw, 920px);
 }
 .after-hours .section-copy p { color: #d3e2ef }
-.after-hours .text-link { color: #ffd594 }
-.after-hours .text-link:hover { color: #ffebcb }
-.trace-stack { display: grid; justify-items: center; min-width: 0 }
-.trace-stack .cutout:last-child { -webkit-mask-image: linear-gradient(black 80%, transparent); mask-image: linear-gradient(black 80%, transparent) }
-/* The flagged Review row sits over the conversation it leads to */
-.flagged {
-  position: relative; z-index: 1; width: min(108%, 470px); margin-bottom: -6px; transform: translateX(-6%) rotate(-1.2deg);
-  box-shadow: 0 0 0 1px #ffd5944d, 0 0 0 5px #ffc56a14, 0 22px 50px -12px #000c;
-}
 section.work { grid-template-columns: 49% 44% }
 .work .section-copy { order: 2 }
 
@@ -228,38 +167,6 @@ footer { min-height: 129px; padding-bottom: env(safe-area-inset-bottom) }
 footer .brand { font-size: 26px }
 footer nav a { font-size: 14px }
 
-dialog {
-  margin: auto; padding: 0; width: min(950px, calc(100vw - 42px)); max-width: none; max-height: 94dvh;
-  border: none; border-radius: 32px; color: var(--ink); background: var(--paper);
-  box-shadow: 0 3px 8px #082a452e, 0 35px 100px -20px #02161f82; overscroll-behavior: contain;
-}
-dialog::backdrop { background: #0922378f; -webkit-backdrop-filter: blur(13px); backdrop-filter: blur(13px) }
-dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
-.tour-actions { position: absolute; top: 14px; right: 14px; z-index: 2; display: flex; gap: 6px }
-.tour-actions button {
-  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
-  background: #ffffffea; box-shadow: 0 1px 5px #0f344237;
-}
-.tour-actions button:hover { background: white; transform: translateY(-1px) }
-.tour-actions .appearance[aria-pressed=true] { color: white; background: var(--ink) }
-.tour-actions .icon { width: 20px; height: 20px; stroke-width: 1.85 }
-.tour-actions output { position: absolute; color: white; background: var(--ink); font-size: 13px; border-radius: 16px; top: calc(100% + 8px); right: 0; padding: 7px 14px; white-space: nowrap }
-.dismiss .icon { width: 22px; height: 22px; stroke-width: 2 }
-.tour-layout { display: grid; grid-template-columns: 41% 59%; align-items: center }
-.tour-info { padding: 36px 34px 30px 44px }
-.tour-info h2 { font-size: clamp(43px, 4vw, 54px); max-width: 7.5em }
-.version { font-size: 15px; font-weight: 580; letter-spacing: -.012em; margin-bottom: 12px; color: var(--red) }
-.version span { display: none }
-.tour-copy { font-size: 17px; line-height: 1.45; color: var(--body); min-height: 7.4em; text-wrap: pretty; letter-spacing: -.015em }
-.note { font-size: 13px; color: var(--muted); line-height: 1.4; max-width: 22em; margin-top: 14px }
-.chapters { display: flex; flex-direction: column; gap: 3px; margin: 22px 0; align-items: stretch }
-.chapters button { font-size: 17px; letter-spacing: -.016em; font-weight: 570; display: flex; align-items: center; justify-content: space-between; padding: 8px 15px; border-radius: 12px; text-align: left; color: #405469 }
-.chapters button::after { content: attr(aria-posinset); font: 500 14px/1.3 -apple-system, system-ui, sans-serif; opacity: .73 }
-.chapters button:hover { background: #0a27420c }
-.chapters button[aria-selected=true] { color: var(--paper); background: var(--ink) }
-.tour-frame { position: relative; display: flex; align-items: center; justify-content: center; background: #c5dcec url(/assets/riviera.webp) center / cover; align-self: stretch; padding-block: 65px 26px; --size: min(80%, 405px, 54dvh) }
-.tour-frame .panel { width: var(--size); align-self: center }
-.hotspots { position: absolute; width: var(--size); aspect-ratio: 458 / 658; pointer-events: none }
 .toast {
   z-index: 2; position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); max-width: 87vw;
   transform: translate(-50%, 10px); opacity: 0; pointer-events: none; font-size: 15px; font-weight: 530;
@@ -267,7 +174,6 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   transition: opacity .16s, transform .2s; box-shadow: 0 5px 18px #041e3733;
 }
 .toast.visible { opacity: 1; transform: translate(-50%,0) }
-@keyframes rise { from { opacity: 0; transform: translateY(9px) scale(.985) } }
 @media (min-width: 1800px) {
   .harbor { --height: min(58vw,1290px) }
   .pitch { margin-top: calc(var(--height) * .096) }
@@ -275,7 +181,7 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
 @media (max-width: 1199px) {
   .wrap { width: 87% }
   .pitch { margin-top: calc(var(--height) * .057) }
-  .app-shot { width: 33.25vw }
+  .app-shot { width: min(38vw, calc(var(--height) * .52), 458px) }
   .section-copy p { font-size: 17px }
   .night-layout { grid-template-columns: 44% 50% }
 }
@@ -284,14 +190,13 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   .harbor { --height: clamp(665px,86vw,820px) }
   h1 { font-size: 6.55vw }
   .intro { padding-top: 4.1vw; grid-template-columns: 55% 43%; justify-content: space-between }
-  .app-shot { width: 36.5vw }
+  .app-shot { width: 41vw }
   .pitch { margin-top: 6.7vw }
   .primary, .secondary { min-height: 49px; font-size: 15px; padding-inline: 18px }
   .fineprint { font-size: 12.5px }
   .pitch > p:not(.fineprint) { font-size: 17px; max-width: 24em }
   section.wrap { grid-template-columns: 42% 52% }
   section.work { grid-template-columns: 52% 43% }
-  .tour-info { padding-inline: 28px }
 }
 @media (min-width: 1001px) and (max-aspect-ratio: 24/10) and (min-aspect-ratio: 3/2) {
   .pitch { margin-top: 1.8vw }
@@ -299,14 +204,6 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   h1 { font-size: clamp(62px, min(6.1vw,10svh), 90px) }
   header { height: clamp(80px, 7vw, 108px) }
   .actions { margin-block: 1.85vw 12px }
-}
-@media (max-height: 720px) and (min-width: 761px) {
-  .tour-info { padding-block: 24px }
-  .tour-info h2 { font-size: 38px }
-  .chapters { margin-block: 14px }
-  .chapters button { padding-block: 6px }
-  .tour-copy { font-size: 16px; min-height: 6em }
-  .note { margin-top: 10px }
 }
 @media (max-width: 760px) {
   .harbor { min-height: 0; padding-bottom: clamp(94px, 20vw, 144px) }
@@ -326,19 +223,13 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   .fineprint { font-size: 12px; line-height: 1.4 }
   .fineprint span { margin-inline: 1px }
   .product { padding-right: 0; margin-top: 15px }
-  .app-shot { width: min(76vw, 338px, max(260px, 34.8svh)) }
-  .product figcaption { order: -1; margin: 0 0 6px }
-  .tour-label { min-height: 35px; font-size: 13.5px; background: none; box-shadow: none }
-  .tour-label span { font-size: 0 }
-  .tour-label span::before { content: "Try the tabs"; font-size: 13.5px }
-  .tour-label .icon { width: 16px; height: 16px }
-  .tour-label:hover { background: #ffffff69 }
+  .app-shot { width: min(100vw - 24px, 458px) }
+  .product figcaption { order: -1; margin: 0 0 10px; font-size: 13px }
   section.wrap { grid-template-columns: 1fr; gap: 38px; padding-block: 64px; width: min(88%,510px) }
   h2 { font-size: clamp(41px,9vw,54px); margin-left: -.03em }
   .section-copy p, .brew p, details p { font-size: 16.5px }
   .section-copy p { margin-top: 16px }
   .section-copy p + p { margin-top: 9px }
-  .flagged { transform: translateX(-3%) rotate(-1deg); width: 104% }
   .night-layout { grid-template-columns: 100%; gap: 34px; padding: 66px 0 clamp(148px,37vw,190px); width: min(88%,510px) }
   .after-hours .coast { height: auto; width: 100%; top: auto; bottom: 0; min-height: 60%; object-fit: cover; object-position: left bottom; mask-image: linear-gradient(transparent,black 19%) }
   .work .section-copy { order: 0 }
@@ -349,20 +240,6 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   footer nav a { font-size: 12.5px }
   footer .brand { font-size: 21px }
   footer .brand img { width: 27px }
-  dialog { width: min(96vw, 475px); border-radius: 24px; max-height: 96dvh }
-  .tour-layout { grid-template-columns: 100% }
-  .tour-info { padding: 0; display: grid; grid-template-columns: 100%; align-content: start }
-  .tour-info h2 { display: none }
-  .version { height: 51px; display: flex; align-items: center; gap: 5px; color: var(--ink); padding: 0 16px; margin-bottom: 0; font-size: 15px; letter-spacing: -.02em }
-  .version span { display: block; font-size: 12.5px; color: var(--muted); font-weight: 475 }
-  .chapters { flex-direction: row; margin: 0; gap: 1px; padding-inline: 10px; justify-content: space-between }
-  .chapters button { padding: 9px 5px; font-size: clamp(12px,3.3vw,15px); border-radius: 11px; justify-content: center; flex: auto }
-  .chapters button:after { display:none }
-  .tour-copy { padding: 13px 18px; font-size: 15px; line-height: 1.35; min-height: 6em }
-  .note { display: none }
-  .tour-frame { --size: min(82%,40dvh); padding-block: 19px }
-  .tour-actions { right: 9px; top: 8px }
-  .tour-actions button { background: #102a4110; box-shadow: none }
 }
 @media (max-width: 395px) {
   header nav { gap: 14px }
@@ -372,7 +249,6 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   .fineprint { font-size: 11.5px }
   .snippet { font-size: 11px }
   .snippet pre { padding-block: 6px }
-  .chapters button { padding-inline: 4px }
 }
 @media (max-width: 350px) {
   header .brand { font-size: 23px }
@@ -381,32 +257,6 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   .primary, .secondary { width: 100% }
   .secondary { background: transparent; box-shadow: none; min-height: 36px }
   .fineprint { font-size: 10.5px }
-  .chapters button { font-size: 11px; padding-inline: 2px }
-  .version span { font-size: 11px }
-}
-@media (orientation: landscape) and (min-width: 525px) and (max-height: 610px) {
-  dialog { width: min(94vw, 840px); border-radius: 22px; max-height: 96dvh }
-  .tour-layout { grid-template-columns: 50% 50% }
-  .tour-info { display: block; padding: 18px 22px }
-  .tour-info h2, .note { display: none }
-  .version { display: block; height: auto; margin: 0; padding: 0; color: var(--ink); font-size: 16px }
-  .version span { display: inline; font-size: 13px; font-weight: 475; color: var(--muted) }
-  .chapters { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0; margin: 12px 0 }
-  .chapters button { font-size: 14.5px; justify-content: center; padding: 7px; background: #1126400b }
-  .chapters button::after { display: none }
-  .tour-copy { min-height: 6em; padding: 0; font-size: 14px; line-height: 1.36 }
-  .tour-frame { --size: min(74%, 54dvh); padding-block: 51px 9px }
-  .tour-actions { top: 8px; right: 12px }
-  .tour-actions button { background-color: #ffffffe8; width: 35px; height: 35px }
-  .hotspots .tabs { height: 8% }
-  .hotspots .targets button { min-height: 20px }
-}
-@media (orientation: landscape) and (max-height: 370px) {
-  .tour-frame { --size: min(72%, 51dvh) }
-  .tour-info { padding: 12px 15px }
-  .tour-copy { font-size: 13px; min-height: 5.2em }
-  .chapters { margin-block: 9px }
-  .chapters button { padding: 6px }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto }

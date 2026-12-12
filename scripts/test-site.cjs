@@ -33,23 +33,11 @@ async function inspect(browser, width, height) {
     await page.goto(input.href, { waitUntil: "load", timeout: 60000 });
     await page.evaluate(() => document.fonts.ready);
   };
-  // The live panel reports which screen it shows; the tour mirrors it into the URL.
+  // The live panel reports which screen it shows.
   const view = () => el("#live-panel").getAttribute("data-view");
   const tab = async name => {
-    await el(`.bp-tab[data-page=${name}]`).click();
-    assert.equal(await el(`.bp-tab[data-page=${name}]`).getAttribute("aria-current"), "page");
-  };
-  const tour = async (name, light = false) => {
-    assert.equal(await view(), name);
-    assert.equal(new URL(page.url()).searchParams.get("view"), name);
-    assert.equal(new URL(page.url()).searchParams.get("appearance"), light ? "light" : null);
-    assert.equal(new URL(page.url()).hash, "#tour");
-    assert.ok(await el("#tour").isVisible());
-    assert.ok(await el("#tour").evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth + 1));
-    if (height >= 320 && width > height || height >= 700) {
-      assert.ok(await el("#tour").evaluate(dialog => dialog.scrollHeight <= dialog.clientHeight + 1),
-        "Clipped " + name + " dialog at " + width + "×" + height + ": " + await el("#tour").evaluate(dialog => dialog.scrollHeight + " > " + dialog.clientHeight));
-    }
+    await el(`#live-panel .bp-tab[data-page=${name}]`).click();
+    assert.equal(await el(`#live-panel .bp-tab[data-page=${name}]`).getAttribute("aria-current"), "page");
   };
   try {
     const url = new URL("?via=checking#top", base);
@@ -95,54 +83,48 @@ async function inspect(browser, width, height) {
     await viewer.waitFor({ state: "hidden" });
     assert.equal(await view(), "previews");
 
-    await click(".tour-label");
-    await tour("previews");
-    for (let i = 0; i < panels.length; i++) {
-      await page.keyboard.press(String(i + 1));
-      await tour(panels[i]);
+    // ⌘1–5 switch pages from anywhere in the panel, like the app.
+    await el("#live-panel .bp-tab[data-page=previews]").focus();
+    for (const [i, name] of panels.entries()) {
+      await page.keyboard.press("Control+" + (i + 1));
+      assert.equal(await view(), name);
     }
-    await page.keyboard.press("ArrowDown");
-    await tour("activity");
-    await page.keyboard.press("ArrowUp");
-    await tour("review");
-    await click(".appearance");
-    await tour("review", true);
+    await click(".product .appearance");
     assert.equal(await el("#live-panel").getAttribute("data-scheme"), "light");
-    await click(".share");
-    const link = new URL(await copy());
-    assert.equal(link.searchParams.get("via"), "checking");
-    assert.equal(link.href, page.url());
-    await click(".dismiss");
-    await page.waitForURL(url.href);
-    assert.ok(await el("#hero-slot #live-panel").count());
-    await open(link);
-    await tour("review", true);
-    await open(new URL("?view=conversation#tour", base));
-    await tour("conversation");
+    assert.equal(await el(".product .appearance").getAttribute("aria-pressed"), "true");
+    await click("header a[href='#demo']");
+    assert.ok(await el("#live-panel").isVisible());
+    // Links can open the panel on a screen and appearance.
+    await open(new URL("?view=conversation&appearance=light", base));
+    assert.equal(await view(), "conversation");
+    assert.equal(await el("#live-panel").getAttribute("data-scheme"), "light");
+    await el("#live-panel .bp-back").focus();
     await page.keyboard.press("Escape");
-    await tour("sessions");
-    await page.keyboard.press("Escape");
-    assert.ok(!(await el("#tour").isVisible()));
+    assert.equal(await view(), "sessions");
+    assert.equal(await el("#tour").count(), 0);
+    // The story sections mount their own live panels; a recent screenshot pops out into the preview window.
     await open(url);
-    for (const image of await el(".cutout img").all()) {
-      await image.scrollIntoViewIfNeeded();
-      // Lazy images may not have started loading yet, and Firefox rejects decode() until they do.
-      assert.ok(await image.evaluate(node => node.complete && node.naturalWidth ? true : new Promise(done => {
-        node.addEventListener("load", () => done(node.naturalWidth > 0), { once: true });
-        node.addEventListener("error", () => done(false), { once: true });
-      })));
+    for (const [mount, name] of [["#previews-demo", "previews"], ["#session-demo", "sessions"], ["#cleanup-demo", "review"]]) {
+      await el(mount).scrollIntoViewIfNeeded();
+      assert.ok(await el(mount + " .bp-content").evaluate(list => list.children.length > 0), "Empty " + mount);
+      assert.equal(await el(mount + " .bp-mount").getAttribute("data-page"), name);
     }
+    await el("#previews-demo .bp-cap").first().click();
+    await el("dialog.pv .pv-photo img").waitFor();
+    assert.ok(await el("dialog.pv .pv-photo img").evaluate(node => node.complete && node.naturalWidth ? true : new Promise(done => {
+      node.addEventListener("load", () => done(node.naturalWidth > 0), { once: true });
+      node.addEventListener("error", () => done(false), { once: true });
+    })));
+    await page.keyboard.press("Escape");
+    await el("dialog.pv").waitFor({ state: "hidden" });
     await click("[data-copy=brew-code]");
     assert.equal((await copy()).split("\n").length, 2);
     await el("details").filter({ has: el("#agent-prompt") }).locator("summary").click();
     await click("[data-copy=agent-prompt]");
     assert.match(await copy(), /share_preview/);
-    await click("header [data-tour]");
-    await page.keyboard.press("Escape");
-    assert.ok(!(await el("#tour").isVisible()));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
-    console.log("PASS", engine, width + "×" + height, "live panel, preview window, keyboard, share, clipboard and cutouts");
+    console.log("PASS", engine, width + "×" + height, "live panel, preview window, keyboard, deep links, clipboard and cutouts");
   } finally { await page.close() }
 }
 

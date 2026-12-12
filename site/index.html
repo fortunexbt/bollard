@@ -41,10 +41,7 @@
     <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m6.5 9 2.8 3-2.8 3M12 15h5"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="14" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
-    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
-    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
     <symbol id="contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></symbol>
-    <symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6m-5.8.8 4.1-4.1a4.25 4.25 0 0 1 6 6l-3.1 3.1m-8.4-5.6-3.1 3.1a4.25 4.25 0 0 0 6 6l4.1-4.1"/></symbol>
   </svg>
   <a class="skip" href="#content">Skip to content</a>
   <div class="harbor" id="top">
@@ -55,7 +52,7 @@
     <header class="wrap">
       <a class="brand" href="#top" aria-label="Bollard home"><img src="/assets/mark.svg" alt="" width="42" height="42">Bollard</a>
       <nav aria-label="Main">
-        <a href="#tour" data-tour>Try the app</a>
+        <a href="#demo">Try the app</a>
         <a href="#install" class="install-link">Install</a>
         <a href="https://github.com/fortunexbt/bollard">GitHub <svg class="icon"><use href="#arrow"/></svg></a>
       </nav>
@@ -70,12 +67,13 @@
         </div>
         <p class="fineprint">Free &amp; open source <span>·</span> v4.0.1 <span>·</span> Apple silicon, macOS 26+</p>
       </div>
-      <figure class="product">
+      <figure class="product" id="demo">
         <div class="app-shot">
           <div class="bp-host"><div class="bp-slot" id="hero-slot"><div id="live-panel" role="group" aria-label="Interactive Bollard menu with sample projects"></div></div></div>
         </div>
         <figcaption>
-          <a href="#tour" data-tour class="tour-label"><svg class="icon"><use href="#expand"/></svg><span>Open it larger</span><small>Sample projects</small></a>
+          <span>Live sample. Click anything.</span>
+          <button type="button" class="appearance" aria-pressed="false" title="Toggle light and dark"><svg class="icon"><use href="#contrast"/></svg><span>Light</span></button>
         </figcaption>
       </figure>
     </main>
@@ -86,11 +84,9 @@
       <p>Great. Which localhost?</p>
       <p>Find a local site by project or port. Open it in a private WebKit window, check the phone layout or jump straight to Safari.</p>
       <p>Agents that save screenshots to a project folder in <code>~/Pictures/Screenshots</code> show up here too, so you can see what they built at a glance.</p>
-      <a class="text-link" href="?view=previews#tour" data-tour="previews">Explore Previews <svg class="icon"><use href="#forward"/></svg></a>
+      <p class="try">Try it: open a site, or a screenshot from the shelf.</p>
     </div>
-    <figure class="cutout" id="previews-cutout" tabindex="-1">
-      <img src="/assets/cut-previews.webp" alt="Bollard Previews listing local sites: Atlas Studio on localhost:5173 seen in Safari, Notebook and Orbit, then recent screenshots grouped by project: the Atlas Studio gallery, the Orbit checkout and the Notebook editor" width="916" height="1064" loading="lazy" decoding="async">
-    </figure>
+    <div class="demo bp-host" id="previews-demo"><div class="bp-slot"><div class="bp-mount" data-page="previews" data-light role="group" aria-label="Interactive Bollard Previews with sample sites and screenshots"></div></div></div>
   </section>
   <section class="after-hours" aria-labelledby="trace-title">
     <img alt="" class="coast" src="/assets/riviera-night.webp" width="1962" height="801" loading="lazy" decoding="async">
@@ -99,16 +95,9 @@
         <h2 id="trace-title">Why is Python<br>still running?</h2>
         <p>One agent is building a gallery. Its subagent is still making thumbnails. Now you know where that CPU time went.</p>
         <p>Bollard flags sustained CPU use, memory growth and thread spikes. When a job has a session link, you can follow it back to the conversation.</p>
-        <a class="text-link" href="?view=conversation#tour" data-tour="conversation">Inspect the session <svg class="icon"><use href="#forward"/></svg></a>
+        <p class="try">Try it: open the Vite server, or go back to every session.</p>
       </div>
-      <div class="trace-stack">
-        <figure class="cutout dark flagged">
-          <img src="/assets/cut-flagged.webp" alt="Review flags Atlas Studio’s thumbnails.py: 50% CPU or more for 4 minutes, 348 MB" width="916" height="126" loading="lazy" decoding="async">
-        </figure>
-        <figure class="cutout dark">
-          <img src="/assets/cut-session.webp" alt="The Codex conversation Build the photo gallery, with its Vite server on port 5173, a Playwright helper and the Optimize thumbnails subagent, both in progress" width="916" height="850" loading="lazy" decoding="async">
-        </figure>
-      </div>
+      <div class="demo bp-host" id="session-demo"><div class="bp-slot"><div class="bp-mount" data-page="sessions" data-thread="gallery" role="group" aria-label="Interactive Bollard conversation: Build the photo gallery and the jobs it started"></div></div></div>
     </div>
   </section>
   <section class="work wrap" id="cleanup" aria-labelledby="work-title">
@@ -116,11 +105,9 @@
       <h2 id="work-title">The chat ended.<br>The work didn’t.</h2>
       <p>A finished conversation can leave a server running, a helper spinning, or both. Follow the session back to its jobs and see which ones still need your Mac.</p>
       <p>Auto Clean only proposes quiet, detached helpers. You review the list first. Shared hosts stay protected.</p>
-      <a class="text-link" href="?view=review#tour" data-tour="review">See what qualifies <svg class="icon"><use href="#forward"/></svg></a>
+      <p class="try">Try it: press Auto Clean to see exactly what would stop.</p>
     </div>
-    <figure class="cutout" id="cleanup-cutout" tabindex="-1">
-      <img src="/assets/cut-cleanup.webp" alt="Review in Bollard: 1 helper ready to clean with a 114 MB footprint, settled Codex threads, protected attached helpers, and the abandoned Sketchpad helper whose Codex parent exited" width="916" height="474" loading="lazy" decoding="async">
-    </figure>
+    <div class="demo bp-host" id="cleanup-demo"><div class="bp-slot"><div class="bp-mount" data-page="review" data-light role="group" aria-label="Interactive Bollard Review with a helper ready to clean"></div></div></div>
   </section>
   <section class="install wrap" id="install" aria-labelledby="install-heading">
     <div class="section-copy">
@@ -145,7 +132,7 @@ brew install --cask fortunexbt/tap/bollard</pre>
       <details>
         <summary>How does Bollard find an agent’s work?</summary>
         <p>Bollard watches local listening ports and process relationships. It can link jobs to Codex, Claude Code and T3 Code when the evidence is available. If a browser runs headlessly, an agent can share the exact local link or a screenshot.</p>
-        <a href="#tour" class="text-link" data-tour>Try the menu <svg class="icon"><use href="#forward"/></svg></a>
+        <a href="#demo" class="text-link">Try the menu <svg class="icon"><use href="#forward"/></svg></a>
       </details>
       <details>
         <summary>What should I ask my agent to share?</summary>
@@ -171,32 +158,6 @@ brew install --cask fortunexbt/tap/bollard</pre>
     <a class="brand" href="#top" aria-label="Bollard, back to top"><img src="/assets/mark.svg" alt="" width="34" height="34">Bollard</a>
     <nav aria-label="Footer"><a href="https://github.com/fortunexbt/bollard/issues">Issues</a><a href="https://github.com/fortunexbt/bollard/blob/main/LICENSE">MIT License</a><a href="https://github.com/fortunexbt/bollard">GitHub <svg class="icon"><use href="#arrow"/></svg></a></nav>
   </footer>
-  <dialog id="tour" aria-label="Inside the Bollard menu">
-    <div class="tour-actions">
-      <button class="appearance" aria-pressed="false" aria-label="Light appearance" title="Toggle light and dark"><svg class="icon"><use href="#contrast"/></svg></button>
-      <button class="share" aria-label="Copy link to this view" title="Copy link to this view"><svg class="icon"><use href="#link"/></svg></button>
-      <button class="dismiss" aria-label="Close preview" autofocus><svg class="icon"><use href="#close"/></svg></button>
-      <output hidden></output>
-    </div>
-    <div class="tour-layout">
-      <div class="tour-info">
-        <p class="version">Bollard 4.0 <span>· Sample projects</span></p>
-        <h2 id="tour-heading">Inside the menu.</h2>
-        <div class="chapters" role="tablist" aria-label="Bollard views">
-          <button role="tab" id="tab-activity" aria-selected="true" aria-controls="tour-view" data-view="activity">Activity</button>
-          <button role="tab" id="tab-previews" aria-selected="false" aria-controls="tour-view" data-view="previews" tabindex="-1">Previews</button>
-          <button role="tab" id="tab-sessions" aria-selected="false" aria-controls="tour-view" data-view="sessions" tabindex="-1">Sessions</button>
-          <button role="tab" id="tab-projects" aria-selected="false" aria-controls="tour-view" data-view="projects" tabindex="-1">Projects</button>
-          <button role="tab" id="tab-review" aria-selected="false" aria-controls="tour-view" data-view="review" tabindex="-1">Review</button>
-        </div>
-        <p class="tour-copy" aria-live="polite">See what’s using your Mac’s CPU, memory and network. Find a server by port, project or branch.</p>
-        <p class="note">Everything here works like the app, with sample projects. It can’t see your Mac.</p>
-      </div>
-      <div class="tour-frame" id="tour-view" role="tabpanel" aria-labelledby="tab-activity">
-        <div class="bp-host"><div class="bp-slot" id="tour-slot"></div></div>
-      </div>
-    </div>
-  </dialog>
   <div class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
