@@ -174,9 +174,6 @@ section + section, footer { border-top: 1px solid var(--border) }
 .text-link { margin-top: 21px; width: fit-content; gap: 6px; color: var(--blue); font-weight: 620; font-size: 16px; letter-spacing: -.016em }
 .text-link:hover { text-decoration: underline; text-underline-offset: 4px }
 .text-link:hover svg { transform: translateX(3px) }
-.titlebar i { width: 10px; height: 10px; border-radius: 50%; background: #fc6058 }
-.titlebar i:nth-child(2) { background: #fbbc3e }
-.titlebar i:nth-child(3) { background: #34c849 }
 /* Crops of the real panel, rendered natively from the site's sample workspace at 2× */
 .cutout {
   --edge: 0 0 0 .5px #0a274229; margin: 0 auto; width: min(100%, 458px); border-radius: 22px; overflow: hidden;
@@ -184,7 +181,6 @@ section + section, footer { border-top: 1px solid var(--border) }
 }
 .cutout:focus-visible { outline: 3px solid #0064cd; outline-offset: 5px }
 .cutout img { width: 100%; height: auto; user-select: none; -webkit-user-drag: none }
-.cutout.fade img { -webkit-mask-image: linear-gradient(black 82%, transparent); mask-image: linear-gradient(black 82%, transparent) }
 .cutout.dark { --edge: 0 0 0 1px #cdeeff1f; background: #15293b; box-shadow: var(--edge), inset 0 1px 0 #ffffff14, 0 30px 70px -24px #000a }
 .after-hours {
   position: relative; isolation: isolate; overflow: hidden; color: var(--paper);
@@ -209,41 +205,10 @@ section.work { grid-template-columns: 49% 44% }
 .work .section-copy { order: 2 }
 
 kbd { font: 520 14px/1.35 -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; background: white; display: inline-block; padding: 2px 6px; border-radius: 6px; border: 1px solid #142e4436; box-shadow: 0 1.5px 0 #142e4421 }
-.commands { min-width: 0; display: grid }
-.commands .cutout { width: min(80%, 440px); margin: 0 }
-/* The terminal covers only the inspector's collapsed Command and endpoint rows */
-.commands .terminal { position: relative; width: 86%; margin: -52px 0 0 auto }
-.terminal {
-  border-radius: 16px; color: #e6f4ff; background: #0d2438; overflow: hidden;
-  box-shadow: 0 0 0 .75px #06192a, inset 0 0 0 1px #ffffff17, 0 2px 4px #06223726, 0 14px 28px -14px #0622374d, 0 40px 80px -32px #06223766;
-}
-.titlebar, .prompt, .examples, .snippet { display: flex; align-items: center }
-.titlebar { position: relative; height: 40px; padding: 0 15px; gap: 8px; background: linear-gradient(#20384e, #172f44); box-shadow: inset 0 1px 0 #ffffff14 }
-.titlebar span { position: absolute; width: 100%; left: 0; text-align: center; font-size: 13px; font-weight: 590; color: #b9c8d6; pointer-events: none }
-.titlebar i { width: 11px; height: 11px; box-shadow: inset 0 0 0 .5px #0003 }
-.code { min-height: 225px; padding: 22px 24px; font-family: var(--mono); font-size: clamp(13px, 1.1vw, 16px); line-height: 1.65 }
+.snippet { display: flex; align-items: center }
 pre, code { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere }
-#result { color: #9fb6c6; margin: 16px 0 18px; font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere }
-#result[data-example=free] { color: #7ef0c6; font-weight: 600 }
-.table { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 2.4ch; row-gap: 1px }
-@media (max-width: 480px) { .table { grid-template-columns: repeat(2, max-content); column-gap: 2ch } }
-.table b { color: #f2f8fc; font-weight: 600 }
-.table em { font-style: normal; color: #7ef0c6 }
-.prompt { gap: 12px; align-items: flex-start }
-.prompt span { color: #5ddebd }
-.prompt i { display: block; position: relative; width: .56em; height: 1.15em; top: .22em; background: #cfe2ec; animation: blink 1.1s steps(1) infinite }
-@keyframes blink { 50% { opacity: 0 } }
-#command { color: #f2f8fc }
 .copy { width: 37px; height: 37px; display: grid; place-items: center; margin-left: auto; flex-shrink: 0; border-radius: 8px; align-self: flex-start; font-size: 16px }
 .copy:hover { background: #8299ac2b }
-.prompt .copy { margin-block: -6px }
-.examples { gap: 2px; padding: 0 8px; background: #152c41; box-shadow: inset 0 -1px 0 #00000059 }
-.examples button {
-  flex: 1; padding: 9px 12px; font-size: 13.5px; font-weight: 570; letter-spacing: -.012em; white-space: nowrap;
-  color: #8ea6b8; border-radius: 9px 9px 0 0; margin-top: 6px;
-}
-.examples button:hover { color: #d6e4ee; background: #ffffff0a }
-.examples button[aria-pressed=true] { color: #fff; background: #0d2438; box-shadow: inset 0 1px 0 #ffffff1a, 0 1px 0 #0d2438 }
 .brew { min-width: 0 }
 .brew p { font-size: 17px; margin-top: 11px }
 .snippet { padding: 16px 14px 16px 19px; gap: 6px; background: #0a2b440c; border-radius: 13px; margin-top: 20px; font-size: clamp(12px, 1.02vw, 15px); line-height: 1.7 }
@@ -326,7 +291,6 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   .pitch > p:not(.fineprint) { font-size: 17px; max-width: 24em }
   section.wrap { grid-template-columns: 42% 52% }
   section.work { grid-template-columns: 52% 43% }
-  .examples button { font-size: 12.5px; padding-inline: 6px }
   .tour-info { padding-inline: 28px }
 }
 @media (min-width: 1001px) and (max-aspect-ratio: 24/10) and (min-aspect-ratio: 3/2) {
@@ -374,15 +338,10 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   .section-copy p, .brew p, details p { font-size: 16.5px }
   .section-copy p { margin-top: 16px }
   .section-copy p + p { margin-top: 9px }
-  .commands .cutout { width: 92% }
-  .commands .terminal { width: 94%; margin-top: -40px }
   .flagged { transform: translateX(-3%) rotate(-1deg); width: 104% }
   .night-layout { grid-template-columns: 100%; gap: 34px; padding: 66px 0 clamp(148px,37vw,190px); width: min(88%,510px) }
   .after-hours .coast { height: auto; width: 100%; top: auto; bottom: 0; min-height: 60%; object-fit: cover; object-position: left bottom; mask-image: linear-gradient(transparent,black 19%) }
   .work .section-copy { order: 0 }
-  .code { min-height: 190px; padding: 18px; font-size: 13px }
-  .examples { padding-inline: 5px }
-  .examples button { font-size: 12px; padding-inline: 4px }
   .snippet { font-size: 11.6px; gap: 1px; padding-inline: 12px 6px }
   .snippet .copy { width: 30px; align-self: flex-start }
   footer { min-height: 100px }
@@ -411,10 +370,6 @@ dialog[open] { animation: rise .34s cubic-bezier(.15,.83,.31,1) }
   .primary, .secondary { min-height: 47px; font-size: 14px; padding-inline: 13px; gap: 7px }
   .primary .icon, .secondary .icon { width: 18px; height: 18px }
   .fineprint { font-size: 11.5px }
-  .examples button { font-size: 11px; padding-inline: 2px }
-  .code { font-size: 11px }
-  .prompt { gap: 8px }
-  .tools .section-copy kbd { display: inline }
   .snippet { font-size: 11px }
   .snippet pre { padding-block: 6px }
   .chapters button { padding-inline: 4px }

@@ -38,8 +38,10 @@
       guard store.scan != nil else { throw SafetyError(store.error ?? "No scan available.") }
       if flags.contains("--previews") {
         store.page = .previews
-        if !demo, ProcessInfo.processInfo.environment["BOLLARD_RENDER_CAPTURES"] != nil {
+        if let root = ProcessInfo.processInfo.environment["BOLLARD_RENDER_CAPTURES"] {
           store.showCaptures = true
+          // The demo panel stays invisible, so its capture task never runs: load the sample folder here.
+          if demo { store.captures = ProjectCaptures.recent(root: URL(fileURLWithPath: root)) }
         }
       }
       if flags.contains("--welcome") { store.welcoming = true }

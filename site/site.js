@@ -255,25 +255,6 @@ followLink();
 window.addEventListener("hashchange", followLink);
 window.addEventListener("resize", () => { if (tour.open) tabOrientation() });
 
-const examples = {
-  owner: ["bollard :5173", select("#result").innerHTML],
-  free: ["bollard --free-port 5173", "5174"],
-  agent: [
-    "claude mcp add -s user bollard -- /Applications/Bollard.app/Contents/MacOS/Bollard --mcp",
-    "Adds the local Bollard tools to Claude Code.",
-  ],
-};
-for (const button of all("[data-example]")) {
-  button.addEventListener("click", () => {
-    for (const option of all("[data-example]")) option.setAttribute("aria-pressed", String(option === button));
-    const [command, result] = examples[button.dataset.example];
-    select("#command").textContent = command;
-    const output = select("#result");
-    if (button.dataset.example === "owner") output.innerHTML = result;
-    else output.textContent = result;
-    output.dataset.example = button.dataset.example;
-  });
-}
 let toastTimer;
 function notify(text) {
   const toast = select(".toast");

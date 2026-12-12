@@ -103,12 +103,6 @@ async function inspect(browser, width, height) {
       await image.scrollIntoViewIfNeeded();
       assert.ok(await image.evaluate(async node => { await node.decode(); return node.naturalWidth === 916 }));
     }
-    for (const name of ["agent", "free", "owner"]) {
-      await click("[data-example=" + name + "]");
-      await click("[data-copy=command]");
-      assert.equal(await copy(), await el("#command").textContent());
-    }
-    assert.equal(await copy(), "bollard :5173");
     await click("[data-copy=brew-code]");
     assert.equal((await copy()).split("\n").length, 2);
     await el("details").filter({ has: el("#agent-prompt") }).locator("summary").click();

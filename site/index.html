@@ -83,11 +83,11 @@
       <h2 id="story-title">“It’s ready on localhost.”</h2>
       <p>Great. Which localhost?</p>
       <p>Find a local site by project or port. Open it in a private WebKit window, check the phone layout or jump straight to Safari.</p>
-      <p>Already have the address? Press <kbd>⌘L</kbd> in Bollard, paste <code>localhost:5173/gallery</code> and hit Return.</p>
+      <p>Agents that save screenshots to a project folder in <code>~/Pictures/Screenshots</code> show up here too, so you can see what they built at a glance.</p>
       <a class="text-link" href="?view=previews#tour" data-tour="previews">Explore Previews <svg class="icon"><use href="#forward"/></svg></a>
     </div>
-    <figure class="cutout fade" id="previews-cutout" tabindex="-1">
-      <img src="/assets/cut-previews.webp" alt="Bollard Previews listing local sites: Atlas Studio on localhost:5173 seen in Safari, Notebook on 6006 and Orbit on 3000, each with its server and agent task" width="916" height="790" loading="lazy" decoding="async">
+    <figure class="cutout" id="previews-cutout" tabindex="-1">
+      <img src="/assets/cut-previews.webp" alt="Bollard Previews listing local sites: Atlas Studio on localhost:5173 seen in Safari, Notebook and Orbit, then recent screenshots grouped by project: the Atlas Studio gallery, the Orbit checkout and the Notebook editor" width="916" height="1064" loading="lazy" decoding="async">
     </figure>
   </section>
   <section class="after-hours" aria-labelledby="trace-title">
@@ -120,31 +120,6 @@
       <img src="/assets/cut-cleanup.webp" alt="Review in Bollard: 1 helper ready to clean with a 114 MB footprint, settled Codex threads, protected attached helpers, and the abandoned Sketchpad helper whose Codex parent exited" width="916" height="474" loading="lazy" decoding="async">
     </figure>
   </section>
-  <section class="tools wrap" aria-labelledby="usage-heading">
-    <div class="section-copy">
-      <h2 id="usage-heading">Who’s on<br>port 5173?</h2>
-      <p>Open Bollard with <kbd>⌃⌥B</kbd>. In Activity <kbd>⌘1</kbd>, type <code>:5173</code> to find the project and see its branch and launcher when available. Port busy? Copy a nearby free one.</p>
-      <p>Prefer Terminal? The Homebrew install includes a CLI and an MCP server for coding agents.</p>
-    </div>
-    <div class="commands">
-      <figure class="cutout">
-        <img src="/assets/cut-port.webp" alt="Bollard inspecting Atlas Studio: Vite on port 5173, started by Codex for Build the photo gallery, on the gallery branch, using 486 MB" width="916" height="780" loading="lazy" decoding="async">
-      </figure>
-      <div class="terminal" aria-label="Terminal examples">
-        <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span>atlas-studio — zsh</span></div>
-        <div class="examples" role="group" aria-label="Choose a command example">
-          <button type="button" data-example="owner" aria-pressed="true">Find a port</button>
-          <button type="button" data-example="free" aria-pressed="false">Get a free port</button>
-          <button type="button" data-example="agent" aria-pressed="false">Connect an agent</button>
-        </div>
-        <div class="code">
-          <div class="prompt"><span aria-hidden="true">❯</span><code id="command">bollard :5173</code><button type="button" class="copy" data-copy="command" aria-label="Copy example command"><svg class="icon"><use href="#copy"/></svg></button></div>
-          <div id="result" aria-live="polite"><div class="table"><span>Servers</span><b>Atlas Studio</b><span>vite dev · Vite</span><span>127.0.0.1:5173</span><span>486 MB</span><span>PID 921101</span><span>Codex · gallery</span><em>stoppable</em></div></div>
-          <div class="prompt" aria-hidden="true"><span>❯</span><i></i></div>
-        </div>
-      </div>
-    </div>
-  </section>
   <section class="install wrap" id="install" aria-labelledby="install-heading">
     <div class="section-copy">
       <h2 id="install-heading">Get Bollard.</h2>
@@ -153,7 +128,7 @@
     </div>
     <div class="brew">
       <h3>Install with Homebrew</h3>
-      <p>Run both lines in Terminal to trust the cask and install the app.</p>
+      <p>Run both lines in Terminal to trust the cask and install the app. The cask also adds the <code>bollard</code> CLI and an MCP server for coding agents.</p>
       <div class="snippet">
         <pre id="brew-code">brew trust --cask fortunexbt/tap/bollard
 brew install --cask fortunexbt/tap/bollard</pre>
