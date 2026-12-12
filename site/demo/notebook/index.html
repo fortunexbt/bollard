@@ -237,7 +237,7 @@ function select(id) {
   document.body.classList.remove("open");
   document.title = `${s.c} / ${s.n} · Notebook`;
 }
-$("tree").addEventListener("click", e => { const b = e.target.closest(".story"); if (b) location.hash = "/story/" + b.dataset.id });
+$("tree").addEventListener("click", e => { const b = e.target.closest(".story"); if (b) location.replace("#/story/" + b.dataset.id) });
 addEventListener("hashchange", () => select(location.hash.replace("#/story/", "")));
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   tab = t.dataset.tab;
@@ -261,6 +261,21 @@ $("q").oninput = e => {
 addEventListener("keydown", e => { if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus() } });
 select(location.hash.replace("#/story/", ""));
 </script>
-<script>(()=>{const report=()=>{if(parent!==window)parent.postMessage({type:"bollard-route",path:location.hash.replace(/^#/,"")||"/"},"*")};addEventListener("hashchange",report);report()})()</script>
+<script>
+// Inside Bollard's preview window: report the route, keep routes out of the page's history so Back
+// closes the window, follow the window's own back/forward/address bar, and pass Escape up.
+(() => {
+  if (parent === window) return;
+  const report = () => parent.postMessage({ type: "bollard-route", path: location.hash.replace(/^#/, "") || "/" }, "*");
+  addEventListener("hashchange", report);
+  report();
+  addEventListener("click", (e) => {
+    const a = e.target.closest('a[href^="#/"]');
+    if (a && !e.defaultPrevented && !e.metaKey && !e.ctrlKey) { e.preventDefault(); location.replace(a.getAttribute("href")) }
+  });
+  addEventListener("message", (e) => { if (e.source === parent && e.data?.type === "bollard-go") location.replace("#" + e.data.path) });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) parent.postMessage({ type: "bollard-escape" }, "*") });
+})();
+</script>
 </body>
 </html>

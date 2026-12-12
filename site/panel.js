@@ -89,6 +89,9 @@ class Panel extends EventTarget {
       cover: null, light: false, includeOther: false, tick: 0, captures: true,
     };
     this.samples = { cpu: cpuSeries.slice(), memory: memSeries.slice(), traffic: traffic.slice() };
+    // Pages are redrawn on every switch. Thumbnails decoded once up front paint in the same frame
+    // as the list instead of flashing in a frame later.
+    warmThumbnails();
     root.classList.add("bp");
     root.innerHTML = `
       <div class="bp-main">
@@ -174,12 +177,13 @@ class Panel extends EventTarget {
     const root = this.root;
     root.addEventListener("pointerdown", (e) => {
       const tab = e.target.closest(".bp-tab");
-      if (tab && e.button === 0) { e.preventDefault(); this.setPage(tab.dataset.page) }
+      // A mouse switches on press, like the app. A finger switches on release, so a scroll that
+      // starts on the page bar doesn't change pages.
+      if (tab && e.button === 0 && e.pointerType === "mouse") { e.preventDefault(); this.setPage(tab.dataset.page) }
     });
     root.addEventListener("click", (e) => {
       if (e.target.closest(".bp-tab")) {
-        // Keyboard activation; pointer selection already happened on press.
-        if (e.detail === 0) this.setPage(e.target.closest(".bp-tab").dataset.page);
+        if (e.detail === 0 || e.pointerType !== "mouse") this.setPage(e.target.closest(".bp-tab").dataset.page);
         return;
       }
       const el = e.target.closest("[data-action]");
@@ -398,7 +402,8 @@ class Panel extends EventTarget {
           <button type="button" data-action="scope" data-value="0" aria-pressed="${!s.byProcess}">Workloads</button>
           <button type="button" data-action="scope" data-value="1" aria-pressed="${s.byProcess}">Processes</button></div>
         <span class="grow"></span>${s.byProcess ? `<span class="dim">${s.metric === "memory" ? "Resident memory" : "CPU per core"}</span>` : ""}
-        <button type="button" class="bp-x" data-action="close-metric" aria-label="Close readings" title="Close readings · Esc">${sf("xmark.circle.fill", 13)}</button>`;
+        <button type="button" class="bp-x" data-action="close-metric" aria-label="Close readings" title="Close readings · Esc">${sf("xmark.circle.fill", 13)}</button>
+        ${s.metric === "memory" && !s.byProcess ? `<div class="bp-pressure">${sf("memorychip", 11)}<span class="grow">Normal pressure</span><span class="grow">1.2 GB compressed</span><span>0 MB swap</span></div>` : ""}`;
     } else {
       el.className = "bp-scope";
       el.innerHTML = "";
@@ -465,7 +470,7 @@ class Panel extends EventTarget {
     else if (s.page === "projects") sub = j.sub && j.lane === "Agents" ? j.sub.replace(" · " + j.project, "") : `${j.kind} · ${j.origin}${j.orphan ? " · Parent exited" : ""}`;
     else if (j.sub) sub = j.sub;
     else sub = [j.lane === "Servers" ? j.job : j.kind, j.origin, j.orphan ? "Parent exited" : ""].filter(Boolean).join(" · ");
-    const warn = (j.warn || j.orphan) && !(review && j.review && !j.warn);
+    const warn = j.warn || j.orphan;
     const branch = j.branch && !reason && j.lane !== "Agents" && s.page !== "projects";
     const armed = s.armed === j.id;
     const controllable = !j.locked;
@@ -542,7 +547,7 @@ class Panel extends EventTarget {
       if (item.image) {
         return `<div class="bp-prow" data-row="${item.id}">
           <button type="button" class="bp-pmain" data-action="shot" data-src="${item.image}" data-title="${esc(item.address)}" title="${esc(item.note)}\nOpen in Preview">
-            <img class="thumb" src="${item.image}" alt="" width="64" height="45" loading="lazy" decoding="async">
+            <img class="thumb" src="${item.image}" alt="" width="64" height="45" decoding="sync">
             <span class="txt"><b>${esc(item.name)}</b><span class="addr"><code>${esc(item.address)}</code></span><span class="bp-note">${esc(item.note)}</span></span></button>
           <button type="button" class="bp-dots" data-action="preview-menu" data-id="${item.id}" aria-label="Preview actions">${sf("ellipsis", 13)}</button></div>`;
       }
@@ -559,7 +564,7 @@ class Panel extends EventTarget {
     const section = (title, items, help = title) => items.length ? `<div class="bp-psec" title="${esc(help)}">${title}&nbsp; ${items.length}</div>${items.map(row).join("")}` : "";
     const caps = s.captures && !q ? `<div class="bp-caphead">${sf("photo.on.rectangle", 12)}<span>Recent screenshots</span></div>
       <div class="bp-strip">${captures.map((c, i) => `<button type="button" class="bp-cap" data-action="capture" data-index="${i}" title="${esc(c.files[0].split("/").pop())}" aria-label="${esc(c.project)}, ${c.files.length} recent screenshot${c.files.length === 1 ? "" : "s"}">
-        <span class="shot"><img src="${c.files[0]}" alt="" loading="lazy" decoding="async">${c.files.length > 1 ? `<span class="count">${c.files.length}</span>` : ""}</span><span class="p">${esc(c.project)}</span></button>`).join("")}</div>` : "";
+        <span class="shot"><img src="${c.files[0]}" alt="" decoding="sync">${c.files.length > 1 ? `<span class="count">${c.files.length}</span>` : ""}</span><span class="p">${esc(c.project)}</span></button>`).join("")}</div>` : "";
     const html = section("Saved &amp; shared", sharedRows) + section("Local sites", liveRows.map((p) => ({ ...p, name: byId[p.owner].name })))
       + caps + section("Possible sites", possible.map((j) => ({ id: "possible-relay", owner: "relay", note: "events.mjs · Terminal" })), "These listeners may speak HTTP. Bollard hasn’t contacted them.");
     if (html) return html;
@@ -966,6 +971,15 @@ class Panel extends EventTarget {
 
 // MARK: Helpers
 
+let warmed;
+function warmThumbnails() {
+  warmed ??= [...new Set([...shared.map((p) => p.image), ...captures.map((c) => c.files[0])].filter(Boolean))].map((src) => {
+    const image = new Image();
+    image.src = src;
+    image.decode().catch(() => {});
+    return image;
+  });
+}
 // Mirrors Workload.jobTitle: agents keep their session name, a job named after its kind keeps its own name.
 function jobTitle(j) { return j.lane === "Agents" || j.job === j.kind ? j.name : j.job }
 function compact(bytes) {

@@ -246,6 +246,21 @@ $("chips").onclick = e => {
 };
 $("copy").onclick = function () { this.textContent = "Copied"; setTimeout(() => this.textContent = "Copy", 1400) };
 </script>
-<script>(()=>{const report=()=>{if(parent!==window)parent.postMessage({type:"bollard-route",path:location.hash.replace(/^#/,"")||"/"},"*")};addEventListener("hashchange",report);report()})()</script>
+<script>
+// Inside Bollard's preview window: report the route, keep routes out of the page's history so Back
+// closes the window, follow the window's own back/forward/address bar, and pass Escape up.
+(() => {
+  if (parent === window) return;
+  const report = () => parent.postMessage({ type: "bollard-route", path: location.hash.replace(/^#/, "") || "/" }, "*");
+  addEventListener("hashchange", report);
+  report();
+  addEventListener("click", (e) => {
+    const a = e.target.closest('a[href^="#/"]');
+    if (a && !e.defaultPrevented && !e.metaKey && !e.ctrlKey) { e.preventDefault(); location.replace(a.getAttribute("href")) }
+  });
+  addEventListener("message", (e) => { if (e.source === parent && e.data?.type === "bollard-go") location.replace("#" + e.data.path) });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) parent.postMessage({ type: "bollard-escape" }, "*") });
+})();
+</script>
 </body>
 </html>
