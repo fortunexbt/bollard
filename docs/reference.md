@@ -121,6 +121,12 @@ The process table and same-user descriptors are local system calls. A listening 
 
 The panel normally scans every two seconds while open and every 30 seconds while closed, slowing to four and 120 seconds on a quiet machine. Closed scans retain activity evidence for agents and surviving helpers. The menu bar can show server count, agent sessions, whole-Mac CPU, memory and network rates. System graphs sample every two seconds when needed. Whole-Mac CPU is a share of all cores. A process using one core shows 100%. Memory pressure is reported separately from installed memory, compression and swap. Interface rates exclude loopback and tunnels.
 
+## Updates
+
+Bollard keeps itself current without an update framework. When it opens and then hourly, it asks GitHub’s API for the repository’s latest release. That request carries no identifier beyond the app version. A final release newer than the running copy, with `Bollard-<version>.dmg` attached to that release, is downloaded and mounted read-only. Bollard copies the app out beside the running one. The copy must meet the running app’s designated code requirement, with the same identifier from the same Developer ID team, and must report the promised version. Anything else is discarded. The verified copy replaces the app in one rename while the panel and preview windows are closed and nothing is stopping. Bollard then reopens. If something is open, the update waits for the next hourly check, **Restart to Update** in the ⋯ menu, or Quit.
+
+Turn off **Update Automatically** in the ⋯ menu to stop the hourly request. **Check for Updates…** still asks on demand. Preview and locally built copies are ad hoc signed and never update. If Bollard can’t write to its folder, the check reports that, and you can update with Homebrew or the disk image.
+
 ## Build and verification
 
 ```sh

@@ -267,6 +267,17 @@ struct Panel: View {
     }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 20).padding(.vertical, 4)
   }
 
+  @ViewBuilder private var updateItem: some View {
+    switch store.updater.state {
+    case .ready(let next):
+      Button("Restart to Update to \(next)") {
+        store.updater.install(relaunch: true, show: true)
+      }
+    case .checking: Button("Checking for Updates…") {}.disabled(true)
+    case .downloading(let next): Button("Downloading Bollard \(next)…") {}.disabled(true)
+    default: Button("Check for Updates…") { store.checkForUpdates() }
+    }
+  }
   /// The ⋯ menu: what Bollard is doing, a couple of quick actions, what the panel shows, and how
   /// Bollard behaves. The site's demo draws the same menu, so change both together.
   @ViewBuilder private var options: some View {
@@ -314,8 +325,12 @@ struct Panel: View {
         isOn: Binding(get: { store.launchAtLogin }, set: { store.setLoginItem($0) })
       )
       .disabled(store.loginPending)
+      if store.updater.available {
+        Toggle("Update Automatically", isOn: Bindable(store.updater).automatic)
+      }
     }
     Divider()
+    if store.updater.available { updateItem }
     Button("Quit Bollard") { NSApp.terminate(nil) }.keyboardShortcut("q")
   }
 

@@ -88,7 +88,7 @@ class Panel extends EventTarget {
       stopped: new Set(), pinned: new Set(), marked: new Set(), armed: null, selected: null,
       cover: null, light: false, includeOther: false, tick: 0, captures: true, stats: true,
       // Settings that act on the Mac. The demo keeps their checkmarks and says what they would do.
-      prefs: { conversations: true, notify: true, hotkey: true, login: true, readouts: new Set(["Servers"]) },
+      prefs: { conversations: true, notify: true, hotkey: true, login: true, update: true, readouts: new Set(["Servers"]) },
     };
     this.samples = { cpu: cpuSeries.slice(), memory: memSeries.slice(), traffic: traffic.slice() };
     // Pages are redrawn on every switch. Thumbnails decoded once up front paint in the same frame
@@ -967,7 +967,9 @@ class Panel extends EventTarget {
       pref("notify", "Notify When Servers Start or Stop", (on) => on ? "On your Mac, Bollard notifies you when a server starts or stops." : "Bollard won’t notify you about servers."),
       pref("hotkey", "Global Shortcut ⌃⌥B", (on) => on ? "⌃⌥B opens Bollard from any app on your Mac." : "⌃⌥B no longer opens Bollard."),
       pref("login", "Launch at Login", (on) => on ? "Bollard opens when you log in to your Mac." : "Bollard won’t open at login."),
+      pref("update", "Update Automatically", (on) => on ? "Bollard checks GitHub hourly and installs signed updates while it’s idle." : "Bollard won’t check for updates until you ask."),
       "-",
+      { title: "Check for Updates…", run: () => this.notice("Bollard 4.0.2 is the latest version.") },
       { title: "Quit Bollard", key: "⌘Q", run: () => { this.resetSample(); this.notice("On your Mac, this quits Bollard. Here the sample starts over.") } },
     ], anchor);
   }

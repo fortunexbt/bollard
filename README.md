@@ -43,7 +43,7 @@ preview="/Applications/Bollard.app/Contents/MacOS/Bollard"
 "$preview" --preview "/absolute/path/to/mobile.png" "Atlas · Mobile"
 ```
 
-An explicit share stores a local reference for up to 24 hours. Previews can also find recent images in project subfolders of `~/Pictures/Screenshots`. Links open on demand. WebKit uses an independent, nonpersistent store. A page you open may fetch its own resources. Bollard has no telemetry, privileged helper or remote dashboard.
+An explicit share stores a local reference for up to 24 hours. Previews can also find recent images in project subfolders of `~/Pictures/Screenshots`. Links open on demand. WebKit uses an independent, nonpersistent store. A page you open may fetch its own resources. Bollard has no telemetry, privileged helper or remote dashboard. Its only request of its own is an hourly check of GitHub for a newer release. Each signed update installs while Bollard is idle. Turn off **Update Automatically** in the ⋯ menu to stop it.
 
 ### Stop with a known scope
 

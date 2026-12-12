@@ -215,6 +215,17 @@ enum WorkloadSort: String, CaseIterable {
   var visible = false
   @ObservationIgnored let history = History()
   @ObservationIgnored let notifier = Notifier()
+  let updater = Updater()
+  func checkForUpdates() {
+    Task {
+      await updater.check(manual: true)
+      switch updater.state {
+      case .latest: notice = "Bollard \(version) is the latest version."
+      case .failed(let message): error = message
+      default: break
+      }
+    }
+  }
   var isQuiet: Bool {
     scan?.workloads.allSatisfy { ($0.section == .system && !$0.isSimulator) || $0.section == .apps }
       == true

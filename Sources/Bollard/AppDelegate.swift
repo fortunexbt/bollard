@@ -87,6 +87,13 @@ final class MenuPanel: NSPanel {
     }
     updateShortcut()
     if store.notify { store.notifier.prepare() }
+    store.updater.idle = { [weak self] in
+      guard let self else { return false }
+      // Nothing open and nothing in flight: the relaunch goes unnoticed.
+      return !panel.isVisible && store.acting.isEmpty
+        && !NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }
+    }
+    store.updater.start()
     scheduleSampling()
     store.refresh()
     scheduleRefresh()
@@ -303,6 +310,9 @@ final class MenuPanel: NSPanel {
       return .terminateCancel
     }
     return .terminateNow
+  }
+  func applicationWillTerminate(_ note: Notification) {
+    store.updater.installOnQuit()
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {

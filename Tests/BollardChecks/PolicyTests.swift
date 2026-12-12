@@ -854,6 +854,7 @@ struct PolicyTests {
     t.testApplicationsAndTheirHelpers()
     try applicationChecks()
     try privacyChecks()
+    try releaseChecks()
     print("Private command and history checks passed")
     t.testOpenApplicationsAreListed()
     try t.testOpenApplicationsKeepTheirOwnTrees()
