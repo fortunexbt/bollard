@@ -99,43 +99,62 @@ struct ProcessList: View {
   let store: Store
   /// Room under the footer for the page bar, which floats over the page.
   var bottomInset: Double = 0
+  /// Keeps the list to one column, as when the inspector sits beside it.
+  var single = false
 
   var body: some View {
     let items = store.matchingProcesses
-    VStack(spacing: 0) {
-      HStack(spacing: 8) {
-        Label(
-          store.readings.isEmpty ? "Processes" : "\(items.count) processes", systemImage: "lock")
-        Spacer()
-        Text("CPU").frame(width: 60, alignment: .trailing)
-        Text("Resident").frame(width: 64, alignment: .trailing)
-      }.font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-        .padding(.horizontal, 19).padding(.vertical, 5)
-      ScrollViewReader { reader in
-        // Lazy: a Mac can run hundreds of processes, and readings refresh every few seconds.
-        ListScroll(store: store) {
-          LazyVStack(spacing: 1) {
-            Color.clear.frame(height: 1).id("top")
-            if let message = store.readingsError {
-              Text(message).font(.system(size: 12)).foregroundStyle(.secondary).padding()
-              Button("Try Again") { store.refreshNow() }
-            } else if store.readings.isEmpty {
-              ProgressView("Measuring processes…").controlSize(.small).padding(.top, 40)
-            } else if items.isEmpty {
-              ContentUnavailableView.search(text: store.search)
-            } else {
-              ForEach(items) { reading in
-                ReadingRow(store: store, reading: reading).id(reading.id)
-              }
-            }
-          }.padding(.horizontal, 9)
-        }
-        .onChange(of: store.scrollRequest) { reader.scrollTo("top", anchor: .top) }
-        .onChange(of: store.processFocus) { _, id in if let id { reader.scrollTo(id) } }
-        .onChange(of: store.processDetails) { _, id in if let id { reader.scrollTo(id) } }
-        // The footer, not the list, sits on the page bar.
-        .contentMargins(.bottom, 0, for: .scrollContent)
+    let open = store.processDetails
+    // A Mac can run hundreds of processes, and readings refresh every few seconds: the list
+    // makes only the rows near the view. Wide, the rows run down each column in turn under a
+    // copy of the header.
+    var lines = [
+      TableLine(
+        id: "processes", height: nil, flow: .echo,
+        content: .view {
+          AnyView(
+            HStack(spacing: 8) {
+              Label(
+                store.readings.isEmpty ? "Processes" : "\(items.count) processes",
+                systemImage: "lock")
+              Spacer()
+              Text("CPU").frame(width: 60, alignment: .trailing)
+              Text("Resident").frame(width: 64, alignment: .trailing)
+            }.font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+              .padding(.horizontal, 10).padding(.vertical, 5))
+        })
+    ]
+    func note(_ id: String, @ViewBuilder _ content: @escaping () -> some View) {
+      lines.append(
+        TableLine(
+          id: id, height: nil,
+          content: .view { AnyView(VStack { content() }.frame(maxWidth: .infinity)) }))
+    }
+    if let message = store.readingsError {
+      note("error") {
+        Text(message).font(.system(size: 12)).foregroundStyle(.secondary).padding()
+        Button("Try Again") { store.refreshNow() }
       }
+    } else if store.readings.isEmpty {
+      note("measuring") {
+        ProgressView("Measuring processes…").controlSize(.small).padding(.top, 40)
+      }
+    } else if items.isEmpty {
+      note("none") { ContentUnavailableView.search(text: store.search) }
+    } else {
+      for reading in items {
+        lines.append(
+          TableLine(
+            id: "process:\(reading.id)", height: nil, flow: .ranked,
+            sizing: reading.id == open ? "process-open" : "process",
+            content: .view { AnyView(ReadingRow(store: store, reading: reading)) }))
+      }
+    }
+    return VStack(spacing: 0) {
+      // The footer, not the list, sits on the page bar.
+      WorkTable(
+        store: store, lines: lines, bottomInset: 0, scrollRequest: store.scrollRequest,
+        focus: (open ?? store.processFocus).map { "process:\($0)" }, single: single)
       Text("Read only  ·  Your processes and macOS services")
         .font(.system(size: 11)).foregroundStyle(.secondary).padding(.vertical, 8)
         .padding(.bottom, bottomInset)

@@ -247,6 +247,11 @@ extension Store {
 
 struct Previews: View {
   let store: Store
+  /// Room under the list for the floating page bar.
+  var bottomInset: Double = 0
+  /// Keeps the list to one column, as when the inspector sits beside it.
+  var single = false
+  private static let gap = 2.0
 
   var body: some View {
     let items = store.destinations
@@ -264,95 +269,113 @@ struct Previews: View {
     let simulator =
       store.previewSelection?.hasPrefix("device:")
       ?? (noSite && captures.isEmpty && !devices.isEmpty)
-    ScrollViewReader { reader in
-      ListScroll(store: store) {
-        LazyVStack(alignment: .leading, spacing: 2) {
-          Color.clear.frame(height: 1).id("top")
-          if !shared.isEmpty { section("Saved & shared", items: shared) }
-          if !live.isEmpty { section("Local sites", items: live) }
-          if !shots.isEmpty { section("From agents", items: shots) }
-          if !captures.isEmpty { CaptureStrip(store: store, groups: captures).id("capture-strip") }
-          if !devices.isEmpty {
-            Text("Simulators  \(devices.count)").font(.system(size: 12, weight: .semibold))
-              .foregroundStyle(.secondary)
-              .padding(.leading, 9).frame(height: 27)
-            ForEach(devices) { row in
-              if let device = row.simulator {
-                DeviceRow(store: store, row: row, device: device).id(device.previewKey)
-              }
-            }
-          }
-          if !other.isEmpty { section("Possible sites", items: other) }
-          if items.isEmpty && captures.isEmpty && devices.isEmpty {
-            VStack(spacing: 8) {
-              Image(systemName: "macwindow").font(.system(size: 32, weight: .light))
-                .foregroundStyle(.secondary)
-              if store.search.isEmpty && store.filter == nil {
-                Text("No previews yet").font(.system(size: 14, weight: .semibold))
-                Text(
-                  "Local web servers appear here, with the pages and screenshots your agents leave for you."
-                )
-                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .frame(maxWidth: 270)
-              } else if PreviewShelf.localRoute(store.search) != nil {
-                Text("No matching local server").fontWeight(.medium)
-                Text("Start the project, check the address or clear the source filter.")
-                  .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(
-                    .center
-                  )
-                  .frame(maxWidth: 250)
-                Button("Refresh Previews") { store.refreshNow() }.buttonStyle(.link)
-              } else if store.search.contains("://")
-                || store.search.lowercased().hasPrefix("localhost:")
-              {
-                Text("Check the local address").fontWeight(.medium)
-                Text(
-                  "Include a loopback host and port. Leave out passwords, tokens and sign-in codes."
-                )
-                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .frame(maxWidth: 260)
-              } else {
-                Text("No matching previews").fontWeight(.medium)
-                Button("Clear Search and Filters") {
-                  store.search = ""
-                  store.filter = nil
-                }.buttonStyle(.link)
-              }
-            }.frame(maxWidth: .infinity).padding(.top, 55)
-          }
-        }.padding(.horizontal, 10).padding(.bottom, 10)
+    var lines: [TableLine] = []
+    func add(
+      _ id: String, _ height: Double?, unit: String? = nil, flow: TableLine.Flow = .piece,
+      _ content: @escaping () -> some View
+    ) {
+      lines.append(
+        TableLine(
+          id: id, height: height, unit: unit, flow: flow,
+          content: .view { AnyView(VStack(spacing: Self.gap) { content() }) }))
+    }
+    // Wide, a heading and its rows keep to one column, and the screenshots span them all.
+    func section(_ title: String, items: [Destination]) {
+      add("section:" + title, 27, unit: title) {
+        Text("\(title)  \(items.count)").font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(.secondary)
+          .padding(.leading, 9).frame(
+            maxWidth: .infinity, maxHeight: .infinity, alignment: .leading
+          )
+          .help(
+            items.first?.tentative == true
+              ? "These listeners may speak HTTP. Bollard hasn’t contacted them." : title)
       }
-      .onChange(of: store.scrollRequest) { reader.scrollTo("top", anchor: .top) }
-      .onChange(of: store.previewSelection) { _, id in
-        if let id { reader.scrollTo(id.hasPrefix("project-shots:") ? "capture-strip" : id) }
+      for item in items {
+        add(item.id, 68, unit: title) { PreviewRow(store: store, item: item) }
       }
     }
-    HStack {
-      if !items.isEmpty || !captures.isEmpty || !devices.isEmpty {
-        Text(
-          gallery
-            ? "↩ Open gallery"
-            : simulator
-              ? "↩ Preview simulator" : photo ? "↩ Open in Preview" : "↩ WebKit   ·   ⌘O Safari"
-        ).foregroundStyle(.secondary)
+    if !shared.isEmpty { section("Saved & shared", items: shared) }
+    if !live.isEmpty { section("Local sites", items: live) }
+    if !shots.isEmpty { section("From agents", items: shots) }
+    if !captures.isEmpty {
+      add("capture-strip", nil, flow: .span) { CaptureStrip(store: store, groups: captures) }
+    }
+    if !devices.isEmpty {
+      add("section:Simulators", 27, unit: "Simulators") {
+        Text("Simulators  \(devices.count)").font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(.secondary)
+          .padding(.leading, 9).frame(
+            maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       }
-      Spacer()
-    }.font(.system(size: 11)).padding(.horizontal, 18).padding(.vertical, 9)
+      for row in devices {
+        if let device = row.simulator {
+          add(device.previewKey, 50, unit: "Simulators") {
+            DeviceRow(store: store, row: row, device: device)
+          }
+        }
+      }
+    }
+    if !other.isEmpty { section("Possible sites", items: other) }
+    if items.isEmpty && captures.isEmpty && devices.isEmpty {
+      add("empty", nil) { empty }
+    }
+    return VStack(spacing: 0) {
+      WorkTable(
+        store: store, lines: lines, bottomInset: bottomInset + 2,
+        scrollRequest: store.scrollRequest,
+        focus: store.previewSelection.map { $0.hasPrefix("project-shots:") ? "capture-strip" : $0 },
+        single: single, gap: Self.gap, inset: 10)
+      HStack {
+        if !items.isEmpty || !captures.isEmpty || !devices.isEmpty {
+          Text(
+            gallery
+              ? "↩ Open gallery"
+              : simulator
+                ? "↩ Preview simulator" : photo ? "↩ Open in Preview" : "↩ WebKit   ·   ⌘O Safari"
+          ).foregroundStyle(.secondary)
+        }
+        Spacer()
+      }.font(.system(size: 11)).padding(.horizontal, 18).padding(.vertical, 9)
+    }
   }
 
-  private func section(_ title: String, items: [Destination]) -> some View {
-    SwiftUI.Group {
-      Text("\(title)  \(items.count)").font(.system(size: 12, weight: .semibold)).foregroundStyle(
-        .secondary
-      )
-      .padding(.leading, 9).frame(height: 27)
-      .help(
-        items.first?.tentative == true
-          ? "These listeners may speak HTTP. Bollard hasn’t contacted them." : title)
-      ForEach(items) { item in
-        PreviewRow(store: store, item: item).id(item.id)
+  private var empty: some View {
+    VStack(spacing: 8) {
+      Image(systemName: "macwindow").font(.system(size: 32, weight: .light))
+        .foregroundStyle(.secondary)
+      if store.search.isEmpty && store.filter == nil {
+        Text("No previews yet").font(.system(size: 14, weight: .semibold))
+        Text(
+          "Local web servers appear here, with the pages and screenshots your agents leave for you."
+        )
+        .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        .frame(maxWidth: 270)
+      } else if PreviewShelf.localRoute(store.search) != nil {
+        Text("No matching local server").fontWeight(.medium)
+        Text("Start the project, check the address or clear the source filter.")
+          .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(
+            .center
+          )
+          .frame(maxWidth: 250)
+        Button("Refresh Previews") { store.refreshNow() }.buttonStyle(.link)
+      } else if store.search.contains("://")
+        || store.search.lowercased().hasPrefix("localhost:")
+      {
+        Text("Check the local address").fontWeight(.medium)
+        Text(
+          "Include a loopback host and port. Leave out passwords, tokens and sign-in codes."
+        )
+        .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        .frame(maxWidth: 260)
+      } else {
+        Text("No matching previews").fontWeight(.medium)
+        Button("Clear Search and Filters") {
+          store.search = ""
+          store.filter = nil
+        }.buttonStyle(.link)
       }
-    }
+    }.frame(maxWidth: .infinity).padding(.top, 55)
   }
 }
 

@@ -114,7 +114,9 @@ struct Panel: View {
               .padding(.horizontal, 19).padding(.vertical, 4)
           }
           if store.page == .previews {
-            Previews(store: store).task(id: store.refreshCaptures) {
+            Previews(store: store, bottomInset: PageBar.floatingHeight, single: side).task(
+              id: store.refreshCaptures
+            ) {
               guard store.visible, store.showCaptures else { return }
               let items = await Task.detached(priority: .utility) {
                 #if DEBUG
@@ -150,10 +152,12 @@ struct Panel: View {
               if store.agentShots != next.shots { store.agentShots = next.shots }
             }
           } else if store.showsProcesses {
-            ProcessList(store: store, bottomInset: PageBar.floatingHeight).id(store.metric)
+            ProcessList(store: store, bottomInset: PageBar.floatingHeight, single: side)
+              .id(store.metric)
           } else {
             WorkList(
-              store: store, bottomInset: store.page != .review ? PageBar.floatingHeight : 0)
+              store: store, bottomInset: store.page != .review ? PageBar.floatingHeight : 0,
+              single: side)
           }
           if store.page == .review {
             cleanupBar
@@ -921,6 +925,8 @@ private struct WorkList: View {
   let store: Store
   /// Room under the list for the floating page bar.
   var bottomInset: Double = 0
+  /// Keeps the list to one column, as when the inspector sits beside it.
+  var single = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var dragging: String? {
     get { store.draggingSection }
@@ -956,15 +962,18 @@ private struct WorkList: View {
       store.marked, store.history.names, store.history.pinned
     )
     var lines: [TableLine] = []
+    // Wide, a section's header and rows keep to one column. Ranked by a reading, each header
+    // spans the columns and its rows run down each column in turn.
+    let ranked = store.metric != nil
     func add(
-      _ id: String, _ height: Double? = nil, section: String? = nil,
-      _ content: @escaping () -> some View
+      _ id: String, _ height: Double? = nil, section: String? = nil, unit: String? = nil,
+      flow: TableLine.Flow = .piece, _ content: @escaping () -> some View
     ) {
       // A line whose view is several views stacks them 1 pt apart, as the list does, instead
       // of at a bare host's default spacing.
       lines.append(
         TableLine(
-          id: id, height: height, section: section,
+          id: id, height: height, section: section, unit: unit ?? section, flow: flow,
           content: .view { AnyView(VStack(spacing: WorkTable.gap) { content() }) }))
     }
     let summary = store.page == .review && store.search.isEmpty && store.filter == nil
@@ -1000,7 +1009,7 @@ private struct WorkList: View {
       case .recent:
         let group = Group(
           id: "Recent", title: "Recent", rows: [], open: !store.collapsed.contains("Recent"))
-        add("header:Recent", 28) {
+        add("header:Recent", 28, unit: "Recent") {
           groupHeader(group, count: recent.count, order: order).sectionDrop("Recent", in: self)
         }
         if group.open {
@@ -1011,7 +1020,9 @@ private struct WorkList: View {
           }
         }
       case .group(let group):
-        add("header:" + group.id, 28) { header(group, order: order) }
+        add("header:" + group.id, 28, unit: group.id, flow: ranked ? .span : .piece) {
+          header(group, order: order)
+        }
         if group.open {
           let duplicates = Dictionary(
             grouping: group.rows.filter { $0.ports.isEmpty },
@@ -1021,7 +1032,8 @@ private struct WorkList: View {
             let pid = duplicates[RowCopy.label(for: w, store: store)] != nil
             lines.append(
               TableLine(
-                id: "row:\(w.id)", height: WorkRowView.height, section: group.id,
+                id: "row:\(w.id)", height: WorkRowView.height, section: group.id, unit: group.id,
+                flow: ranked ? .ranked : .piece,
                 content: .work(w, reason: reasons[w.id], showPID: pid)))
           }
         }
@@ -1029,7 +1041,7 @@ private struct WorkList: View {
     }
     return WorkTable(
       store: store, lines: lines, bottomInset: bottomInset, scrollRequest: store.scrollRequest,
-      focus: store.inspecting == nil ? store.selected.map { "row:\($0)" } : nil,
+      focus: store.inspecting == nil ? store.selected.map { "row:\($0)" } : nil, single: single,
       entered: entered, dropped: dropped
     )
     // A drag that ends outside any section, or outside the panel, still puts the section down.

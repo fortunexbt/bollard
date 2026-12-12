@@ -57,6 +57,7 @@
       try launchChecks()
       try conversationChecks()
       try zoomChecks()
+      try columnChecks()
       try check(
         NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] }.contains {
           $0.keyEquivalent == "w"
@@ -355,6 +356,56 @@
 
     /// ⌘= ⌘− ⌘0 step the panel's size, and a scaled panel still lays out and takes clicks where
     /// it draws, including the AppKit search field inside it.
+    private static func columnChecks() throws {
+      try check(
+        ListFlow.columns(room: 731, current: nil) == 1
+          && ListFlow.columns(room: 732, current: nil) == 2
+          && ListFlow.columns(room: 1104, current: nil) == 3, "columns of at least 360 points")
+      try check(
+        ListFlow.columns(room: 747, current: 1) == 1 && ListFlow.columns(room: 748, current: 1) == 2
+          && ListFlow.columns(room: 717, current: 2) == 2
+          && ListFlow.columns(room: 715, current: 2) == 1,
+        "a count holds 16 points past its threshold")
+      try check(
+        ListFlow.split([100, 100, 100, 100], into: 2) == [0..<2, 2..<4]
+          && ListFlow.split([100, 100, 100], into: 2) == [0..<2, 2..<3]
+          && ListFlow.split([30, 10, 10, 10, 30, 10], into: 3) == [0..<2, 2..<4, 4..<6],
+        "even contiguous columns, ties to the leading ones")
+      func line(_ id: String, _ height: Double, unit: String? = nil, flow: TableLine.Flow = .piece)
+        -> TableLine
+      {
+        TableLine(
+          id: id, height: height, unit: unit, flow: flow, content: .view { AnyView(EmptyView()) })
+      }
+      let sections = [
+        line("a", 28, unit: "A"), line("a1", 47, unit: "A"), line("a2", 47, unit: "A"),
+        line("b", 28, unit: "B"), line("b1", 47, unit: "B"), line("c", 28, unit: "C"),
+        line("c1", 47, unit: "C"),
+      ]
+      let flowed = ListFlow.place(sections, columns: 2, width: 800, inset: 9, gap: 1) { i, _ in
+        sections[i].height ?? 0
+      }
+      let column = Dictionary(flowed.placed.map { ($0.key, $0.column) }, uniquingKeysWith: { $1 })
+      try check(
+        column["a"] == 0 && column["a1"] == 0 && column["a2"] == 0 && column["b"] == 1
+          && column["b1"] == 1 && column["c"] == 1 && column["c1"] == 1,
+        "a section's header and rows keep to one column, in order")
+      let ranking =
+        [line("head", 25, flow: .echo), line("span", 28, flow: .span)]
+        + (0..<5).map { line("r\($0)", 40, flow: .ranked) }
+      let ranked = ListFlow.place(ranking, columns: 3, width: 1200, inset: 9, gap: 1) { i, _ in
+        ranking[i].height ?? 0
+      }
+      let at = Dictionary(ranked.placed.map { ($0.key, $0) }, uniquingKeysWith: { $1 })
+      try check(
+        ["head", "head#1", "head#2"].allSatisfy { at[$0] != nil } && at["span"]?.column == -1
+          && at["span"]?.frame.width == 1182 && at["r0"]?.column == 0 && at["r1"]?.column == 0
+          && at["r2"]?.column == 1 && at["r4"]?.column == 2
+          && at["r1"]!.frame.minY > at["r0"]!.frame.minY,
+        "a ranking runs down each column under its repeated header")
+      print("Column checks passed: thresholds, hysteresis, even splits, sections and rankings")
+    }
+
     private static func zoomChecks() throws {
       let zoom = PanelZoom()
       func press(_ key: String, _ flags: NSEvent.ModifierFlags = .command) -> Bool {

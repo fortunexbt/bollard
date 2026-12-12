@@ -5,13 +5,17 @@ struct Trace: View {
   let values: [Double]
   let color: Color
   var floor: Double = 1
+  /// Points per sample. Set, a wider graph reaches further back instead of stretching the same
+  /// samples; unset, the samples fill the width.
+  var step: Double?
 
   var body: some View {
     Canvas { context, size in
+      let right = size.width - 3
+      let values = step.map { Array(self.values.suffix(Int((right - 1) / $0) + 1)) } ?? self.values
       guard let last = values.last else { return }
       let top = max(floor, values.max() ?? 0)
-      let right = size.width - 3
-      let spacing = (right - 1) / Double(max(1, values.count - 1))
+      let spacing = step ?? (right - 1) / Double(max(1, values.count - 1))
       func point(_ i: Int, _ value: Double) -> CGPoint {
         CGPoint(
           x: right - Double(values.count - 1 - i) * spacing,
@@ -113,7 +117,7 @@ struct Vitals: View {
           }
         }.font(.system(size: 11, weight: .medium))
         display().lineLimit(1).minimumScaleFactor(0.78)
-        Trace(values: values, color: tint, floor: floor).frame(height: 22)
+        Trace(values: values, color: tint, floor: floor, step: 2.5).frame(height: 22)
       }
       .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
       .background(selected ? tint.opacity(0.14) : Color.clear, in: .rect(cornerRadius: 13))

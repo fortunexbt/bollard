@@ -76,9 +76,11 @@ enum WorkloadSort: String, CaseIterable {
   /// The sampler keeps running while nothing shows it, so opening the panel finds full graphs.
   /// Those samples wait here instead of invalidating views no one can see.
   @ObservationIgnored private var unpublished: [SystemSample] = []
+  /// Half an hour at one sample every 2 seconds: enough for the widest panel's graphs.
+  private static let kept = 900
   func record(_ sample: SystemSample, publish: Bool = true) {
     unpublished.append(sample)
-    if unpublished.count > 45 { unpublished.removeFirst(unpublished.count - 45) }
+    if unpublished.count > Self.kept { unpublished.removeFirst(unpublished.count - Self.kept) }
     if publish { publishSamples() }
   }
   func publishSamples() {

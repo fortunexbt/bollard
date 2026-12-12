@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A wide panel lays its lists out in columns: two from about 750 points wide, three from about 1120. This covers jobs, processes and previews. Sections stay whole and in order, and CPU and memory rankings read down each column. A row that keeps its column glides to its new width. A row that changes column fades, then comes into focus in its new place once the way is clear, so no row passes over another. With the inspector open beside the list, it stays one column.
+- Widening the panel shows more history in the CPU, memory and network graphs, instead of stretching the same minute and a half. They keep up to half an hour.
+
 ## 4.2.1 — 2026-12-13
 
 - Resizing the panel redraws its rows in step with the edge, so ports, stop buttons and sizes no longer smear or stretch as it widens.
