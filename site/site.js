@@ -38,6 +38,7 @@ if (views.includes(params.get("view"))) {
   if (!location.hash) select("#demo").scrollIntoView({ block: "center" });
 }
 sync();
+reveal(panelRoot.closest(".bp-slot"), "drop");
 
 appearance.addEventListener("click", () => {
   panel.set({ light: !panel.state.light });
@@ -100,3 +101,60 @@ const mounts = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: "600px 0px" });
 all(".bp-mount").forEach((root) => mounts.observe(root));
+
+// Panels below the hero rise in once most of them is on screen. They are already built by then.
+const arrivals = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    arrivals.unobserve(target);
+    reveal(target, "rise");
+  }
+}, { threshold: .35 });
+all(".bp-mount").forEach((root) => arrivals.observe(root.closest(".bp-slot")));
+
+// The hero panel drops open like a menu from the menu bar; the stories rise into place.
+// Either way the rows then settle in from the top, the way the app fills its list.
+// The slot moves and the material, the panel's ::before, condenses in: its blur and tint grow from
+// nothing as it unrolls. Opacity on the material or on any ancestor of a blur (a clip on an
+// ancestor too) drops the blur in Safari and Chrome, so the glass would show as a flat tint and
+// snap in on the last frame. The content arrives row by row, and the few loose pieces outside the
+// list fade on their own.
+function reveal(slot, style) {
+  slot.classList.add("revealed");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !slot.animate) return;
+  const panel = slot.querySelector(".bp");
+  const ease = "cubic-bezier(.16,1,.3,1)";
+  const drop = style === "drop";
+  const lead = drop ? 120 : 0;
+  const timing = { duration: drop ? 900 : 1000, delay: lead, easing: ease, fill: "backwards" };
+  slot.animate(drop
+    ? [{ translate: "0 -10px", scale: ".985" }, { translate: "0 0", scale: "1" }]
+    : [{ translate: "0 28px", scale: ".955" }, { translate: "0 0", scale: "1" }], timing);
+  const clear = { backdropFilter: "blur(0px) saturate(1)", webkitBackdropFilter: "blur(0px) saturate(1)", backgroundColor: "transparent", boxShadow: "inset 0 0 0 .5px transparent" };
+  panel.animate(drop
+    ? [{ ...clear, clipPath: "inset(0 0 88% 0 round 24px)" }, { clipPath: "inset(0 round 24px)" }]
+    : [clear, {}], { ...timing, duration: drop ? 900 : 700, pseudoElement: "::before" });
+  panel.animate([{ boxShadow: "none" }, {}], { ...timing, duration: 700 });
+  const shown = panel.querySelector(".bp-cover:not([hidden])") || panel.querySelector(".bp-main");
+  for (const loose of panel.children) {
+    if (loose !== shown) loose.animate([{ opacity: 0 }, {}], { ...timing, duration: 500 });
+  }
+  rows(shown).forEach((row, i) => row.animate(
+    [{ opacity: 0, translate: "0 8px", filter: "blur(3px)" }, { opacity: 1, translate: "0 0", filter: "blur(0)" }],
+    { duration: 560, delay: lead + 200 + Math.min(i, 14) * 38, easing: ease, fill: "backwards" },
+  ));
+}
+
+// The visible pieces of a page, top to bottom: headers and footers whole, long lists row by row.
+function rows(shown) {
+  const out = [];
+  const walk = (el) => {
+    for (const child of el.children) {
+      if (!child.offsetHeight || child.offsetTop > 658) continue;
+      if (child.offsetHeight > 96 && child.childElementCount && !child.matches("button")) walk(child);
+      else out.push(child);
+    }
+  };
+  walk(shown);
+  return out;
+}

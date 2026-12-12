@@ -261,6 +261,11 @@ footer nav a { font-size: 14px }
   .secondary { background: transparent; box-shadow: none; min-height: 36px }
   .fineprint { font-size: 10.5px }
 }
+/* Live panels wait for site.js to reveal them; without script there is no panel to show.
+   Hidden on the panel, not the slot, which moves while it reveals (see reveal in site.js). */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .bp-slot:not(.revealed) > .bp { opacity: 0 }
+}
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto }
   *, *::before, *::after { transition: none !important; animation: none !important }
