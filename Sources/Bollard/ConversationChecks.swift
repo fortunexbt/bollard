@@ -278,5 +278,26 @@
     store.search = ""
     try check(
       store.visibleConversations.isEmpty, "unattributed busy helpers stay with the host", #line)
+
+    let claude = Proc(pid: 912004, parent: 1, path: "/opt/tools/claude", args: ["claude"])
+    var writer = Workload(
+      root: claude, members: [claude], excluded: [],
+      kind: Kind(name: "Claude Code", icon: "sparkles"), name: "Atlas", listeners: [],
+      provenance: "Terminal", origin: "Terminal", orphan: false, section: .agents,
+      cautions: [], blocked: nil, launchdLabel: nil)
+    let session = DemoSamples.session(id: UUID(), name: "Atlas", date: Date())
+    writer.session = session
+    store.claudeLinks = [session.id: ClaudeDesktopLink(id: "local_atlas-1", title: "Atlas")!]
+    try check(
+      store.claudeLink(for: writer)?.url?.absoluteString
+        == "claude://code/continue?session=local_atlas-1"
+        && session.statusLabel == "Working",
+      "a Claude Code session opens in the Claude desktop app", #line)
+    server.session = session
+    try check(
+      store.claudeLink(for: server) == nil, "only the agent itself offers Open in Claude", #line)
+    writer.session = DemoSamples.session(id: UUID(), name: "Atlas", date: Date())
+    try check(
+      store.claudeLink(for: writer) == nil, "an unknown session has no desktop link", #line)
   }
 #endif

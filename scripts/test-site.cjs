@@ -85,10 +85,32 @@ async function inspect(browser, width, height) {
     assert.equal(await view(), "detail");
     await click("#live-panel .bp-back");
     assert.equal(await view(), "activity");
+    // A Claude Code session opens in Claude, closed again from the window's own close button.
+    await click("#live-panel .bp-row[data-row=claude] .bp-rowmain");
+    await click("#live-panel [data-action=claude]");
+    await el("dialog.pv .ax-claude").waitFor();
+    assert.match(await el("dialog.pv .cl-head").innerText(), /Organize the component library/);
+    await click("dialog.pv .ax-lights .close");
+    await el("dialog.pv").waitFor({ state: "hidden" });
+    await click("#live-panel .bp-back");
+    assert.equal(await view(), "activity");
     await tab("sessions");
     await click("#live-panel .bp-trow[data-row=gallery] .bp-rowmain");
     assert.equal(await view(), "conversation");
+    // Open in Codex brings the thread forward in Codex's own window, and Esc returns to the panel.
+    await click("#live-panel .bp-dfoot [data-action=codex]");
+    await el("dialog.pv .ax-codex").waitFor();
+    assert.match(await el("dialog.pv .cx-head").innerText(), /Build the photo gallery/);
+    assert.ok(await page.evaluate(() => { const r = document.querySelector("dialog.pv .pv-window").getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }));
     await page.keyboard.press("Escape");
+    await el("dialog.pv").waitFor({ state: "hidden" });
+    // With a mouse, focus returns to Open in Codex even though the panel redrew it while Codex was open.
+    // A touch screen leaves focus alone, so the finger goes back instead.
+    if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) await click("#live-panel .bp-back");
+    else {
+      await page.waitForFunction(() => document.activeElement?.matches("#live-panel .bp-dfoot [data-action=codex]"), null, { timeout: 2000 });
+      await page.keyboard.press("Escape");
+    }
     assert.equal(await view(), "sessions");
     await tab("review");
     await click("#live-panel [data-action=auto-clean]");

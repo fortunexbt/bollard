@@ -1,0 +1,136 @@
+/* Codex and Claude, as Open in Codex and Open in Claude bring them forward. Geometry and colors are
+   measured from each app's dark window on a Mac: Codex at 1512 × 949 points, Claude at 1512 × 894 at
+   its default zoom. The window is drawn at that size and scaled to fit, like a screenshot. */
+.pv.app .pv-toolbar, .pv.app .pv-gallery, .pv.app .pv-stage { display: none !important }
+.pv.app .pv-window { background: transparent; width: calc(var(--aw) * 1px); height: calc(var(--ah) * 1px); margin: 0 0 56px; border-radius: 16px }
+@media (max-width: 700px) and (min-height: 501px) { .pv.app .pv-window { margin: 0 } }
+@media (max-height: 500px) { .pv.app .pv-window { margin: 0; border-radius: 12px } }
+.pv-app { display: none; position: absolute; inset: 0; overflow: hidden }
+.pv.app .pv-app { display: block }
+.ax {
+  position: absolute; left: 0; top: 0; width: calc(var(--w) * 1px); height: calc(var(--h) * 1px); transform: scale(var(--k, 1)); transform-origin: 0 0;
+  display: flex; overflow: hidden; text-align: left; letter-spacing: 0; cursor: default; user-select: none; -webkit-user-select: none;
+  font: 14px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+}
+.ax .grow { flex: 1 }
+/* The page styles its own header and nav; these are the apps'. */
+.ax :where(nav, header, main, aside) { display: block; margin: 0; gap: 0; height: auto; padding: 0; border: 0; background: none; position: static; font: inherit; color: inherit }
+.ax-i { flex: none; display: block }
+/* Pinned to the window's corner, as macOS draws them, whether or not the sidebar shows. */
+.ax-lights { position: absolute; z-index: 2; display: flex; gap: 9px }
+.ax-codex > .ax-lights { left: 16px; top: 16px }
+.ax-claude > .ax-lights { left: 9px; top: 14px }
+.ax-lights > * { width: 14px; height: 14px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / 25%) }
+.ax-lights .close { display: grid !important; place-items: center; cursor: pointer !important }
+.ax-lights i:nth-child(2) { background: #febc2e } .ax-lights i:nth-child(3) { background: #28c840 }
+.ax-lights .close::after { content: "×"; font: 700 12px/1 system-ui; color: rgb(80 0 0 / 70%); opacity: 0; transform: translateY(-.5px) }
+.ax-lights:hover .close::after, .ax-lights .close:focus-visible::after { opacity: 1 }
+.ax p, .ax ul, .ax h4 { margin: 0 }
+.ax code { font: 13px/1 ui-monospace, "SF Mono", Menlo, monospace }
+
+/* MARK: Codex */
+.ax-codex { background: #2b2a2a; color: #e8dcb7 }
+.cx-side { flex: none; width: 240px; display: flex; flex-direction: column; color: #c3b99a; padding: 0 0 0 7px }
+.cx-bar { height: 46px; display: flex; align-items: center; gap: 0; padding: 0 9px 0 82px; color: #9d9580 }
+.cx-tool { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px }
+.cx-tool.off { opacity: .45 }
+.cx-brand { height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 9px; color: #c3b99a }
+.cx-brand b { font-size: 21px; font-weight: 600; letter-spacing: -.2px; color: #c3b99a }
+.cx-brand .ax-i:nth-of-type(2) { margin-right: 18px }
+.ax .cx-nav { padding: 6px 0 15px }
+.cx-row { height: 31px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 10px; margin-right: 7px; border-radius: 8px; font-size: 14px; white-space: nowrap }
+.cx-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.cx-row.in { padding-left: 34px }
+.cx-row.on { background: #383734; color: #e8dcb7 }
+.cx-live { width: 7px; height: 7px; border-radius: 50%; background: #5a929a; flex: none }
+.cx-side h4 { height: 34px; display: flex; align-items: center; padding: 0 10px; margin-top: 8px; font-size: 14px; font-weight: 400; color: #847e6c }
+.cx-me { height: 50px; display: flex; align-items: center; gap: 9px; padding: 0 12px 4px 7px; color: #c3b99a; font-size: 14px }
+.cx-avatar { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #3f8a52; color: #e9f3e6; font-size: 10px; font-weight: 600 }
+.cx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #282828; border-left: 1px solid #363533; border-top-left-radius: 12px; position: relative }
+.cx-head { flex: none; height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 15px; border-bottom: 1px solid #363533; color: #e8dcb7 }
+.cx-head b { font-size: 14px; font-weight: 500 }
+.cx-head .ax-i:first-of-type { color: #a39b85 }
+.cx-head .cx-tool { color: #c3b99a }
+.cx-thread { flex: 1; min-height: 0; overflow: hidden; display: flex; justify-content: center; padding: 22px 24px 0 }
+.cx-col { width: 734px; max-width: 100%; display: flex; flex-direction: column; font-size: 14px; line-height: 22.5px }
+.cx-you { align-self: flex-end; max-width: 470px; padding: 11px 16px; margin: 6px 0 30px; border-radius: 20px; background: #32312f; color: #e8dcb7 }
+.cx-worked { display: flex; align-items: center; gap: 2px; color: #827c6b; margin-bottom: 14px }
+.cx-reply { display: flex; flex-direction: column; gap: 9px }
+.cx-reply ul { padding-left: 26px; margin: 0 }
+.cx-reply li { padding-left: 4px }
+.cx-reply li::marker { color: #e8dcb7 }
+.cx-reply b { font-weight: 600 }
+.cx-reply code { padding: 2px 5px; border-radius: 5px; background: #353431; font-size: 12.5px }
+.cx-acts { display: flex; gap: 16px; margin: 14px 0 34px 2px; color: #9d9580 }
+.cx-working span {
+  background: linear-gradient(90deg, #827c6b 0 40%, #e8dcb7 50%, #827c6b 60% 100%) 0 0 / 300% 100% text; -webkit-background-clip: text; color: transparent;
+  animation: cx-shimmer 2.2s linear infinite;
+}
+@keyframes cx-shimmer { from { background-position: 100% 0 } to { background-position: 0 0 } }
+.cx-composer { flex: none; align-self: center; width: 734px; max-width: calc(100% - 48px); margin: 0 0 14px; border-radius: 20px; background: #3d3b37; box-shadow: inset 0 0 0 1px #4a4843 }
+.cx-input { padding: 15px 18px 8px; font-size: 14px; line-height: 20px; color: #666256 }
+.cx-controls { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 9px 4px 14px; color: #e8dcb7 }
+.cx-access { color: #e1b08c; font-size: 14px }
+.cx-model { font-size: 14px; margin: 0 8px 0 2px } .cx-model span { color: #8f887a }
+.cx-send { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #928b77; color: #2f2d2a }
+.cx-send.stop { background: #e8dcb7 }
+.cx-spin, .cl-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 14%); border-top-color: #b7ae97; animation: pv-spin .9s linear infinite; flex: none }
+
+/* MARK: Claude */
+.ax-claude { background: #262628; color: #efefef }
+.cl-side { flex: none; width: 282px; display: flex; flex-direction: column; border-right: 1px solid #333335; padding: 0 8px; color: #efefef }
+.cl-bar { height: 42px; display: flex; align-items: center; margin: 0 -8px; padding: 0 10px 0 80px; color: #bdbdbf }
+.cl-tool { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 6px }
+.cl-tool.off { opacity: .4 }
+.cl-seg { display: flex; margin-left: 12px; padding: 2px; border-radius: 9px; background: #303032 }
+.cl-seg span { display: grid; place-items: center; width: 31px; height: 27px; border-radius: 7px; color: #bdbdbf }
+.cl-seg .on { background: #4a4a4d; color: #f2f2f2 }
+.ax .cl-nav { padding: 12px 0 22px }
+.cl-row { height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 9px; border-radius: 8px; font-size: 14px; white-space: nowrap }
+.cl-nav .cl-row { padding-left: 16px; gap: 12px; color: #e6e6e7 }
+.cl-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.cl-nav .cl-row .t { flex: none }
+.cl-row.on { background: #464648; color: #f2f2f2 }
+.cl-more { color: #c8c8ca }
+.cl-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0b43c; margin-right: 6px; flex: none }
+.cl-beta { margin-left: -2px; padding: 1px 6px; border-radius: 6px; background: #3a3a3c; color: #b4b4b6; font-size: 11.5px }
+.cl-side h4 { height: 34px; display: flex; align-items: center; gap: 4px; padding: 6px 9px 0; font-size: 13px; font-weight: 400; color: #a1a1a2 }
+.cl-me { margin: 0 -8px; height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 22px 0 16px; font-size: 14px; color: #e6e6e7 }
+.cl-me .dim { color: #a1a1a2 }
+.cl-avatar { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #3f8a52; color: #e9f3e6; font-size: 11px; font-weight: 600 }
+.cl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #191919 }
+.cl-head { flex: none; height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; border-bottom: 1px solid #2c2c2e; font-size: 14px; color: #efefef }
+.cl-head > .ax-i { color: #bdbdbf }
+.cl-head .cl-tool { color: #bdbdbf }
+.cl-thread { flex: 1; min-height: 0; overflow: hidden; display: flex; justify-content: center; padding: 24px 24px 0 }
+.cl-col { width: 696px; max-width: 100%; font-size: 15px; line-height: 23px; display: flex; flex-direction: column; gap: 14px }
+.cl-col b { font-weight: 600 }
+.cl-col code { padding: 1px 5px; border-radius: 5px; background: #2a2a2b; font-size: 13.5px }
+.cl-you { align-self: flex-end; max-width: 520px; margin-bottom: 10px; padding: 10px 16px; border-radius: 16px; background: #2f2f30; color: #efefef }
+.cl-ran { display: flex; align-items: center; gap: 4px; color: #9c9c9c }
+.cl-col ul { padding-left: 40px; display: flex; flex-direction: column; gap: 6px }
+.cl-col li { padding-left: 6px }
+.cl-card { margin-top: 4px; border: 1px solid #2c2c2e; border-radius: 12px; padding: 6px 0 8px; font-size: 14px; line-height: 20px }
+.cl-card-h, .cl-card-f, .cl-file { display: flex; align-items: center; gap: 8px; padding: 6px 16px }
+.cl-card-h .dim { color: #a1a1a2 }
+.cl-file { padding-left: 16px; gap: 10px; color: #efefef }
+.cl-file .ax-i { color: #9c9c9c }
+.cl-card .add { color: #5cb85c } .cl-card .del { color: #e0807a }
+.cl-card-f { gap: 8px }
+.cl-composer { flex: none; align-self: center; width: 729px; max-width: calc(100% - 48px); margin-bottom: 8px; border-radius: 16px; background: #303030; box-shadow: inset 0 0 0 1px #3a3a3a }
+.cl-input { height: 58px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 14px; font-size: 15px; color: #f0f0f0 }
+.cl-input .ax-i { color: #d4d4d6 }
+.cl-input .ax-i:nth-last-child(-n+3) { margin-left: 6px }
+.cl-status { flex: none; align-self: center; width: 729px; max-width: calc(100% - 48px); display: flex; justify-content: flex-end; align-items: center; gap: 22px; height: 30px; margin-bottom: 8px; padding-right: 6px; font-size: 13px; color: #efefef }
+.cl-status .dim { color: #a1a1a2 }
+.cl-spin { border-top-color: #3b82f6; border-color: rgb(59 130 246 / 25%); border-top-color: #3b82f6 }
+
+/* A narrow window folds both apps' sidebars away, as they do themselves. */
+.ax.narrow .cx-side, .ax.narrow .cl-side { display: none }
+.ax.narrow .cx-main { border: 0; border-radius: 0 }
+.ax.narrow .cx-head, .ax.narrow .cl-head { padding-left: 86px }
+@media (prefers-reduced-motion: reduce) { .cx-working span, .cx-spin, .cl-spin { animation: none } }
+/* A short window clips the sidebar's list, as scrolling would; the account row stays at the bottom. */
+.ax-list { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column }
+.ax-list > *, .ax :where(.cx-nav, .cl-nav) > * { flex-shrink: 0 }
+.cx-me, .cl-me { flex: none }

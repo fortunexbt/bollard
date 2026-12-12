@@ -7,6 +7,7 @@ func workspaceChecks() throws {
   try mixedSiteChecks()
   try captureChecks()
   try agentChecks()
+  try claudeDesktopChecks()
   try codexChecks()
   try t3Checks()
   try simulatorChecks()

@@ -114,6 +114,10 @@
         helpers: writerTools)
       claude.session = DemoSamples.session(
         id: id(6), name: "Organize the component library", date: now)
+      store.claudeLinks = [
+        id(6): ClaudeDesktopLink(
+          id: "local_" + id(6).uuidString.lowercased(), title: "Organize the component library")!
+      ]
 
       let gallery = job(
         process(

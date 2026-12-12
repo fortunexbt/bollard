@@ -52,6 +52,8 @@ Click a site or press Return for WebKit. Each window uses nonpersistent browser 
 
 A helper group is one direct child and its descendants. Attribution requires an unambiguous thread ID. A directory match alone is insufficient. Shared helpers stay under the host. A Claude Code session record is accepted only when the PID and start time agree. A completed turn, a failed turn and an archive flag describe conversation state. None establishes that an operating-system process has exited.
 
+A Claude Code session that the Claude desktop app also shows gets **Open in Claude** in its inspector and ⋯ menu. Bollard reads `local_*.json` records in `~/Library/Application Support/Claude/claude-code-sessions/` for the desktop session ID, title and archive flag, and matches the CLI session ID or the last assistant session ID after a resume. Records over 4 MiB, archived sessions and IDs that are not `local_` plus up to 64 letters, digits or hyphens are skipped. A record is decoded again only when its file changes. The button opens `claude://code/continue?session=<id>`.
+
 A completed conversation stays visible when a site is still live or a linked helper has sustained activity. A newly failed turn moves up until inspected. Bollard only flags a failure this way after observing a running turn on the same host or, if a host is unavailable, the same surviving tagged job. A search or status filter preserves the parent as context and focuses the matching thread. Use **Copy Codex Link** to return to the focused conversation later.
 
 ### T3 Code

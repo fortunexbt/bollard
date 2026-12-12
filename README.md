@@ -25,7 +25,7 @@ Try `bollard --version`, `bollard --list` or `bollard --json`.
 | --- | --- |
 | Activity · ⌘1 | Find a server by exact port, inspect a process tree, bring an app forward or click a graph to switch between workloads and read-only process metrics. |
 | Previews · ⌘2 | Open a local site in a separate WebKit window, switch to a 390-point viewport or jump to Safari. Follow new project screenshots, open links from agents or view a booted simulator. |
-| Sessions · ⌘3 | See Codex families, Claude Code sessions, T3-linked jobs, previews and helper groups. Unattributed helpers stay with their shared host. |
+| Sessions · ⌘3 | See Codex families, Claude Code sessions, T3-linked jobs, previews and helper groups. Open a Codex thread in Codex, or a Claude Code session in the Claude desktop app. Unattributed helpers stay with their shared host. |
 | Projects · ⌘4 | See jobs together by checkout or folder. Open the project or review eligible jobs together. |
 | Review · ⌘5 | Inspect duplicate commands, orphaned jobs, activity after a turn finishes and sustained CPU, memory or thread growth. Auto Clean shows a proposed list before sending anything. |
 

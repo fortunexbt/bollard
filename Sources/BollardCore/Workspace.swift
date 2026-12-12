@@ -462,7 +462,7 @@ extension Workload {
   }
 }
 
-private func sessionTitle(_ raw: String) -> String? {
+func sessionTitle(_ raw: String) -> String? {
   let name = String(raw.prefix(180)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
   return !name.isEmpty && name.rangeOfCharacter(from: .controlCharacters) == nil ? name : nil
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Open in Claude** reopens a Claude Code session in the Claude desktop app, from the session’s inspector or ⋯ menu. Bollard matches the session against the desktop app’s local session records and reads only their IDs, title and archive flag.
+
 ## 4.1.0 — 2026-12-12
 
 - Previews no longer needs an agent to share anything. A local site opens at the page a Claude Code or Codex agent last visited, through a browser tool or a headless script. **From agents** shows the images an agent sent or linked, and its newest screenshot, with earlier checks hidden. Screenshots that only exist inside a transcript are copied to a private cache for a day. Bollard reads tool calls, commands, code and image links, never other message text.
