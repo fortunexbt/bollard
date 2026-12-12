@@ -341,6 +341,7 @@ private struct PageBar: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @State private var hovered: Page?
+  @State private var pressed: Page?
   private func symbol(_ page: Page) -> String {
     switch page {
     case .activity: "waveform.path.ecg"
@@ -350,52 +351,67 @@ private struct PageBar: View {
     case .review: "checklist"
     }
   }
+  /// Selects on press rather than release, like a segmented control, so the page is already
+  /// drawing when the click ends. Pressing the current page again resets it to its top.
+  private func press(_ page: Page) {
+    if store.page == page {
+      store.search = ""
+      store.filter = nil
+      store.metric = nil
+      store.threadFilter = .all
+      store.resetSelection()
+      store.focusRequest += 1
+    } else {
+      store.page = page
+    }
+  }
+
   var body: some View {
     let count = store.reasons.count
     HStack(spacing: 2) {
       ForEach(Array(Page.allCases.enumerated()), id: \.element) { index, page in
         let selected = store.page == page
         let label = page == .review && count > 0 ? "Review \(count)" : page.rawValue
-        Button {
-          if selected {
-            store.search = ""
-            store.filter = nil
-            store.metric = nil
-            store.threadFilter = .all
-            store.resetSelection()
-            store.focusRequest += 1
-          } else {
-            store.page = page
-          }
-        } label: {
-          VStack(spacing: 3) {
-            Image(systemName: symbol(page)).font(.system(size: 15, weight: .medium))
-              .symbolVariant(selected ? .fill : .none).frame(height: 17)
-            Text(label).font(.system(size: 11, weight: selected ? .semibold : .medium))
-              .lineLimit(1).minimumScaleFactor(0.85)
-          }
-          .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.74))
-          .frame(maxWidth: .infinity).frame(height: 46).contentShape(.capsule)
-          .background {
-            if selected {
-              Capsule().fill(Color.primary.opacity(reduceTransparency ? 0.22 : 0.13))
-                .overlay { Capsule().strokeBorder(.primary.opacity(0.06)) }
-                .matchedGeometryEffect(id: "selection", in: navigation)
-            } else if hovered == page {
-              Capsule().fill(.fill.quaternary)
-            }
-          }
+        VStack(spacing: 3) {
+          Image(systemName: symbol(page)).font(.system(size: 15, weight: .medium))
+            .symbolVariant(selected ? .fill : .none).frame(height: 17)
+          Text(label).font(.system(size: 11, weight: selected ? .semibold : .medium))
+            .lineLimit(1).minimumScaleFactor(0.85)
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.74))
+        .frame(maxWidth: .infinity).frame(height: 46).contentShape(.capsule)
+        .background {
+          if hovered == page && !selected { Capsule().fill(.fill.quaternary) }
+        }
+        .matchedGeometryEffect(id: page, in: navigation)
+        .gesture(
+          DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+              guard pressed == nil else { return }
+              pressed = page
+              press(page)
+            }
+            .onEnded { _ in pressed = nil }
+        )
         .onHover { inside in
           if inside { hovered = page } else if hovered == page { hovered = nil }
         }
-        .accessibilityLabel(label).accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { press(page) }
         .help("\(page.rawValue) · ⌘\(index + 1)")
       }
-    }.animation(reduceMotion ? nil : .snappy(duration: 0.23, extraBounce: 0), value: store.page)
-      .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
-      .overlay(alignment: .top) { Divider().opacity(0.48).padding(.horizontal, 16) }
+    }
+    // One capsule follows the selected tab, so nothing crossfades: only its position animates.
+    .background {
+      Capsule().fill(Color.primary.opacity(reduceTransparency ? 0.22 : 0.13))
+        .overlay { Capsule().strokeBorder(.primary.opacity(0.06)) }
+        .matchedGeometryEffect(id: store.page, in: navigation, isSource: false)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2, extraBounce: 0), value: store.page)
+    }
+    .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
+    .overlay(alignment: .top) { Divider().opacity(0.48).padding(.horizontal, 16) }
   }
 }
 
