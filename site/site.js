@@ -93,13 +93,7 @@ const mounts = new IntersectionObserver((entries) => {
     const story = new window.BollardPanel(target);
     if (light) story.set({ light: true });
     story.setPage(page);
-    if (thread) {
-      // Opening a thread focuses its Back button for keyboard users; a section mounting as you scroll must not.
-      const focused = document.activeElement;
-      story.openThread(thread);
-      if (focused && focused !== document.body) focused.focus({ preventScroll: true });
-      else document.activeElement?.blur();
-    }
+    if (thread) story.openThread(thread);
     story.addEventListener("open", (event) => viewer.open(event.detail, target.closest(".bp-host")));
   }
 }, { rootMargin: "600px 0px" });
