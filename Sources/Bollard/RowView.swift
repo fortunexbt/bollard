@@ -8,7 +8,7 @@ import SwiftUI
 /// a handful of string draws when its data changes and nothing at all while it scrolls. Controls
 /// that only some rows show, such as the confirm button and the review checkbox, are made on
 /// demand. The context menu is the same SwiftUI menu the inspector uses.
-final class WorkRowView: NSView {
+final class WorkRowView: NSView, NSViewToolTipOwner {
   private weak var store: Store?
   private var w: Workload?
   private var reason: String?
@@ -31,6 +31,20 @@ final class WorkRowView: NSView {
   private var lock: String?
   private var trailing = Trailing.metrics("", "", false)
   private var stoppable = false
+  /// Everything layout and drawing read, as of the last redraw. A scan that changes none of it,
+  /// the usual case for most rows, costs no layout and no redraw.
+  private var drawn: Drawn?
+  private struct Drawn: Equatable {
+    var heading: String, subtitle: String, info: String
+    var branch: String?, lock: String?, button: String?
+    var warning: Bool, pinned: Bool, selected: Bool, reviewing: Bool, hovering: Bool
+    var showPID: Bool, checkbox: Bool, spinner: Bool
+    var pid: Int32
+    var tile: String
+    var ports: [String]
+    var morePorts: Int
+    var trailing: Trailing
+  }
 
   private struct Chip {
     let port: Int
@@ -39,7 +53,7 @@ final class WorkRowView: NSView {
     let help: String
     var rect = NSRect.zero
   }
-  private enum Trailing {
+  private enum Trailing: Equatable {
     case metrics(String, String, Bool)
     case stop
     case control
@@ -226,6 +240,15 @@ final class WorkRowView: NSView {
     setAccessibilityHelp("Show details")
     setAccessibilitySelected(selected)
     accessibilityActions()
+    let next = Drawn(
+      heading: heading, subtitle: subtitle, info: info, branch: branch, lock: lock,
+      button: control?.0, warning: warning, pinned: pinned, selected: selected,
+      reviewing: reviewing, hovering: hovering, showPID: showPID, checkbox: checkbox != nil,
+      spinner: spinner != nil, pid: w.root.pid, tile: TileImages.key(for: w),
+      ports: ports.map { "\($0.port) \($0.browser) \($0.exposed) \($0.help)" },
+      morePorts: morePorts, trailing: trailing)
+    guard next != drawn else { return }
+    drawn = next
     needsLayout = true
     needsDisplay = true
   }
@@ -295,23 +318,32 @@ final class WorkRowView: NSView {
     updateToolTips()
   }
 
+  /// The tips are worked out when shown, so a row that skips a redraw still tells current figures.
   private func updateToolTips() {
     removeAllToolTips()
-    for chip in ports { addToolTip(chip.rect, owner: chip.help as NSString, userData: nil) }
-    if let lock { addToolTip(lockRect, owner: lock as NSString, userData: nil) }
-    guard let w else { return }
+    for chip in ports { addToolTip(chip.rect, owner: self, userData: nil) }
+    if lock != nil { addToolTip(lockRect, owner: self, userData: nil) }
     switch trailing {
-    case .metrics:
-      addToolTip(
-        trailingRect,
-        owner: String(
-          format: "%.1f%% CPU · %@ · up %@", w.cpu, memoryText(w.memory), uptimeText(w.uptime))
-          as NSString, userData: nil)
-    case .stop:
-      addToolTip(
-        stopRect, owner: "\(w.actionTitle(.terminate)) · hold ⌥ to force quit" as NSString,
-        userData: nil)
+    case .metrics: addToolTip(trailingRect, owner: self, userData: nil)
+    case .stop: addToolTip(stopRect, owner: self, userData: nil)
     case .control: break
+    }
+  }
+
+  func view(
+    _ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
+    userData data: UnsafeMutableRawPointer?
+  ) -> String {
+    if let chip = ports.first(where: { $0.rect.contains(point) }) { return chip.help }
+    if let lock, lockRect.contains(point) { return lock }
+    guard let w else { return "" }
+    switch trailing {
+    case .metrics where trailingRect.contains(point):
+      return String(
+        format: "%.1f%% CPU · %@ · up %@", w.cpu, memoryText(w.memory), uptimeText(w.uptime))
+    case .stop where stopRect.contains(point):
+      return "\(w.actionTitle(.terminate)) · hold ⌥ to force quit"
+    default: return ""
     }
   }
   private var lockRect: NSRect {
@@ -585,11 +617,15 @@ private struct MorePorts: View {
   static let margin = 4.0
   private static let cache = NSCache<NSString, NSImage>()
 
-  static func image(for w: Workload, appearance: NSAppearance) -> NSImage? {
-    let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+  /// What a workload's tile depends on, apart from light or dark.
+  static func key(for w: Workload) -> String {
     let bundle =
       w.section == .apps ? w.root.outerBundle : w.section == .agents ? Tile.agentApp(w) : nil
-    let key = (bundle ?? "\(w.kind.icon)|\(Theme.tint(w))") + (dark ? "|dark" : "|light")
+    return bundle ?? "\(w.kind.icon)|\(Theme.tint(w))"
+  }
+  static func image(for w: Workload, appearance: NSAppearance) -> NSImage? {
+    let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    let key = key(for: w) + (dark ? "|dark" : "|light")
     if let hit = cache.object(forKey: key as NSString) { return hit }
     let renderer = ImageRenderer(
       content: Tile(w: w).padding(margin).environment(\.colorScheme, dark ? .dark : .light))
