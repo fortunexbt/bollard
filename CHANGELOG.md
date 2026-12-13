@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.2.4 — 2026-12-13
+
+- With the panel open, Bollard uses about a quarter of the CPU it did: 0.6–0.8% of a core once the panel has sat untouched for a minute, even on a heavily loaded Mac, and about 1% while you use it, down from 3.3%. The panel refreshes every two seconds just after it opens, every five while you use it, and every ten after a minute untouched. A click, key or scroll brings it up to date at once. The graphs keep every sample.
+- Rows whose figures haven't changed are no longer redrawn on each refresh, which matters most in a wide panel showing three columns.
+
 ## 4.2.3 — 2026-12-13
 
 - A wide panel lays its lists out in columns: two from about 750 points wide, three from about 1120. This covers jobs, processes and previews. Sections stay whole and in order, and CPU and memory rankings read down each column. A row that keeps its column glides to its new width. A row that changes column fades, then comes into focus in its new place once the way is clear, so no row passes over another. With the inspector open beside the list, it stays one column.
