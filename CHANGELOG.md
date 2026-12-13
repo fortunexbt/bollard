@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.2.5 — 2026-12-13
+
+- Resizing the panel slides each row's figures and ports along with the edge instead of redrawing the row, and rows are redrawn only when what they show changes. With the panel open this uses a little less CPU and about 7 MB less memory.
+- Rows fade softly as they reach the docked tab bar, and come in under the floating dock once its glass is there, instead of passing behind a frosted lens.
+
 ## 4.2.4 — 2026-12-13
 
 - With the panel open, Bollard uses about a quarter of the CPU it did: 0.6–0.8% of a core once the panel has sat untouched for a minute, even on a heavily loaded Mac, and about 1% while you use it, down from 3.3%. The panel refreshes every two seconds just after it opens, every five while you use it, and every ten after a minute untouched. A click, key or scroll brings it up to date at once. The graphs keep every sample.

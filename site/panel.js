@@ -163,7 +163,6 @@ class Panel extends EventTarget {
         <div class="bp-scope"></div>
         <div class="bp-scroll" tabindex="-1"><div class="bp-content"></div></div>
         <div class="bp-foot"></div>
-        <div class="bp-veil" aria-hidden="true"></div>
         <span class="bp-glass" aria-hidden="true"></span>
         <nav class="bp-pagebar" aria-label="Bollard pages">
           <span class="bp-capsule" aria-hidden="true"></span>
@@ -603,7 +602,7 @@ class Panel extends EventTarget {
     } else d.raf = requestAnimationFrame((n) => this.step(n));
     this.morph(d.p);
   }
-  // Places the bar, its glass, the divider, the veil and the list's mask for a progress, as
+  // Places the bar, its glass, the divider and the list's mask for a progress, as
   // DockLayout and PageBar do: the tab row runs from the panel's span less 20 to the dock's 404, the
   // glass is that row outset by up to 6, and the bar grows from 64 to 68 tall.
   morph(p) {
@@ -618,14 +617,10 @@ class Panel extends EventTarget {
     bar.style.setProperty("--rule", (0.7 * Math.max(0, 1 - 5 * p) ** 2).toFixed(4));
     bar.style.setProperty("--rule-blur", `${3 * Math.min(1, 5 * p)}px`);
     // The glass gathers in once the tabs have begun to, and is whole before they arrive.
-    Object.assign(this.$(".bp-glass").style, { width: `${row + 2 * rim}px`, height: `${tall + 2 * rim}px`, bottom: `${lift - rim}px`, opacity: Math.min(1, Math.max(0, (p - 0.15) / 0.6)) });
-    // The rows coming into view beneath the dock are seen through a clear lens while it's in flight.
-    const veil = this.$(".bp-veil");
-    const lens = 0.8 * Math.sin(Math.PI * p);
-    veil.style.opacity = lens.toFixed(4);
-    veil.style.visibility = lens > 0.001 ? "visible" : "hidden";
-    // Docked, the strip under the bar hides the rows; as the dock lifts, they come into view.
-    this.scroll.style.setProperty("--dock", p.toFixed(4));
+    Object.assign(this.$(".bp-glass").style, { width: `${row + 2 * rim}px`, height: `${tall + 2 * rim}px`, bottom: `${lift - rim}px`, opacity: Math.min(1, Math.max(0, (p - 0.1) / 0.45)) });
+    // Rows fade as they reach the docked bar, and come in under the dock only once its glass is there.
+    const t = Math.min(1, Math.max(0, (p - 0.4) / 0.5));
+    this.scroll.style.setProperty("--dock", (t * t * (3 - 2 * t)).toFixed(4));
     this.scroll.classList.toggle("open", p > 0.9995);
     this.root.classList.toggle("floating", p >= 0.5);
     this.moveCapsule();
@@ -1601,7 +1596,7 @@ class Panel extends EventTarget {
     const servers = this.visibleJobs.filter((j) => j.lane === "Servers");
     const readouts = ["Servers", "Agent Sessions", "CPU", "Memory", "Network", "Load Average (1 min)"];
     this.openMenu([
-      { title: `Bollard 4.2.4 · ${processes.length} processes in 9 ms`, disabled: true },
+      { title: `Bollard 4.2.5 · ${processes.length} processes in 9 ms`, disabled: true },
       { title: "Refresh", key: "⌘R", run: () => { this.tick(); this.notice("Refreshed the sample workspace.") } },
       { title: "Copy a Free Port", run: () => this.copy("5174", "Copied available port 5174.") },
       ...(["activity", "projects"].includes(s.page) && !(s.metric && s.byProcess) ? ["-",
@@ -1631,7 +1626,7 @@ class Panel extends EventTarget {
       pref("login", "Launch at Login", (on) => on ? "Bollard opens when you log in to your Mac." : "Bollard won’t open at login."),
       pref("update", "Update Automatically", (on) => on ? "Bollard checks GitHub hourly and installs signed updates while it’s idle." : "Bollard won’t check for updates until you ask."),
       "-",
-      { title: "Check for Updates…", run: () => this.notice("Bollard 4.2.4 is the latest version.") },
+      { title: "Check for Updates…", run: () => this.notice("Bollard 4.2.5 is the latest version.") },
       { title: "Quit Bollard", key: "⌘Q", run: () => { this.resetSample(); this.notice("On your Mac, this quits Bollard. Here the sample starts over.") } },
     ], anchor);
   }

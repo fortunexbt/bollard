@@ -16,7 +16,7 @@
   transform-origin: 0 0; -webkit-tap-highlight-color: transparent;
 }
 /* The panel's material is its own layer: Chrome blurs nothing behind an element whose ancestor
-   also blurs, and the dock's glass, the veil and the menus all blur the list beneath them. */
+   also blurs, and the dock's glass and the menus blur the list beneath them. */
 .bp::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--bg); box-shadow: inset 0 0 0 .5px var(--rim);
   -webkit-backdrop-filter: blur(30px) saturate(1.7); backdrop-filter: blur(30px) saturate(1.7) }
 .bp[data-scheme=light] {
@@ -546,7 +546,7 @@ html[data-resizing=tr], html[data-resizing=bl] { cursor: nesw-resize }
    With a bar of its own at the foot (review, previews), the list stops above it instead. */
 @property --dock { syntax: "<number>"; inherits: false; initial-value: 0 }
 .bp-main:has(> .bp-foot:empty) .bp-content { padding-bottom: 80px }
-.bp-main:has(> .bp-foot:empty) .bp-scroll:not(.open) { -webkit-mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 64px, black 64px); mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 64px, black 64px) }
+.bp-main:has(> .bp-foot:empty) .bp-scroll:not(.open) { -webkit-mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 53px, black 76px); mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 53px, black 76px) }
 .bp-foot:not(:empty) { margin-bottom: 64px }
 /* The glass is the tab row's own rect, outset as it lifts (morph). */
 .bp-glass { position: absolute; z-index: 2; left: 50%; bottom: 10px; width: 0; height: 46px; translate: -50% 0; border-radius: 99px; pointer-events: none; opacity: 0;
@@ -554,12 +554,6 @@ html[data-resizing=tr], html[data-resizing=bl] { cursor: nesw-resize }
   box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 20%), inset 0 1px 0 rgb(255 255 255 / 12%), 0 1px 3px rgb(0 0 0 / 18%), 0 10px 28px rgb(0 0 0 / 26%) }
 .bp[data-scheme=light] .bp-glass { background: color-mix(in srgb, white 46%, transparent); box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 70%), 0 0 0 .5px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 8%), 0 10px 28px rgb(0 30 60 / 16%) }
 .bp.floating .bp-notice { bottom: 84px }
-/* A clear lens, not a tint: the rows come in blurred and brightened under a soft glare that
-   catches across the top, as if seen through the edge of the glass. */
-.bp-veil { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 112px; pointer-events: none; visibility: hidden; opacity: 0;
-  background: linear-gradient(180deg, transparent 20%, rgb(255 255 255 / 7%) 48%, rgb(255 255 255 / 2%) 62%, rgb(255 255 255 / 4%));
-  -webkit-backdrop-filter: blur(14px) saturate(1.05) brightness(1.08); backdrop-filter: blur(14px) saturate(1.05) brightness(1.08);
-  -webkit-mask: linear-gradient(transparent, black 70%); mask: linear-gradient(transparent, black 70%) }
 
 /* Wide, the list flows into columns (flow in panel.js): every piece is placed by translate. */
 .bp-content.flow { display: block }
