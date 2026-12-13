@@ -659,14 +659,26 @@ private struct Morphed: ViewModifier {
   }
 }
 
-/// Hides the rows under the docked bar and lets them in as the dock lifts, in step with the bar.
+/// Fades the rows out as they reach the docked bar, like a scroll edge under a toolbar, and lets
+/// them in under the dock as it lifts. The fade is soft at every stage of the morph, so a dock held
+/// mid-change never shows an edge across the list.
 private struct DockMask: View {
   let dock: DockMotion
 
   var body: some View {
+    // The rows come in only once the dock's glass is there to lie over them, so they never show
+    // through the tabs as faint text.
+    let t = min(1, max(0, (dock.progress - 0.4) / 0.5))
+    let floor = Color.black.opacity(t * t * (3 - 2 * t))
     VStack(spacing: 0) {
       Color.black
-      Color.black.opacity(dock.progress).frame(height: PageBar.height)
+      LinearGradient(
+        stops: [
+          .init(color: .black, location: 0), .init(color: floor, location: 0.3),
+          .init(color: floor, location: 1),
+        ], startPoint: .top, endPoint: .bottom
+      )
+      .frame(height: PageBar.floatingHeight)
     }
   }
 }
@@ -713,7 +725,8 @@ private struct PageBar: View {
   let dock: DockMotion
 
   nonisolated static let height: Double = 64
-  static let floatingHeight: Double = 72
+  /// Room under the lists for either bar: the docked bar and the fade above it, or the dock.
+  static let floatingHeight: Double = 76
   /// Five tabs at a comfortable width, the dock's own span.
   nonisolated static let dockSpan: Double = 404
 
@@ -852,7 +865,7 @@ private struct PageBar: View {
       }
       // The glass gathers in once the tabs have begun to, and is whole before they arrive.
       .modifier(
-        Morphed(progress: dock.progress, opacity: { min(1, max(0, ($0 - 0.15) / 0.6)) })
+        Morphed(progress: dock.progress, opacity: { min(1, max(0, ($0 - 0.1) / 0.45)) })
       )
       .allowsHitTesting(false)
       tabs(count)
@@ -865,32 +878,6 @@ private struct PageBar: View {
           Morphed(
             progress: dock.progress, opacity: { 0.48 * pow(max(0, 1 - $0 * 5), 2) },
             blur: { 3 * min(1, $0 * 5) }))
-    }
-    // While the dock is in flight, the rows coming into view beneath it are frosted, and clear as
-    // it settles, so they never appear all at once. A clear lens with a glare across it, not a
-    // tinted frost: regular material washed the rows with its own colour as they came in.
-    .background(alignment: .bottom) {
-      Rectangle().fill(.ultraThinMaterial)
-        .overlay {
-          LinearGradient(
-            stops: [
-              .init(color: .white.opacity(0), location: 0.2),
-              .init(color: .white.opacity(0.08), location: 0.48),
-              .init(color: .white.opacity(0.02), location: 0.62),
-              .init(color: .white.opacity(0.04), location: 1),
-            ], startPoint: .top, endPoint: .bottom
-          )
-          .blendMode(.plusLighter)
-        }
-        .mask {
-          LinearGradient(
-            stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.6)],
-            startPoint: .top, endPoint: .bottom)
-        }
-        .frame(height: Self.floatingHeight + 40)
-        .modifier(Morphed(progress: dock.progress, opacity: { 0.8 * sin(.pi * $0) }))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
     .modifier(DockFollower(store: store, dock: dock))
   }
@@ -997,7 +984,9 @@ private struct WorkList: View {
           .background(.orange.opacity(0.1), in: .rect(cornerRadius: 11)).contentShape(.rect)
         }.buttonStyle(.plain)
           .help(
-            "This group has the most threads ready to run. Inspect it without stopping anything."
+            store.resizing
+              ? ""
+              : "This group has the most threads ready to run. Inspect it without stopping anything."
           )
       }
     }
@@ -1150,7 +1139,7 @@ private struct WorkList: View {
     }
     .buttonStyle(.plain).accessibilityLabel("\(group.title), \(count)")
     .allowsHitTesting(store.metric == .network || (store.metric == nil && store.search.isEmpty))
-    .help(group.directory ?? group.title)
+    .help(store.resizing ? "" : group.directory ?? group.title)
     .modifier(
       SectionHandle(
         id: group.id, title: group.title, order: order, arrangeable: store.canArrange(group.id),
@@ -1206,7 +1195,7 @@ private struct RecentRow: View {
       Spacer()
       Button("Forget") { store.forget(server) }.buttonStyle(.plain).foregroundStyle(.secondary)
       Button("Launch") { store.launch(server) }.controlSize(.small)
-    }.padding(.horizontal, 10).frame(height: 46).help(server.command)
+    }.padding(.horizontal, 10).frame(height: 46).help(store.resizing ? "" : server.command)
   }
 }
 

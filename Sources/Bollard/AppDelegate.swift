@@ -248,6 +248,9 @@ final class MenuPanel: NSPanel {
   private var gliding: Bool { spring.isMoving }
   /// Set while an edge is dragged: the drag owns the frame until it ends.
   private var resizing = false
+  /// Held while an edge is dragged. The panel never activates the app, so without it a busy Mac
+  /// schedules the drag's frames like a background app's work.
+  private var resizeActivity: NSObjectProtocol?
   /// A pinned panel floats above ordinary windows on every Space. Docking it returns it under
   /// the status item and to closing on an outside click. Returns whether the mode changed.
   @discardableResult private func applyPin() -> Bool {
@@ -329,11 +332,16 @@ final class MenuPanel: NSPanel {
       self?.spring.stop()
       self?.resizing = true
       self?.store.resizing = true
+      self?.resizeActivity = ProcessInfo.processInfo.beginActivity(
+        options: .userInteractive, reason: "Resizing the panel")
     }
     panel.resizeEnded = { [weak self] in
       guard let self else { return }
       resizing = false
       store.resizing = false
+      resizeActivity.map(ProcessInfo.processInfo.endActivity)
+      resizeActivity = nil
+      NotificationCenter.default.post(name: .panelResizeEnded, object: nil)
       store.panelSize = CGSize(
         width: (panel.frame.width / zoom.applied).rounded(),
         height: (panel.frame.height / zoom.applied).rounded())

@@ -5,7 +5,9 @@ import SwiftUI
 /// A workload's row in the list, drawn by AppKit.
 ///
 /// Text, the tile and the port capsules are drawn straight into the view's layer, so a row costs
-/// a handful of string draws when its data changes and nothing at all while it scrolls. Controls
+/// a handful of string draws when its data changes and nothing at all while it scrolls. The
+/// figures and capsules on the right are a layer of their own, pinned to the right edge, so a
+/// resize slides them along instead of redrawing either side. Controls
 /// that only some rows show, such as the confirm button and the review checkbox, are made on
 /// demand. The context menu is the same SwiftUI menu the inspector uses.
 final class WorkRowView: NSView, NSViewToolTipOwner {
@@ -70,6 +72,23 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
   private var button: NSButton?
   private var buttonSignal: Signal?
 
+  /// The capsules, lock and figures pinned to the right edge.
+  private let trailer = Trailer()
+  /// How wide the two lines of text are with nothing cut, as of the last update. While the text
+  /// rect stays at least this wide a resize leaves the drawn text as it is.
+  private var textNeed: Double?
+  /// Whether the trailer's tips are out of date.
+  private var tipsStale = true
+  /// Counts changes to what the row shows; the picture is rendered again when it moves on.
+  private var version = 0
+  private var rendered: Picture.Key?
+  /// The tile and text, a layer apart from the view's own so a live resize can fade out the end
+  /// of text that doesn't fit, rather than cut it afresh at every step.
+  private let picture = CALayer()
+  private let fade = CAGradientLayer()
+  /// Set while drawing text uncut, for a picture whose end is faded.
+  private var uncut = false
+
   // Layout, from the last update.
   private var tileRect = NSRect.zero
   private var textRect = NSRect.zero
@@ -83,30 +102,52 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
   override init(frame: NSRect) {
     super.init(frame: frame)
     wantsLayer = true
-    // A resize redraws in the same step as the new frame. Otherwise AppKit stretches the old
-    // bitmap to the new width for a frame, and the whole row shakes while the panel widens.
-    layerContentsRedrawPolicy = .duringViewResize
+    // A resize never redraws by itself: the text keeps its place on the left, the trailer slides
+    // with the right edge, and layout() asks for a redraw only when the text must be cut anew.
+    layerContentsRedrawPolicy = .onSetNeedsDisplay
     layerContentsPlacement = .left
+    layer?.cornerRadius = 11
+    let still: [String: CAAction] = [
+      "contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull(),
+      "colors": NSNull(), "locations": NSNull(),
+    ]
+    picture.actions = still
+    picture.anchorPoint = .zero
+    picture.contentsGravity = .left
+    fade.actions = still
+    fade.anchorPoint = .zero
+    fade.startPoint = CGPoint(x: 0, y: 0.5)
+    fade.endPoint = CGPoint(x: 1, y: 0.5)
+    fade.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+    layer?.insertSublayer(picture, at: 0)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(resizeEnded), name: .panelResizeEnded, object: nil)
+    // Made once: it follows the visible rect by itself, so nothing is rebuilt as rows move.
+    addTrackingArea(
+      NSTrackingArea(
+        rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+        owner: self))
+    trailer.row = self
+    addSubview(trailer)
     setAccessibilityElement(true)
     setAccessibilityRole(.button)
   }
   required init?(coder: NSCoder) { fatalError() }
   override var isFlipped: Bool { true }
-  override var wantsUpdateLayer: Bool { false }
+  // The row's picture is rendered into the layer's contents and kept until what it shows changes,
+  // so the redraws AppKit asks for while frames move cost a comparison.
+  override var wantsUpdateLayer: Bool { true }
 
-  // The trailer is pinned to the right edge, so a new width must lay out and redraw, or the old
-  // bitmap smears across the widened row.
   override func setFrameSize(_ newSize: NSSize) {
     let changed = newSize != frame.size
     super.setFrameSize(newSize)
-    if changed {
-      needsLayout = true
-      needsDisplay = true
-    }
+    if changed { needsLayout = true }
   }
 
   func show(_ w: Workload, reason: String?, showPID: Bool, store: Store) {
-    if self.w?.id != w.id { hovering = false }
+    // A row that slid out from under the pointer, as rows do when the panel glides into place,
+    // gets no exit event, so each update checks that the pointer is still over it.
+    if self.w?.id != w.id || hovering && !pointerInside { hovering = false }
     self.store = store
     self.w = w
     self.reason = reason
@@ -249,8 +290,37 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
       morePorts: morePorts, trailing: trailing)
     guard next != drawn else { return }
     drawn = next
+    textNeed = nil
+    tipsStale = true
+    version += 1
+    trailer.version += 1
+    paintBackground()
     needsLayout = true
     needsDisplay = true
+    trailer.needsDisplay = true
+  }
+
+  /// The hover and selection fill, on the layer itself so it follows a resize without a redraw.
+  private func paintBackground() {
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      let fill =
+        selected
+        ? NSColor.controlAccentColor.withAlphaComponent(0.15)
+        : hovering ? NSColor.labelColor.withAlphaComponent(0.065) : nil
+      layer?.backgroundColor = fill?.cgColor
+    }
+  }
+
+  /// The width both lines of text take with nothing cut, as drawText() lays them out.
+  private func naturalTextWidth() -> Double {
+    let pid = showPID ? width("PID \(String(w?.root.pid ?? 0))", Self.pidFont) + 5 : 0
+    let first =
+      (pinned ? 14 : 0) + width(heading, Self.headingFont) + 5 + pid
+      + (info.isEmpty ? 0 : width(info, Self.infoFont))
+    let second =
+      (warning ? 17 : 0) + width(subtitle, Self.subtitleFont) + 5
+      + (branch.map { width($0, Self.subtitleFont) + 17 } ?? 0)
+    return ceil(max(first, second))
   }
 
   // MARK: Layout
@@ -314,18 +384,55 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     } else if lock != nil {
       right -= 10 + 8
     }
+    let previous = textRect
     textRect = NSRect(x: x, y: 0, width: max(0, right - x), height: h)
-    updateToolTips()
+    let need = textNeed ?? naturalTextWidth()
+    textNeed = need
+    if textRect.minX != previous.minX
+      || textRect.width != previous.width && min(textRect.width, previous.width) < need
+    {
+      needsDisplay = true
+    }
+    placeFade()
+    // The trailer spans from the leftmost capsule or the lock to the right edge, and only its
+    // origin moves while the row's width changes.
+    let start = min(
+      trailingRect.minX, moreRect.isEmpty ? .infinity : moreRect.minX,
+      ports.first.map { $0.rect.minX } ?? .infinity, lock != nil ? lockRect.minX : .infinity)
+    let span = NSRect(x: start, y: 0, width: bounds.width - start, height: h)
+    if span.size != trailer.frame.size {
+      tipsStale = true
+      trailer.needsDisplay = true
+    }
+    trailer.frame = span
+    // Every view with tips asks the window server where the pointer is whenever it moves, so a
+    // drag on the panel's edge takes them all away until it ends.
+    if store?.resizing == true {
+      if !trailer.toolTipsRemoved {
+        trailer.removeAllToolTips()
+        trailer.toolTipsRemoved = true
+        tipsStale = true
+      }
+    } else if tipsStale {
+      updateToolTips()
+    }
   }
 
   /// The tips are worked out when shown, so a row that skips a redraw still tells current figures.
+  /// They live on the trailer, where they keep their places while a resize slides it along.
   private func updateToolTips() {
-    removeAllToolTips()
-    for chip in ports { addToolTip(chip.rect, owner: self, userData: nil) }
-    if lock != nil { addToolTip(lockRect, owner: self, userData: nil) }
+    tipsStale = false
+    trailer.toolTipsRemoved = false
+    trailer.removeAllToolTips()
+    let shift = trailer.frame.minX
+    func tip(_ rect: NSRect) {
+      trailer.addToolTip(rect.offsetBy(dx: -shift, dy: 0), owner: self, userData: nil)
+    }
+    for chip in ports { tip(chip.rect) }
+    if lock != nil { tip(lockRect) }
     switch trailing {
-    case .metrics: addToolTip(trailingRect, owner: self, userData: nil)
-    case .stop: addToolTip(stopRect, owner: self, userData: nil)
+    case .metrics: tip(trailingRect)
+    case .stop: tip(stopRect)
     case .control: break
     }
   }
@@ -334,6 +441,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     _ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
     userData data: UnsafeMutableRawPointer?
   ) -> String {
+    let point = convert(point, from: view)
     if let chip = ports.first(where: { $0.rect.contains(point) }) { return chip.help }
     if let lock, lockRect.contains(point) { return lock }
     guard let w else { return "" }
@@ -354,22 +462,67 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
 
   override func viewDidChangeEffectiveAppearance() {
     super.viewDidChangeEffectiveAppearance()
+    paintBackground()
     needsDisplay = true
+    trailer.needsDisplay = true
   }
 
-  override func draw(_ dirtyRect: NSRect) {
-    guard let w else { return }
-    let background =
-      selected
-      ? NSColor.controlAccentColor.withAlphaComponent(0.15)
-      : hovering ? NSColor.labelColor.withAlphaComponent(0.065) : nil
-    if let background {
-      background.setFill()
-      NSBezierPath(roundedRect: bounds, xRadius: 11, yRadius: 11).fill()
+  override func updateLayer() {
+    guard w != nil else {
+      picture.contents = nil
+      rendered = nil
+      return
     }
+    // While the text fits, the picture only needs to reach its end, so a resize that leaves it
+    // whole renders nothing. Text that doesn't fit is drawn uncut while an edge is dragged and
+    // faded where it meets the right side, then cut with an ellipsis once the drag ends.
+    let need = textNeed ?? naturalTextWidth()
+    let fits = textRect.width >= need
+    let live = !fits && store?.resizing == true
+    let key = Picture.Key(
+      version: version,
+      size: CGSize(
+        width: ceil(textRect.minX + (fits || live ? need : textRect.width) + 2),
+        height: bounds.height),
+      detail: fits ? -1 : live ? -2 : textRect.width, appearance: effectiveAppearance.name,
+      scale: Double(window?.backingScaleFactor ?? 2), space: window?.colorSpace?.cgColorSpace)
+    if key != rendered {
+      rendered = key
+      uncut = live
+      picture.contentsScale = key.scale
+      picture.contents = Picture.render(key, appearance: effectiveAppearance) { drawContent() }
+      uncut = false
+      picture.bounds = CGRect(origin: .zero, size: key.size)
+    }
+    placeFade()
+  }
+
+  /// Masks an uncut picture to the text's room, fading over its last few points.
+  private func placeFade() {
+    guard rendered?.detail == -2 else {
+      if picture.mask != nil { picture.mask = nil }
+      return
+    }
+    let width = max(1, textRect.maxX)
+    fade.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+    fade.locations = [0, NSNumber(value: max(0, (width - 18) / width)), 1]
+    if picture.mask !== fade { picture.mask = fade }
+  }
+
+  @objc private func resizeEnded() {
+    if rendered?.detail == -2 { needsDisplay = true }
+    if tipsStale { needsLayout = true }
+  }
+
+  private func drawContent() {
+    guard let w else { return }
     TileImages.image(for: w, appearance: effectiveAppearance)?.draw(
       in: tileRect.insetBy(dx: -TileImages.margin, dy: -TileImages.margin))
     drawText()
+  }
+
+  /// Draws what sits on the right, in the row's own coordinates.
+  fileprivate func drawTrailer() {
     for chip in ports { draw(chip) }
     if morePorts > 0 {
       center(
@@ -405,7 +558,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     let top = (bounds.height - 32) / 2
     // First line: pin, the name, then the PID and the task, which give way to the name.
     var x = textRect.minX
-    let limit = textRect.maxX
+    let limit = uncut ? .greatestFiniteMagnitude : textRect.maxX
     if pinned {
       Symbols.draw(
         "pin.fill", size: 9, weight: .regular, color: .secondaryLabelColor,
@@ -504,18 +657,16 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
 
   // MARK: Pointer
 
-  override func updateTrackingAreas() {
-    super.updateTrackingAreas()
-    trackingAreas.forEach(removeTrackingArea)
-    addTrackingArea(
-      NSTrackingArea(
-        rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-        owner: self))
-  }
   override func mouseEntered(with event: NSEvent) {
     hovering = !(store?.scrolling ?? false)
   }
   override func mouseExited(with event: NSEvent) { hovering = false }
+  private var pointerInside: Bool {
+    guard let window else { return false }
+    return visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+      && NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+        == window.windowNumber
+  }
 
   private func target(at point: NSPoint) -> Target {
     if let chip = ports.first(where: { $0.rect.contains(point) }) { return .port(chip.port) }
@@ -611,6 +762,100 @@ private struct MorePorts: View {
   }
 }
 
+extension Notification.Name {
+  /// Posted when a drag on an edge of the panel ends.
+  static let panelResizeEnded = Notification.Name("BollardPanelResizeEnded")
+}
+
+/// The right-hand part of a row, drawn by the row in its own coordinates. Clicks and tips pass
+/// through to the row.
+private final class Trailer: NSView {
+  weak var row: WorkRowView?
+  var version = 0
+  var toolTipsRemoved = false
+  private var rendered: Picture.Key?
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    layerContentsRedrawPolicy = .onSetNeedsDisplay
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  override var isFlipped: Bool { true }
+  override var wantsUpdateLayer: Bool { true }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  override func updateLayer() {
+    guard let layer else { return }
+    let key = Picture.Key(
+      version: version, size: bounds.size, detail: 0, appearance: effectiveAppearance.name,
+      scale: Double(window?.backingScaleFactor ?? 2), space: window?.colorSpace?.cgColorSpace)
+    guard key != rendered else { return }
+    rendered = key
+    layer.contentsScale = key.scale
+    let shift = frame.minX
+    layer.contents = Picture.render(key, appearance: effectiveAppearance) {
+      let transform = NSAffineTransform()
+      transform.translateX(by: -shift, yBy: 0)
+      transform.concat()
+      row?.drawTrailer()
+    }
+  }
+}
+
+/// Drawing rendered once into a bitmap for a layer's contents.
+@MainActor enum Picture {
+  /// What a picture was rendered from; the same key means the same picture.
+  struct Key: Equatable {
+    var version: Int
+    var size: CGSize
+    /// Any further measure the drawing depends on.
+    var detail: Double
+    var appearance: NSAppearance.Name
+    var scale: Double
+    /// The window's colour space: rendered in it, the bitmap goes to the screen unconverted.
+    var space: CGColorSpace?
+  }
+
+  /// Renders top-down, in points, as a flipped view draws.
+  static func render(_ key: Key, appearance: NSAppearance, _ draw: () -> Void) -> CGImage? {
+    let width = Int((key.size.width * key.scale).rounded(.up))
+    let height = Int((key.size.height * key.scale).rounded(.up))
+    guard width > 0, height > 0,
+      let space = key.space ?? CGColorSpace(name: CGColorSpace.displayP3),
+      let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return nil }
+    context.translateBy(x: 0, y: Double(height))
+    context.scaleBy(x: key.scale, y: -key.scale)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+    appearance.performAsCurrentDrawingAppearance(draw)
+    NSGraphicsContext.restoreGraphicsState()
+    return context.makeImage()
+  }
+}
+
+/// Draws into a bitmap once, so later draws are a plain copy rather than a replay of the drawing.
+@MainActor func rasterize(_ size: NSSize, _ draw: (NSRect) -> Void) -> NSImage {
+  let scale = NSScreen.main?.backingScaleFactor ?? 2
+  let image = NSImage(size: size)
+  guard
+    let rep = NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: Int((size.width * scale).rounded(.up)),
+      pixelsHigh: Int((size.height * scale).rounded(.up)), bitsPerSample: 8, samplesPerPixel: 4,
+      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+      bitsPerPixel: 0)?.retagging(with: .sRGB)
+  else { return image }
+  rep.size = size
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+  draw(NSRect(origin: .zero, size: size))
+  NSGraphicsContext.restoreGraphicsState()
+  image.addRepresentation(rep)
+  return image
+}
+
 /// Tiles drawn once by SwiftUI, then reused as images by every row that shows the same one.
 @MainActor enum TileImages {
   /// Room around the tile for its shadow.
@@ -629,8 +874,14 @@ private struct MorePorts: View {
     if let hit = cache.object(forKey: key as NSString) { return hit }
     let renderer = ImageRenderer(
       content: Tile(w: w).padding(margin).environment(\.colorScheme, dark ? .dark : .light))
-    renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-    guard let image = renderer.nsImage else { return nil }
+    let scale = NSScreen.main?.backingScaleFactor ?? 2
+    renderer.scale = scale
+    // A bitmap, not the renderer's recorded drawing: replaying that meant converting the app
+    // icon's colours afresh on every draw.
+    guard let bitmap = renderer.cgImage else { return nil }
+    let image = NSImage(
+      cgImage: bitmap,
+      size: NSSize(width: Double(bitmap.width) / scale, height: Double(bitmap.height) / scale))
     cache.setObject(image, forKey: key as NSString)
     return image
   }
@@ -655,11 +906,10 @@ private struct MorePorts: View {
           NSImage(systemSymbolName: name, accessibilityDescription: nil)?
           .withSymbolConfiguration(.init(pointSize: size, weight: weight)) ?? NSImage()
         let resolved = color.usingColorSpace(.sRGB) ?? color
-        let made = NSImage(size: symbol.size, flipped: false) { bounds in
+        let made = rasterize(symbol.size) { bounds in
           symbol.draw(in: bounds)
           resolved.set()
           bounds.fill(using: .sourceIn)
-          return true
         }
         cache.setObject(made, forKey: key)
         return made
