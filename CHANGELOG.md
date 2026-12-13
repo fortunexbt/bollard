@@ -2,7 +2,8 @@
 
 ## 4.2.5 — 2026-12-13
 
-- Resizing the panel slides each row's figures and ports along with the edge instead of redrawing the row, and rows are redrawn only when what they show changes. With the panel open this uses a little less CPU and about 7 MB less memory.
+- Resizing the panel is smoother: each row's figures and ports slide along with the edge instead of the row being redrawn, and a cut-off name shows whole, fading at its edge, until you let go. Rows are redrawn only when what they show changes. With the panel open this uses a little less CPU and about 7 MB less memory.
+- Rows no longer stay highlighted after the panel glides away from the pointer.
 - Rows fade softly as they reach the docked tab bar, and come in under the floating dock once its glass is there, instead of passing behind a frosted lens.
 
 ## 4.2.4 — 2026-12-13
