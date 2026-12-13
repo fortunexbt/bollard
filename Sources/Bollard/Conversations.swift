@@ -521,11 +521,14 @@ extension Store {
   }
 
   /// Only worth reading while a Claude Code session is on screen. Unchanged records come from
-  /// the reader's cache.
+  /// the reader's cache, but finding them means listing and checking every record, so they are
+  /// read again when a session comes or goes, and otherwise every 15 seconds for new titles.
   func loadClaudeLinks() {
-    guard showConversations, visible, !isHarness, !claudeLoading,
-      all.contains(where: { $0.section == .agents && $0.session != nil })
+    let sessions = Set(all.lazy.filter { $0.section == .agents }.compactMap(\.session?.id))
+    guard showConversations, visible, !isHarness, !claudeLoading, !sessions.isEmpty,
+      sessions != claudeRead.sessions || Date().timeIntervalSince(claudeRead.date) >= 15
     else { return }
+    claudeRead = (Date(), sessions)
     claudeLoading = true
     let reader = claudeReader
     Task { [weak self] in

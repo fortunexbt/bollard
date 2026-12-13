@@ -66,6 +66,13 @@ final class MenuPanel: NSPanel {
   var sampler: SystemSampler?
   private var readoutDate = Date.distantPast
   var refreshInterval: TimeInterval?
+  /// Until when the open panel scans at its quickest rate, and when it was last used.
+  private var livelyUntil = Date.distantPast
+  private var touched = Date.distantPast
+  private var settle: Task<Void, Never>?
+  private var touchMonitor: Any?
+  private static let livelySeconds: TimeInterval = 10
+  private static let restAfter: TimeInterval = 60
   /// The screen and zoom the open panel was placed for.
   private var placed: (screen: CGRect, scale: Double)?
   var outsideMonitor: Any?
@@ -92,6 +99,18 @@ final class MenuPanel: NSPanel {
     zoom.changed = { [weak self] in self?.updatePanel() }
     installResizing()
     observe()
+    touchMonitor = NSEvent.addLocalMonitorForEvents(matching: [
+      .leftMouseDown, .rightMouseDown, .scrollWheel, .keyDown,
+    ]) { [weak self] event in
+      guard let self, store.visible else { return event }
+      touched = Date()
+      // A panel left at rest shows figures up to ten seconds old: bring them up to date.
+      if refreshInterval == 10 {
+        scheduleRefresh()
+        store.refresh()
+      }
+      return event
+    }
     keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
       guard let self, panel.isVisible, event.window == self.panel else { return event }
       if event.keyCode == 53 {
@@ -425,6 +444,8 @@ final class MenuPanel: NSPanel {
       placed = nil
       store.visible = true
       store.opened += 1
+      livelyUntil = Date().addingTimeInterval(Self.livelySeconds)
+      touched = Date()
       sampleSystem()
       scheduleRefresh()
       store.refreshNow()
@@ -461,21 +482,39 @@ final class MenuPanel: NSPanel {
     // A sample taken mid-scroll waits in the buffer; the next one after the scroll publishes it.
     let sample = sampler.sample()
     if sample.hasRates || store.samples.isEmpty {
-      store.record(sample, publish: store.visible && !store.moving)
-      // Each readout change makes AppKit render the status item again for every display. With
-      // the panel closed the readouts follow Activity Monitor's default five seconds instead.
+      // Every sample is kept, but the graphs and readouts redraw at the scan's pace: every two
+      // seconds just after the panel opens, then every five, Activity Monitor's default, when the
+      // graphs are published with the scan so the panel lays out once for both. Each readout
+      // change makes AppKit render the status item again for every display.
       let now = Date()
-      if store.readouts.contains(where: \.sampled),
-        store.visible || now.timeIntervalSince(readoutDate) >= 4.5
+      let due = store.visible && now < livelyUntil
+      store.record(sample, publish: due && !store.moving)
+      if store.readouts.contains(where: \.sampled), due || now.timeIntervalSince(readoutDate) >= 4.5
       {
         store.latest = sample
         readoutDate = now
       }
     }
   }
+  /// The open panel scans every two seconds for a moment after it opens, while someone is likely
+  /// watching for a change, every five while it's in use, as Activity Monitor does, and every ten
+  /// once it has gone a minute untouched, as a pinned panel can for hours. A scan of a busy Mac
+  /// costs 20 to 35 ms and the panel's redraw about as much again, so the panel open at two
+  /// seconds spent over 3% of a core.
   func scheduleRefresh() {
+    let now = Date()
+    let rested = touched.addingTimeInterval(Self.restAfter)
     let interval: TimeInterval =
-      store.visible ? (store.isQuiet ? 4 : 2) : (store.isQuiet ? 120 : 30)
+      store.visible
+      ? (now < livelyUntil ? 2 : now < rested ? 5 : 10) : (store.isQuiet ? 120 : 30)
+    settle?.cancel()
+    if store.visible, let next = [livelyUntil, rested].filter({ $0 > now }).min() {
+      settle = Task { [weak self] in
+        try? await Task.sleep(for: .seconds(next.timeIntervalSince(now) + 0.1))
+        guard !Task.isCancelled else { return }
+        self?.scheduleRefresh()
+      }
+    }
     guard refreshInterval != interval else { return }
     refreshInterval = interval
     timer?.invalidate()

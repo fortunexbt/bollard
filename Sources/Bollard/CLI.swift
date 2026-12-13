@@ -17,8 +17,33 @@ func openApplications() -> Set<Int32> {
 /// LaunchServices per app, which made it the largest cost of a scan with the panel closed.
 private let policies = Mutex<[Int32: (launched: Date?, asked: Date, policy: Int)]>([:])
 
+/// Counts changes to the running apps. AppKit updates the list on the main thread as apps launch
+/// and quit, so a roster built since the last change is still right.
+private let rosterChanges = Mutex(0)
+private let rosterWatch = NSWorkspace.shared.observe(\.runningApplications) {
+  _, _ in rosterChanges.withLock { $0 += 1 }
+}
+private let roster = Mutex<
+  (changes: Int, built: Date, apps: (all: Set<Int32>, accessories: Set<Int32>))?
+>(nil)
+
 /// Only top-level apps in Applications. Exclude nested login items, XPC helpers and this process.
+/// Each scan asks for it, and building it costs a LaunchServices round trip per app, so it is
+/// built again only after an app launches or quits, or after five minutes for policy changes.
 func applicationRoster() -> (all: Set<Int32>, accessories: Set<Int32>) {
+  _ = rosterWatch
+  let changes = rosterChanges.withLock { $0 }
+  if let kept = roster.withLock({ $0 }), kept.changes == changes,
+    Date().timeIntervalSince(kept.built) < 300
+  {
+    return kept.apps
+  }
+  let apps = buildRoster()
+  roster.withLock { $0 = (changes, Date(), apps) }
+  return apps
+}
+
+private func buildRoster() -> (all: Set<Int32>, accessories: Set<Int32>) {
   let running = NSWorkspace.shared.runningApplications
   let now = Date()
   let policy = policies.withLock { known in
