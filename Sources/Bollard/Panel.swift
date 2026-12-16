@@ -664,12 +664,14 @@ private struct Morphed: ViewModifier {
 /// mid-change never shows an edge across the list.
 private struct DockMask: View {
   let dock: DockMotion
+  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     // The rows come in only once the dock's glass is there to lie over them, so they never show
     // through the tabs as faint text.
     let t = min(1, max(0, (dock.progress - 0.4) / 0.5))
-    let floor = Color.black.opacity(t * t * (3 - 2 * t))
+    let eased = t * t * (3 - 2 * t)
+    let floor = Color.black.opacity(eased)
     VStack(spacing: 0) {
       Color.black
       LinearGradient(
@@ -680,6 +682,18 @@ private struct DockMask: View {
       )
       .frame(height: PageBar.floatingHeight)
     }
+    // Dark glass lets bright icons and bold titles read through it, and its lens folds the rows
+    // under its lower rim back up as mirrored text. Fade the rows under the whole dock and down to
+    // the panel's edge; light glass already hides them.
+    .overlay(alignment: .bottom) {
+      if colorScheme == .dark {
+        Capsule().fill(.black.opacity(0.7 * eased))
+          .frame(width: PageBar.dockSpan + 36, height: PageBar.floatingHeight)
+          .blur(radius: 8)
+          .blendMode(.destinationOut)
+      }
+    }
+    .compositingGroup()
   }
 }
 
