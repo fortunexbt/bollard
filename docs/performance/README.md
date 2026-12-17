@@ -1,5 +1,23 @@
 # Discovery performance
 
+## 2026-12-17 · Idle footprint after the one-shot work (4.2.7)
+
+Measured with `scripts/measure-usage.c` over 60 s windows after a 100 s warm-up, with the panel closed. The signed 4.2.5 and 4.2.6 apps and a 4.2.7 release build took turns on the same Mac. CPU is percent of one core.
+
+| Load average | 4.2.5 | 4.2.6 | 4.2.7 |
+|---|---:|---:|---:|
+| 200 to 450, four rounds of two | 0.63 to 0.97% | 0.78 to 1.82% | |
+| 45 to 85, two rounds of three | 0.53 / 0.91% | 0.71 / 0.97% | 0.47 / 0.61% |
+
+Memory footprint stayed at 38 to 48 MB for all three.
+
+4.2.6 used more CPU than 4.2.5 in every round. A 60 s `sample` of the idle app put the extra work in two places:
+
+- **Parallel reads of new processes.** Steady scans spread the processes born since the last scan across every core (116 ms a minute). A busy Mac starts dozens between scans, and waking every core for them cost more than it saved. Only a first scan reads in parallel now.
+- **Other users' processes.** Each of the ~170 other users' processes took a `kern.proc.pid` call. Together those cost 2.1 to 2.3 ms per table read, as much as reading the user's 1,500. Each process's record is now kept for as long as it keeps its unique ID and exec generation. The fields that can change come from `PROC_PIDT_SHORTBSDINFO`, which costs 0.04 ms for all of them.
+
+`bollard --json` over 30 paired runs at load 55: 4.2.5 took 390 ms median / 1,288 ms worst, 4.2.6 119 / 413 ms, and 4.2.7 112 / 241 ms.
+
 ## 2026-12-17 · One-shot `bollard --json` on a loaded Mac
 
 MUTX runs `bollard --json` before it moves files to the Trash and gives up after 20 seconds. On 2026-12-16 the call took 2 to 13.5 seconds and once timed out. Every figure below was taken on the same Mac: 10 cores and 24 GB, a load average of 200 to 650, 1,450 to 1,550 processes and 20 of 21.5 GB of swap in use. That is normal for this machine.

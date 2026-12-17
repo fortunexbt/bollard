@@ -151,7 +151,7 @@ func processReadingChecks() throws {
     },
     "the process table matches the kernel's record, down to the last character of a long name")
   // Another user's process is read from the kernel once, then from its short record. A second read
-  // must describe each such process the same way, and launchd as the kernel does.
+  // must keep each such process's name and terminal, and describe launchd as the kernel does.
   let me = getuid()
   var earlier: [Int32: DPEntry] = [:]
   for e in try Native.table() where e.uid != me { earlier[e.pid] = e }
@@ -159,9 +159,9 @@ func processReadingChecks() throws {
   var changed: [String] = []
   for e in later {
     guard let a = earlier[e.pid], a.start == e.start else { continue }
-    if a.ppid != e.ppid || a.uid != e.uid || a.tty != e.tty || name(a.comm) != name(e.comm) {
-      changed.append(
-        "\(e.pid) \(name(a.comm))/\(name(e.comm)) \(a.ppid)/\(e.ppid) \(a.uid)/\(e.uid)")
+    // Parent and user can change without exec and are read fresh each time. These are kept.
+    if a.tty != e.tty || name(a.comm) != name(e.comm) {
+      changed.append("\(e.pid) \(name(a.comm))/\(name(e.comm))")
     }
   }
   var launchdMatches = false
