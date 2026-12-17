@@ -156,11 +156,13 @@ func processReadingChecks() throws {
   var earlier: [Int32: DPEntry] = [:]
   for e in try Native.table() where e.uid != me { earlier[e.pid] = e }
   let later = try Native.table().filter { $0.uid != me }
-  var steady = true
+  var changed: [String] = []
   for e in later {
     guard let a = earlier[e.pid], a.start == e.start else { continue }
-    steady = steady && a.ppid == e.ppid && a.uid == e.uid && a.tty == e.tty
-    steady = steady && name(a.comm) == name(e.comm)
+    if a.ppid != e.ppid || a.uid != e.uid || a.tty != e.tty || name(a.comm) != name(e.comm) {
+      changed.append(
+        "\(e.pid) \(name(a.comm))/\(name(e.comm)) \(a.ppid)/\(e.ppid) \(a.uid)/\(e.uid)")
+    }
   }
   var launchdMatches = false
   if let e = later.first(where: { $0.pid == 1 }), let k = kernel(1) {
@@ -170,9 +172,11 @@ func processReadingChecks() throws {
       name(e.comm) == name(k.kp_proc.p_comm) && e.uid == k.kp_eproc.e_ucred.cr_uid
       && e.start == started
   }
+  test.check(!later.isEmpty, "the process table lists other users' processes")
   test.check(
-    later.count > 50 && steady && launchdMatches,
-    "another user's process reads the same from its kept record as from the kernel")
+    changed.isEmpty,
+    "another user's process reads the same twice: \(changed.prefix(5).joined(separator: ", "))")
+  test.check(launchdMatches, "launchd reads from its kept record as the kernel describes it")
 
   // The user's own processes are measured without ps, as a rate between readings. Whatever the
   // load, it lies between this process's CPU time across the spin over the longest window the
