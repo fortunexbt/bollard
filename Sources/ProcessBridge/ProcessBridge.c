@@ -12,35 +12,71 @@
 #include <string.h>
 #include <stdlib.h>
 #include <dlfcn.h>
+#include <pthread.h>
+#include <ServiceManagement/ServiceManagement.h>
 
 // Darwin ABI from Apple's proc_info_private.h. Size checked; failure disables actions.
 struct dp_unique { uint8_t uuid[16]; uint64_t unique, parent; int32_t version, original_parent_version; uint64_t reserved[2]; };
 _Static_assert(sizeof(struct dp_unique) == 56, "Darwin process identity ABI");
 
+// The kernel's own record of one process. It is the only source for another user's process and
+// for a zombie, which the per-process calls refuse.
+static int table_entry(int32_t pid, DPEntry *e) {
+  int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
+  struct kinfo_proc k;
+  size_t size = sizeof(k);
+  if (sysctl(mib, 4, &k, &size, NULL, 0) < 0 || size != sizeof(k)) return 0;
+  e->pid = k.kp_proc.p_pid;
+  e->ppid = k.kp_eproc.e_ppid;
+  e->pgid = k.kp_eproc.e_pgid;
+  e->uid = k.kp_eproc.e_ucred.cr_uid;
+  e->status = k.kp_proc.p_stat;
+  e->tty = k.kp_eproc.e_tdev != NODEV;
+  e->foreground = e->tty && k.kp_eproc.e_tpgid == k.kp_eproc.e_pgid;
+  e->start = (uint64_t)k.kp_proc.p_starttime.tv_sec * 1000000 + (uint64_t)k.kp_proc.p_starttime.tv_usec;
+  strlcpy(e->comm, k.kp_proc.p_comm, sizeof(e->comm));
+  return 1;
+}
+
+// The list of PIDs, then one read per process. Asking the kernel for the whole table in one call
+// (kern.proc.all, which ps uses) waits for every process that is part-way through exec, and on a
+// loaded Mac that call has stayed blocked for minutes. These calls don't wait.
 int dp_table(DPEntry *buffer, int capacity) {
-  int mib[3] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL};
-  size_t size = 0;
-  if (sysctl(mib, 3, NULL, &size, NULL, 0) < 0) return -errno;
-  size += size / 4 + 64 * sizeof(struct kinfo_proc);
-  struct kinfo_proc *procs = malloc(size);
-  if (!procs) return -ENOMEM;
-  if (sysctl(mib, 3, procs, &size, NULL, 0) < 0) { int e = errno; free(procs); return -e; }
-  int count = (int)(size / sizeof(struct kinfo_proc));
-  if (count > capacity) { free(procs); return -EOVERFLOW; }
-  for (int i = 0; i < count; i++) {
-    struct kinfo_proc *k = &procs[i];
-    DPEntry *e = &buffer[i];
-    e->pid = k->kp_proc.p_pid;
-    e->ppid = k->kp_eproc.e_ppid;
-    e->pgid = k->kp_eproc.e_pgid;
-    e->uid = k->kp_eproc.e_ucred.cr_uid;
-    e->status = k->kp_proc.p_stat;
-    e->tty = k->kp_eproc.e_tdev != NODEV;
-    e->foreground = e->tty && k->kp_eproc.e_tpgid == k->kp_eproc.e_pgid;
-    e->start = (uint64_t)k->kp_proc.p_starttime.tv_sec * 1000000 + (uint64_t)k->kp_proc.p_starttime.tv_usec;
-    strlcpy(e->comm, k->kp_proc.p_comm, sizeof(e->comm));
+  int room = proc_listallpids(NULL, 0);
+  if (room <= 0) return -(errno ? errno : EIO);
+  room += room / 4 + 64;
+  pid_t *pids = malloc(room * sizeof(pid_t));
+  if (!pids) return -ENOMEM;
+  int total = proc_listallpids(pids, room * (int)sizeof(pid_t));
+  if (total <= 0) { int e = errno ? errno : EIO; free(pids); return -e; }
+  if (total > capacity) { free(pids); return -EOVERFLOW; }
+  int count = 0;
+  for (int i = 0; i < total; i++) {
+    DPEntry *e = &buffer[count];
+    struct proc_bsdinfo b;
+    if (pids[i] <= 0) continue;
+    if (proc_pidinfo(pids[i], PROC_PIDTBSDINFO, 0, &b, sizeof(b)) != sizeof(b)) {
+      count += table_entry(pids[i], e);
+      continue;
+    }
+    e->pid = b.pbi_pid;
+    e->ppid = b.pbi_ppid;
+    e->pgid = b.pbi_pgid;
+    e->uid = b.pbi_uid;
+    e->status = b.pbi_status;
+    e->tty = b.e_tdev != (uint32_t)NODEV;
+    e->foreground = e->tty && b.e_tpgid == b.pbi_pgid;
+    e->start = b.pbi_start_tvsec * 1000000 + b.pbi_start_tvusec;
+    // pbi_comm stops a character short of the 16 that ps prints. The longer name starts with the
+    // same characters unless the process renamed itself, so it supplies the last one.
+    size_t length = strlcpy(e->comm, b.pbi_comm, sizeof(e->comm));
+    if (length == sizeof(b.pbi_comm) - 1 && !strncmp(b.pbi_name, b.pbi_comm, length)) {
+      e->comm[length] = b.pbi_name[length];
+      e->comm[length + 1] = 0;
+    }
+    count++;
   }
-  free(procs);
+  free(pids);
   return count;
 }
 
@@ -60,12 +96,44 @@ int32_t dp_generation(int32_t pid) {
   return proc_pidinfo(pid, 17, 0, &u, sizeof(u)) == sizeof(u) ? u.version : 0;
 }
 
+static int32_t (*responsible_lookup)(int32_t);
+static void resolve_responsible(void) {
+  responsible_lookup = dlsym(RTLD_DEFAULT, "responsibility_get_pid_responsible_for_pid");
+}
+
+// A first scan calls this from several threads at once.
 int32_t dp_responsible(int32_t pid) {
-  static int32_t (*lookup)(int32_t);
-  static int resolved;
-  if (!resolved) { lookup = dlsym(RTLD_DEFAULT, "responsibility_get_pid_responsible_for_pid"); resolved = 1; }
-  int32_t owner = lookup ? lookup(pid) : 0;
+  static pthread_once_t once = PTHREAD_ONCE_INIT;
+  pthread_once(&once, resolve_responsible);
+  int32_t owner = responsible_lookup ? responsible_lookup(pid) : 0;
   return owner > 0 ? owner : 0;
+}
+
+// The call is deprecated without a replacement that lists another program's jobs. It returns what
+// `launchctl list` prints, without starting a process to print it.
+int dp_launchd_jobs(DPJob **out) {
+  *out = NULL;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  CFArrayRef jobs = SMCopyAllJobDictionaries(kSMDomainUserLaunchd);
+#pragma clang diagnostic pop
+  if (!jobs) return -EIO;
+  CFIndex total = CFArrayGetCount(jobs);
+  DPJob *result = calloc(total ? total : 1, sizeof(DPJob));
+  if (!result) { CFRelease(jobs); return -ENOMEM; }
+  int count = 0;
+  for (CFIndex i = 0; i < total; i++) {
+    CFDictionaryRef job = CFArrayGetValueAtIndex(jobs, i);
+    if (CFGetTypeID(job) != CFDictionaryGetTypeID()) continue;
+    CFTypeRef pid = CFDictionaryGetValue(job, CFSTR("PID")), label = CFDictionaryGetValue(job, CFSTR("Label"));
+    if (!pid || CFGetTypeID(pid) != CFNumberGetTypeID() || !label || CFGetTypeID(label) != CFStringGetTypeID()) continue;
+    DPJob *j = &result[count];
+    if (CFNumberGetValue(pid, kCFNumberSInt32Type, &j->pid) && j->pid > 0
+        && CFStringGetCString(label, j->label, sizeof(j->label), kCFStringEncodingUTF8)) count++;
+  }
+  CFRelease(jobs);
+  *out = result;
+  return count;
 }
 
 int dp_args(int32_t pid, char *buffer, int capacity, DPThreadTags *tags) {

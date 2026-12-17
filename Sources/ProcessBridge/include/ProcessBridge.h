@@ -1,7 +1,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-// One kernel call for the whole process table. Status uses Darwin p_stat (4 stopped, 5 zombie).
+// One entry per process, without PID 0. Status uses Darwin p_stat (4 stopped, 5 zombie).
 typedef struct {
   int32_t pid, ppid, pgid;
   uint32_t uid, status;
@@ -25,6 +25,10 @@ int32_t dp_generation(int32_t pid);
 // is, which survives the parent exiting. 0 when unknown. The lookup is a libsystem function with
 // no public header, resolved at run time so its absence only loses the hint.
 int32_t dp_responsible(int32_t pid);
+// The user's launchd jobs that are running, asked of launchd in this process. Returns the count,
+// or a negative errno when launchd gave no list; the caller frees *out.
+typedef struct { int32_t pid; char label[1024]; } DPJob;
+int dp_launchd_jobs(DPJob **out);
 typedef struct {
   char codex[37], t3[257], simulator[37];
   uint8_t t3_terminal;
