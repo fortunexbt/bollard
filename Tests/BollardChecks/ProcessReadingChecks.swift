@@ -150,5 +150,47 @@ func processReadingChecks() throws {
           + UInt64(k.kp_proc.p_starttime.tv_usec)
     },
     "the process table matches the kernel's record, down to the last character of a long name")
+
+  // The user's own processes are measured without ps, as a rate between readings. Whatever the
+  // load, it lies between this process's CPU time across the spin over the longest window the
+  // reading could have used, and its CPU time across both readings over the shortest.
+  func used() -> Double {
+    var r = rusage()
+    getrusage(RUSAGE_SELF, &r)
+    return Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec)
+      + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6
+  }
+  let (cpuBefore, wallBefore) = (used(), Date())
+  _ = try ProcessReading.snapshot()
+  let (cpuSpin, wallSpin) = (used(), Date())
+  var spun = 0
+  while Date().timeIntervalSince(wallSpin) < 0.5 { spun &+= 1 }
+  let (cpuSpun, wallSpun) = (used(), Date())
+  let mine = try ProcessReading.snapshot().first { $0.id.pid == getpid() }
+  let (cpuAfter, wallAfter) = (used(), Date())
+  let low = (cpuSpun - cpuSpin) / wallAfter.timeIntervalSince(wallBefore) * 100
+  let high = (cpuAfter - cpuBefore) / wallSpun.timeIntervalSince(wallSpin) * 100
+  test.check(
+    spun > 0
+      && mine.map { !$0.system && $0.resident > 0 && $0.cpu >= low * 0.9 && $0.cpu <= high * 1.1 }
+        == true,
+    "process readings measure this process's own CPU since the last reading, without ps")
+
+  // A child that ignores SIGTERM stands in for one blocked in the kernel.
+  let stubborn = ["-c", "trap '' TERM; sleep 2; echo late"]
+  func refused(_ timeout: TimeInterval) -> (Bool, TimeInterval) {
+    let start = Date()
+    let threw = (try? Native.output("/bin/sh", stubborn, timeout: timeout)) == nil
+    return (threw, Date().timeIntervalSince(start))
+  }
+  let (late, waited) = refused(0.3)
+  let (again, refusedIn) = refused(5)
+  test.check(
+    late && waited < 1.5 && again && refusedIn < 0.5,
+    "a command past its deadline returns on time and isn't started a second time")
+  Thread.sleep(forTimeInterval: 2.5)
+  test.check(
+    (try? Native.output("/bin/sh", stubborn, timeout: 5))?.contains("late") == true,
+    "the command runs again once the earlier one has gone")
   print("Process reading checks passed")
 }

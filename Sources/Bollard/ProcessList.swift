@@ -65,7 +65,9 @@ extension Store {
       }
       readings = snapshot
     } catch {
-      if !Task.isCancelled { readingsError = error.localizedDescription }
+      // On a loaded Mac ps can miss its deadline for a refresh or two. The last readings are a
+      // better answer than an error in their place.
+      if !Task.isCancelled, readings.isEmpty { readingsError = error.localizedDescription }
     }
   }
 }

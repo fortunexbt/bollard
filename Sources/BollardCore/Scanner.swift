@@ -1,5 +1,6 @@
 import Foundation
 import ProcessBridge
+import Synchronization
 
 public enum Native {
   static func cString<T>(_ value: inout T) -> String {
@@ -142,6 +143,13 @@ public enum Native {
     }
   }
   static func errorText(_ code: Int32) -> String { String(cString: strerror(abs(code))) }
+  /// Commands still running past their deadline.
+  private static let stuck = Mutex<Set<String>>([])
+  /// Written once by the reading thread before it signals.
+  private final class Output: @unchecked Sendable {
+    var data = Data()
+    let done = DispatchSemaphore(value: 0)
+  }
   public static func output(_ path: String, _ args: [String], timeout: TimeInterval = 3) throws
     -> String
   {
@@ -151,15 +159,31 @@ public enum Native {
     process.arguments = args
     process.standardOutput = pipe
     process.standardError = pipe
-    try process.run()
-    let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
-    DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    watchdog.cancel()
-    let text = String(decoding: data, as: UTF8.self)
+    let name = URL(fileURLWithPath: path).lastPathComponent
+    let command = ([path] + args).joined(separator: "\u{0}")
+    guard stuck.withLock({ $0.insert(command).inserted }) else {
+      throw SafetyError("\(name) has not finished since an earlier call.")
+    }
+    do { try process.run() } catch {
+      stuck.withLock { _ = $0.remove(command) }
+      throw error
+    }
+    // A child blocked in the kernel can't be killed until that call returns, which on a loaded Mac
+    // took minutes. So it's read on another thread and left there at the deadline, and the same
+    // command isn't started again until it has gone.
+    let read = Output()
+    DispatchQueue.global().async {
+      read.data = pipe.fileHandleForReading.readDataToEndOfFile()
+      process.waitUntilExit()
+      stuck.withLock { _ = $0.remove(command) }
+      read.done.signal()
+    }
+    guard read.done.wait(timeout: .now() + timeout) == .success else {
+      process.terminate()
+      throw SafetyError("\(name) did not finish within \(Int(timeout.rounded(.up))) seconds.")
+    }
+    let text = String(decoding: read.data, as: UTF8.self)
     guard process.terminationStatus == 0 else {
-      let name = URL(fileURLWithPath: path).lastPathComponent
       let line =
         text.split(separator: "\n").last.map(String.init) ?? "exit \(process.terminationStatus)"
       throw SafetyError("\(name): \(line)")
