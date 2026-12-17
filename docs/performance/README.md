@@ -1,5 +1,40 @@
 # Discovery performance
 
+## 2026-12-17 · One-shot `bollard --json` on a loaded Mac
+
+MUTX runs `bollard --json` before it moves files to the Trash and gives up after 20 seconds. On 2026-12-16 the call took 2 to 13.5 seconds and once timed out. Every figure below was taken on the same Mac: 10 cores and 24 GB, a load average of 200 to 650, 1,450 to 1,550 processes and 20 of 21.5 GB of swap in use. That is normal for this machine.
+
+Wall time of `--json`, measured from outside the process. "Paired" runs alternate the builds, so they share the same moments of load.
+
+| | Before | After |
+|---|---:|---:|
+| Release, 10 runs in a row, median / worst | 0.324 / 0.532 s (installed 4.2.5) | 0.133 / 0.152 s |
+| Debug, 10 runs in a row, median / worst | 0.816 / 1.930 s | 0.385 / 1.402 s |
+| Release, 100 paired runs, median / p90 / worst | 558 / 1,552 / 71,551 ms (installed); 526 / 1,351 / 3,091 ms (`main` built the same way) | 177 / 620 / 2,510 ms |
+| Release, runs over 1 s, of 100 | 18 (installed); 19 (`main`) | 3 |
+| Debug, 40 paired runs, median / worst | 1,675 / 73,384 ms | 649 / 4,135 ms |
+| Started while `kern.proc.all` was already blocked, 4 times | 3.1 s, 22.1 s, and over 60 s twice (killed) | 0.71 to 1.64 s |
+
+The CPU a call uses stayed about the same, at 220 to 230 ms in release builds. The time went to waiting:
+
+- **The kernel's process table.** `sysctl kern.proc.all`, which `ps` also uses, waits for every process that is part-way through exec, and on this Mac it stayed blocked for 4 seconds to 5 minutes at a time. Every slow call longer than a few seconds was waiting there. The table now comes from `proc_listallpids` and one `PROC_PIDTBSDINFO` read per process. During a 5-minute block that walk ran 754 times, with a median of 2 ms and a worst of 62 ms. Another user's process and a zombie still need the per-process kernel record. It blocked only on a process stuck in exec, and there was never more than one of those.
+- **`launchctl list`.** It used 10 ms of CPU, but a first scan waited 90 to 190 ms for it to start and print. launchd now answers inside the process in 3 to 8 ms with the same PID and label pairs, and `launchctl` remains as a fallback. The live checks compare the two.
+- **Reading every process one at a time.** A first scan reads each process the user owns, about 900 of them. These reads now run on every core.
+- **Reading them twice.** If an exec happened during a scan, which it did in about one scan in three, the scan started again from nothing. The second pass now reuses what the first one read.
+
+[Release-mode benchmark](scan-2026-12-17.json), compared with `main` built the same way, two runs each, CPU on the scanning thread:
+
+| | `main` | This change |
+|---|---:|---:|
+| First scan | 311 / 165 ms | 68 / 81 ms |
+| Process table, median | 1.2 / 1.3 ms | 6.3 / 6.3 ms |
+| Steady scan, median | 37.6 / 35.5 ms | 36.8 / 38.4 ms |
+| Scan with the panel closed, median | 33.8 / 29.9 ms | 39.0 / 40.4 ms |
+
+The process table costs about 5 ms more per scan because it is now one call per process. With the panel closed the app scans every 30 seconds, so that is about 0.02% of a core. With the panel open it scans every 2 to 10 seconds, so the cost is at most about 0.25%. The closed-panel median rose by more than the table explains, but the steady scan, which does the same table read, did not. At this load a single scan's CPU varied from 20 to 87 ms within one run, so neither difference is clear of noise. `scripts/measure-usage.c` was not run because another copy of the app was already running and using the same bundle identifier.
+
+Some delay is left over. Under this load the scheduler sometimes leaves the process waiting for a few hundred milliseconds, even when it uses less than 10 ms of CPU. `ProcessReading.snapshot()` still runs `ps`, which blocks in the same place, and stops it after 3 seconds.
+
 ## 2026-12-13 · Idle footprint with the panel closed
 
 Measured with `scripts/measure-usage.c` over 60 s windows after a 100 s warm-up, release builds, menu bar readouts set to load, memory, CPU and servers, on a Mac under a load average of 4 to 12 from other builds. Two runs each.
