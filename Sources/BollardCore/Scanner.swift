@@ -58,7 +58,7 @@ public enum Native {
   }
   /// One result per index, in order, worked out on every core once there are enough to share.
   /// A first scan reads each process the user owns, and in turn that was most of a one-shot
-  /// `bollard --json`. Later scans read only the few processes born since the last one.
+  /// `bollard --json`.
   package static func each<T>(_ count: Int, _ read: @Sendable (Int) -> T) -> [T] {
     guard count >= 64 else { return (0..<count).map(read) }
     return [T](unsafeUninitializedCapacity: count) { buffer, initialized in
@@ -299,7 +299,12 @@ public final class Scanner {
       if let cached { keep(cached, e, name) } else { unread.append((e, name)) }
     }
     let pending = unread
-    let read = Native.each(pending.count) { Native.proc(pending[$0].entry, me: me) }
+    // Only a first scan reads enough to repay waking every core. On a busy Mac a later scan still
+    // finds dozens of new processes, and reading those in parallel cost the idle app CPU.
+    let read =
+      previous.isEmpty
+      ? Native.each(pending.count) { Native.proc(pending[$0].entry, me: me) }
+      : pending.map { Native.proc($0.entry, me: me) }
     for (record, (e, name)) in zip(read, pending) {
       if let record { keep(record, e, name) }
     }

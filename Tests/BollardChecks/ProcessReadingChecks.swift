@@ -150,6 +150,29 @@ func processReadingChecks() throws {
           + UInt64(k.kp_proc.p_starttime.tv_usec)
     },
     "the process table matches the kernel's record, down to the last character of a long name")
+  // Another user's process is read from the kernel once, then from its short record. A second read
+  // must describe each such process the same way, and launchd as the kernel does.
+  let me = getuid()
+  var earlier: [Int32: DPEntry] = [:]
+  for e in try Native.table() where e.uid != me { earlier[e.pid] = e }
+  let later = try Native.table().filter { $0.uid != me }
+  var steady = true
+  for e in later {
+    guard let a = earlier[e.pid], a.start == e.start else { continue }
+    steady = steady && a.ppid == e.ppid && a.uid == e.uid && a.tty == e.tty
+    steady = steady && name(a.comm) == name(e.comm)
+  }
+  var launchdMatches = false
+  if let e = later.first(where: { $0.pid == 1 }), let k = kernel(1) {
+    let start = UInt64(k.kp_proc.p_starttime.tv_sec) * 1_000_000
+    let started = start + UInt64(k.kp_proc.p_starttime.tv_usec)
+    launchdMatches =
+      name(e.comm) == name(k.kp_proc.p_comm) && e.uid == k.kp_eproc.e_ucred.cr_uid
+      && e.start == started
+  }
+  test.check(
+    later.count > 50 && steady && launchdMatches,
+    "another user's process reads the same from its kept record as from the kernel")
 
   // The user's own processes are measured without ps, as a rate between readings. Whatever the
   // load, it lies between this process's CPU time across the spin over the longest window the

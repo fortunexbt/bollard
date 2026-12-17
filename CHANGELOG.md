@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.2.7 — 2026-12-17
+
+- With the panel closed, Bollard uses as little CPU on a busy Mac as 4.2.5 did. 4.2.6 used slightly more. Processes started since the last refresh are read one at a time again, and only the first scan, which reads everything, uses every core. Another user's process is read from the kernel once instead of on every refresh, so reading the process list costs about a third less.
+
 ## 4.2.6 — 2026-12-17
 
 - `bollard --json`, which MUTX runs before it moves anything to the Trash, answers in about a fifth of a second on a heavily loaded Mac, down from half a second. It no longer stalls for seconds or minutes while macOS is busy starting a process, which had made MUTX give up after 20 seconds. Bollard now reads processes one at a time instead of waiting for the whole process list, asks launchd for job names directly, and reads on every core.
