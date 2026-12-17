@@ -85,9 +85,14 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
   /// The tile and text, a layer apart from the view's own so a live resize can fade out the end
   /// of text that doesn't fit, rather than cut it afresh at every step.
   private let picture = CALayer()
-  private let fade = CAGradientLayer()
+  private let fade = CALayer()
+  /// One fade for each line of text, as the two lines break at different words.
+  private let lineFades = [CAGradientLayer(), CAGradientLayer()]
   /// Set while drawing text uncut, for a picture whose end is faded.
   private var uncut = false
+  /// Where each word of the uncut text ends, line by line, so a live resize fades a line out
+  /// after its last whole word rather than partway through one.
+  private var wordEnds: [[Double]] = [[], []]
 
   // Layout, from the last update.
   private var tileRect = NSRect.zero
@@ -116,9 +121,14 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     picture.contentsGravity = .left
     fade.actions = still
     fade.anchorPoint = .zero
-    fade.startPoint = CGPoint(x: 0, y: 0.5)
-    fade.endPoint = CGPoint(x: 1, y: 0.5)
-    fade.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+    for line in lineFades {
+      line.actions = still
+      line.anchorPoint = .zero
+      line.startPoint = CGPoint(x: 0, y: 0.5)
+      line.endPoint = CGPoint(x: 1, y: 0.5)
+      line.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+      fade.addSublayer(line)
+    }
     layer?.insertSublayer(picture, at: 0)
     NotificationCenter.default.addObserver(
       self, selector: #selector(resizeEnded), name: .panelResizeEnded, object: nil)
@@ -497,15 +507,28 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     placeFade()
   }
 
-  /// Masks an uncut picture to the text's room, fading over its last few points.
+  /// Masks an uncut picture to the text's room. A line that doesn't fit fades over its last few
+  /// points and ends after its last whole word that does, or at the room's edge if none does.
   private func placeFade() {
     guard rendered?.detail == -2 else {
       if picture.mask != nil { picture.mask = nil }
       return
     }
-    let width = max(1, textRect.maxX)
-    fade.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
-    fade.locations = [0, NSNumber(value: max(0, (width - 18) / width)), 1]
+    let room = max(1, textRect.maxX)
+    let h = bounds.height
+    // The lines meet a point below the first line's 17 pt box.
+    let split = (h - 32) / 2 + 18
+    fade.frame = CGRect(x: 0, y: 0, width: room, height: h)
+    for (i, line) in lineFades.enumerated() {
+      let ends = wordEnds[i]
+      let whole = (ends.last ?? 0) <= room
+      let end = whole ? room : max(1, ends.last(where: { $0 <= room }) ?? room)
+      // Each line's band, from the row's top in a flipped layer tree and from its bottom otherwise.
+      let band = i == 0 ? 0...split : split...h
+      let y = picture.contentsAreFlipped() ? band.lowerBound : h - band.upperBound
+      line.frame = CGRect(x: 0, y: y, width: end, height: band.upperBound - band.lowerBound)
+      line.locations = whole ? [0, 1, 1] : [0, NSNumber(value: max(0, (end - 18) / end)), 1]
+    }
     if picture.mask !== fade { picture.mask = fade }
   }
 
@@ -559,6 +582,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     // First line: pin, the name, then the PID and the task, which give way to the name.
     var x = textRect.minX
     let limit = uncut ? .greatestFiniteMagnitude : textRect.maxX
+    if uncut { wordEnds = [[], []] }
     if pinned {
       Symbols.draw(
         "pin.fill", size: 9, weight: .regular, color: .secondaryLabelColor,
@@ -571,8 +595,10 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     line(
       heading, NSRect(x: x, y: top, width: headingWidth, height: 17), font: Self.headingFont,
       color: .labelColor, mode: .byTruncatingMiddle)
+    noteWordEnds(heading, at: x, font: Self.headingFont, line: 0)
     x += headingWidth + 5
     if showPID {
+      noteWordEnds(pid, at: x, font: Self.pidFont, line: 0, whole: true)
       line(
         pid, NSRect(x: x, y: top + 3, width: pidWidth - 5, height: 13), font: Self.pidFont,
         color: .secondaryLabelColor, mode: .byClipping)
@@ -582,6 +608,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
       line(
         info, NSRect(x: x, y: top + 1, width: limit - x, height: 16), font: Self.infoFont,
         color: .secondaryLabelColor, mode: .byTruncatingTail)
+      noteWordEnds(info, at: x, font: Self.infoFont, line: 0)
     }
     // Second line: a warning, what it is, then the branch.
     x = textRect.minX
@@ -598,6 +625,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     line(
       subtitle, NSRect(x: x, y: second, width: subtitleWidth, height: 14), font: Self.subtitleFont,
       color: tone, mode: .byTruncatingTail)
+    noteWordEnds(subtitle, at: x, font: Self.subtitleFont, line: 1)
     x += subtitleWidth + 5
     if let branch, limit - x > 24 {
       Symbols.draw(
@@ -607,6 +635,19 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
         branch,
         NSRect(x: x + 17, y: second, width: min(branchWidth - 17, limit - x - 17), height: 14),
         font: Self.subtitleFont, color: tone, mode: .byTruncatingMiddle)
+      noteWordEnds(branch, at: x + 17, font: Self.subtitleFont, line: 1, whole: true)
+    }
+  }
+
+  /// Notes where the words of uncut text drawn at x end; whole text such as a PID or a branch
+  /// counts as one word. Measured once a picture is rendered, never during the drag.
+  private func noteWordEnds(
+    _ text: String, at x: Double, font: NSFont, line: Int, whole: Bool = false
+  ) {
+    guard uncut else { return }
+    let words = whole ? [text[...]] : text.split(separator: " ")
+    for word in words {
+      wordEnds[line].append(x + width(String(text[..<word.endIndex]), font))
     }
   }
 
