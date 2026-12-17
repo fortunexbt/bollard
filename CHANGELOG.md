@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.2.6 — 2026-12-17
+
+- `bollard --json`, which MUTX runs before it moves anything to the Trash, answers in about a fifth of a second on a heavily loaded Mac, down from half a second. It no longer stalls for seconds or minutes while macOS is busy starting a process, which had made MUTX give up after 20 seconds. Bollard now reads processes one at a time instead of waiting for the whole process list, asks launchd for job names directly, and reads on every core.
+- The Activity process list keeps updating when macOS is slow to report processes. Your own processes are measured directly, and their CPU is shown as use since the last refresh, as in Activity Monitor. System processes appear whenever `ps` answers in time. When it doesn't, the list keeps its last readings instead of showing an error.
+- A background command that hangs, such as `ps` or `launchctl`, no longer holds Bollard past its time limit, and Bollard doesn't start a second copy while the first is still stuck.
+
 ## 4.2.5 — 2026-12-13
 
 - Resizing the panel is smoother: each row's figures and ports slide along with the edge instead of the row being redrawn, and a cut-off name shows whole, fading at its edge, until you let go. Rows are redrawn only when what they show changes. With the panel open this uses a little less CPU and about 7 MB less memory.

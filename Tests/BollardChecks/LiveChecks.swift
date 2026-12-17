@@ -223,6 +223,12 @@ func serviceChecks() throws {
     "launchd caution: \(agent?.cautions ?? [])")
   try require(agent?.origin == "launchd", agent?.origin ?? "nil")
   guard let agent else { throw SafetyError("Missing test launch agent") }
+  // The scan asks launchd in-process. launchctl is the oracle for what launchd would print.
+  let oracle = try Native.output("/bin/launchctl", ["list"], timeout: 5).split(separator: "\n")
+    .contains { $0.hasPrefix("\(agent.root.pid)\t") && $0.hasSuffix("\t\(label)") }
+  try require(
+    oracle && (try Native.launchdLabels()[agent.root.pid]) == label,
+    "launchd and launchctl name the same job")
   try Controller.stopService(agent)
   loaded = false
   let gone = try Controller.wait(for: agent.members, upTo: 5)

@@ -1596,7 +1596,7 @@ class Panel extends EventTarget {
     const servers = this.visibleJobs.filter((j) => j.lane === "Servers");
     const readouts = ["Servers", "Agent Sessions", "CPU", "Memory", "Network", "Load Average (1 min)"];
     this.openMenu([
-      { title: `Bollard 4.2.5 · ${processes.length} processes in 9 ms`, disabled: true },
+      { title: `Bollard 4.2.6 · ${processes.length} processes in 9 ms`, disabled: true },
       { title: "Refresh", key: "⌘R", run: () => { this.tick(); this.notice("Refreshed the sample workspace.") } },
       { title: "Copy a Free Port", run: () => this.copy("5174", "Copied available port 5174.") },
       ...(["activity", "projects"].includes(s.page) && !(s.metric && s.byProcess) ? ["-",
@@ -1626,7 +1626,7 @@ class Panel extends EventTarget {
       pref("login", "Launch at Login", (on) => on ? "Bollard opens when you log in to your Mac." : "Bollard won’t open at login."),
       pref("update", "Update Automatically", (on) => on ? "Bollard checks GitHub hourly and installs signed updates while it’s idle." : "Bollard won’t check for updates until you ask."),
       "-",
-      { title: "Check for Updates…", run: () => this.notice("Bollard 4.2.5 is the latest version.") },
+      { title: "Check for Updates…", run: () => this.notice("Bollard 4.2.6 is the latest version.") },
       { title: "Quit Bollard", key: "⌘Q", run: () => { this.resetSample(); this.notice("On your Mac, this quits Bollard. Here the sample starts over.") } },
     ], anchor);
   }
