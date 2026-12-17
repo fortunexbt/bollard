@@ -1,5 +1,6 @@
 import Foundation
 import ProcessBridge
+import Synchronization
 
 /// Read-only process metrics. A kernel name and start time are sufficient for display, never control.
 package struct ProcessReading: Identifiable, Hashable, Sendable {
@@ -9,20 +10,59 @@ package struct ProcessReading: Identifiable, Hashable, Sendable {
   package let resident: UInt64
   package let system: Bool
 
+  /// The user's own processes come from libproc, which answers even while the kernel's process
+  /// table is blocked. Only ps, which runs as root, can measure system processes, and on a loaded
+  /// Mac it can take minutes, so those rows are added when it answers in time.
   package static func snapshot() throws -> [ProcessReading] {
+    let user = getuid()
     let before = try Native.table()
-    let text: String
-    do {
-      text = try Native.output("/bin/ps", ["-A", "-o", "pid=,uid=,%cpu=,rss=,ucomm="])
-    } catch {
-      // Native.output can include the last line of unfiltered process output in its error.
-      throw SafetyError("Could not read CPU and memory measurements from ps.")
+    let first = records(before, user: user)
+    let now = UInt64(Date().timeIntervalSince1970 * 1_000_000)
+    var usage: [Int32: (resident: UInt64, cpu: UInt64)] = [:]
+    for (pid, record) in first where record.uid == user {
+      if let u = Native.usage(pid) { usage[pid] = (u.resident, u.cpu) }
     }
+    let text = try? Native.output("/bin/ps", ["-A", "-o", "pid=,uid=,%cpu=,rss=,ucomm="])
     let after = try Native.table()
-    let rows = reconcile(text, before: before, after: after, user: getuid())
+    let last = records(after, user: user)
+    var rows: [ProcessReading] = []
+    rows.reserveCapacity(last.count)
+    var seen: [Identity: CPUSample] = [:]
+    let earlier = samples.withLock { $0 }
+    for (pid, u) in usage {
+      guard let record = first[pid], last[pid] == record else { continue }
+      let id = Identity(pid: pid, start: record.start, unique: 0, version: 0)
+      let sample = CPUSample(cpu: u.cpu, at: now)
+      seen[id] = sample
+      rows.append(
+        ProcessReading(
+          id: id, name: record.name, cpu: sample.percent(since: earlier[id], start: record.start),
+          resident: u.resident, system: false))
+    }
+    samples.withLock { $0 = seen }
+    if let text {
+      rows += reconcile(text, before: before, after: after, user: user).filter(\.system)
+    }
     guard !rows.isEmpty else { throw SafetyError("Process measurements are unavailable.") }
     return rows
   }
+
+  /// CPU time in nanoseconds at a wall-clock time in microseconds.
+  private struct CPUSample {
+    let cpu: UInt64
+    let at: UInt64
+    /// Since the previous reading, like Activity Monitor. A process seen for the first time gets
+    /// its average since it started.
+    func percent(since previous: CPUSample?, start: UInt64) -> Double {
+      let (cpu, wall) =
+        if let previous, previous.cpu <= cpu, previous.at < at {
+          (cpu - previous.cpu, at - previous.at)
+        } else { (cpu, at > start ? at - start : 0) }
+      guard wall > 0 else { return 0 }
+      return Double(cpu) / 1_000 / Double(wall) * 100
+    }
+  }
+  private static let samples = Mutex<[Identity: CPUSample]>([:])
 
   private struct Record: Equatable {
     let uid: UInt32
