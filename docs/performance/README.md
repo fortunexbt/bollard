@@ -33,7 +33,14 @@ The CPU a call uses stayed about the same, at 220 to 230 ms in release builds. T
 
 The process table costs about 5 ms more per scan because it is now one call per process. With the panel closed the app scans every 30 seconds, so that is about 0.02% of a core. With the panel open it scans every 2 to 10 seconds, so the cost is at most about 0.25%. The closed-panel median rose by more than the table explains, but the steady scan, which does the same table read, did not. At this load a single scan's CPU varied from 20 to 87 ms within one run, so neither difference is clear of noise. `scripts/measure-usage.c` was not run because another copy of the app was already running and using the same bundle identifier.
 
-Some delay is left over. Under this load the scheduler sometimes leaves the process waiting for a few hundred milliseconds, even when it uses less than 10 ms of CPU. `ProcessReading.snapshot()` still runs `ps`, which blocks in the same place, and stops it after 3 seconds.
+Some delay is left over. Under this load the scheduler sometimes leaves the process waiting for a few hundred milliseconds, even when it uses less than 10 ms of CPU. Another user's process still needs the per-process kernel record. In 1.1 million of those calls over 10 minutes, including a 40-second `ps` stall, the worst took 1.4 s, and every slow call was on a settled daemon.
+
+The process readings list ran `ps`, which blocks in the same place, and once took 40.9 s while simulator processes were stuck mid-launch. Its 3-second timeout couldn't stop it: a process blocked in the kernel ignores SIGTERM until the call returns, and `Native.output` waited for it to exit. Each refresh of the open list then started another `ps`. Now:
+
+- `Native.output` returns at its deadline, leaves the stuck child to a background thread, and won't start the same command again until that child has exited.
+- The readings list measures the user's own processes through libproc, with CPU calculated as a rate since the previous reading, as Activity Monitor does.
+- `ps` runs as root, so it still measures system processes. Those rows are added when it answers in time.
+- If `ps` misses its deadline, the list keeps its last readings instead of showing an error.
 
 ## 2026-12-13 · Idle footprint with the panel closed
 

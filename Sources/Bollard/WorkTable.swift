@@ -537,7 +537,8 @@ struct WorkTable: NSViewRepresentable {
       let width = max(1, width)
       if let hit = measured[key], hit.width == width { return hit.height }
       sizer.rootView = content()
-      let height = max(1, sizer.sizeThatFits(in: CGSize(width: width, height: 100_000)).height)
+      let fit = sizer.sizeThatFits(in: CGSize(width: width, height: 100_000))
+      let height = Double(max(1, fit.height))
       measured[key] = (width, height)
       return height
     }
