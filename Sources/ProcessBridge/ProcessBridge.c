@@ -19,9 +19,9 @@
 struct dp_unique { uint8_t uuid[16]; uint64_t unique, parent; int32_t version, original_parent_version; uint64_t reserved[2]; };
 _Static_assert(sizeof(struct dp_unique) == 56, "Darwin process identity ABI");
 
-// The kernel's own record of one process. It is the only source for another user's process and
-// for a zombie, which the per-process calls refuse.
-static int table_entry(int32_t pid, DPEntry *e) {
+// The kernel's own record of one process. It is the only source for another user's start time
+// and terminal, and for a zombie, which the per-process calls refuse.
+static int table_entry(int32_t pid, DPEntry *e, uint32_t *tdev, int32_t *tpgid) {
   int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
   struct kinfo_proc k;
   size_t size = sizeof(k);
@@ -35,7 +35,27 @@ static int table_entry(int32_t pid, DPEntry *e) {
   e->foreground = e->tty && k.kp_eproc.e_tpgid == k.kp_eproc.e_pgid;
   e->start = (uint64_t)k.kp_proc.p_starttime.tv_sec * 1000000 + (uint64_t)k.kp_proc.p_starttime.tv_usec;
   strlcpy(e->comm, k.kp_proc.p_comm, sizeof(e->comm));
+  *tdev = (uint32_t)k.kp_eproc.e_tdev;
+  *tpgid = k.kp_eproc.e_tpgid;
   return 1;
+}
+
+// What the kernel's record said about another user's process, kept for as long as the process
+// keeps its unique ID and exec generation. That record cost as much as reading every one of the
+// user's own processes, so it's read once per process, and the fields that can change come from
+// the short record on every read.
+typedef struct {
+  int32_t pid, version, tpgid;
+  uint32_t tdev;
+  uint64_t unique, start;
+  char comm[17];
+} DPKnown;
+static DPKnown *known;
+static int known_count;
+static pthread_mutex_t known_lock = PTHREAD_MUTEX_INITIALIZER;
+static int by_pid(const void *a, const void *b) {
+  int32_t x = ((const DPKnown *)a)->pid, y = ((const DPKnown *)b)->pid;
+  return (x > y) - (x < y);
 }
 
 // The list of PIDs, then one read per process. Asking the kernel for the whole table in one call
@@ -50,33 +70,96 @@ int dp_table(DPEntry *buffer, int capacity) {
   int total = proc_listallpids(pids, room * (int)sizeof(pid_t));
   if (total <= 0) { int e = errno ? errno : EIO; free(pids); return -e; }
   if (total > capacity) { free(pids); return -EOVERFLOW; }
+  // Each entry's terminal and its foreground group, so a kept record's foreground flag follows the
+  // terminal it shares with a process read fresh.
+  uint32_t *tdevs = malloc(total * sizeof(uint32_t));
+  int32_t *tpgids = malloc(total * sizeof(int32_t));
+  uint8_t *kept = calloc(total, 1);
+  DPKnown *next = malloc(total * sizeof(DPKnown));
+  if (!tdevs || !tpgids || !kept || !next) {
+    free(pids); free(tdevs); free(tpgids); free(kept); free(next);
+    return -ENOMEM;
+  }
+  int next_count = 0;
+  pthread_mutex_lock(&known_lock);
   int count = 0;
   for (int i = 0; i < total; i++) {
     DPEntry *e = &buffer[count];
     struct proc_bsdinfo b;
     if (pids[i] <= 0) continue;
-    if (proc_pidinfo(pids[i], PROC_PIDTBSDINFO, 0, &b, sizeof(b)) != sizeof(b)) {
-      count += table_entry(pids[i], e);
+    if (proc_pidinfo(pids[i], PROC_PIDTBSDINFO, 0, &b, sizeof(b)) == sizeof(b)) {
+      e->pid = b.pbi_pid;
+      e->ppid = b.pbi_ppid;
+      e->pgid = b.pbi_pgid;
+      e->uid = b.pbi_uid;
+      e->status = b.pbi_status;
+      e->tty = b.e_tdev != (uint32_t)NODEV;
+      e->foreground = e->tty && b.e_tpgid == b.pbi_pgid;
+      e->start = b.pbi_start_tvsec * 1000000 + b.pbi_start_tvusec;
+      // pbi_comm stops a character short of the 16 that ps prints. The longer name starts with the
+      // same characters unless the process renamed itself, so it supplies the last one.
+      size_t length = strlcpy(e->comm, b.pbi_comm, sizeof(e->comm));
+      if (length == sizeof(b.pbi_comm) - 1 && !strncmp(b.pbi_name, b.pbi_comm, length)) {
+        e->comm[length] = b.pbi_name[length];
+        e->comm[length + 1] = 0;
+      }
+      tdevs[count] = b.e_tdev;
+      tpgids[count] = b.e_tpgid;
+      count++;
       continue;
     }
-    e->pid = b.pbi_pid;
-    e->ppid = b.pbi_ppid;
-    e->pgid = b.pbi_pgid;
-    e->uid = b.pbi_uid;
-    e->status = b.pbi_status;
-    e->tty = b.e_tdev != (uint32_t)NODEV;
-    e->foreground = e->tty && b.e_tpgid == b.pbi_pgid;
-    e->start = b.pbi_start_tvsec * 1000000 + b.pbi_start_tvusec;
-    // pbi_comm stops a character short of the 16 that ps prints. The longer name starts with the
-    // same characters unless the process renamed itself, so it supplies the last one.
-    size_t length = strlcpy(e->comm, b.pbi_comm, sizeof(e->comm));
-    if (length == sizeof(b.pbi_comm) - 1 && !strncmp(b.pbi_name, b.pbi_comm, length)) {
-      e->comm[length] = b.pbi_name[length];
-      e->comm[length + 1] = 0;
+    // Another user's process, or a zombie. A zombie has no identity record and is read in full.
+    struct dp_unique u;
+    struct proc_bsdshortinfo s;
+    if (proc_pidinfo(pids[i], 17, 0, &u, sizeof(u)) == sizeof(u)
+        && proc_pidinfo(pids[i], PROC_PIDT_SHORTBSDINFO, 0, &s, sizeof(s)) == sizeof(s)
+        && s.pbsi_pid == pids[i]) {
+      DPKnown key = {.pid = pids[i]};
+      DPKnown *k = known ? bsearch(&key, known, known_count, sizeof(DPKnown), by_pid) : NULL;
+      // The short record's name stops at 15 characters, so the kept one must start with it.
+      if (k && k->unique == u.unique && k->version == u.version
+          && !strncmp(k->comm, s.pbsi_comm, strnlen(s.pbsi_comm, sizeof(s.pbsi_comm)))) {
+        e->pid = s.pbsi_pid;
+        e->ppid = s.pbsi_ppid;
+        e->pgid = s.pbsi_pgid;
+        e->uid = s.pbsi_uid;
+        e->status = s.pbsi_status;
+        e->tty = k->tdev != (uint32_t)NODEV;
+        e->foreground = e->tty && k->tpgid == s.pbsi_pgid;
+        e->start = k->start;
+        strlcpy(e->comm, k->comm, sizeof(e->comm));
+        tdevs[count] = k->tdev;
+        tpgids[count] = k->tpgid;
+        kept[count] = 1;
+        next[next_count++] = *k;
+        count++;
+        continue;
+      }
+      if (table_entry(pids[i], e, &tdevs[count], &tpgids[count])) {
+        DPKnown fresh = {.pid = e->pid, .version = u.version, .tpgid = tpgids[count],
+                         .tdev = tdevs[count], .unique = u.unique, .start = e->start};
+        strlcpy(fresh.comm, e->comm, sizeof(fresh.comm));
+        next[next_count++] = fresh;
+        count++;
+      }
+      continue;
     }
-    count++;
+    count += table_entry(pids[i], e, &tdevs[count], &tpgids[count]);
   }
-  free(pids);
+  qsort(next, next_count, sizeof(DPKnown), by_pid);
+  free(known);
+  known = next;
+  known_count = next_count;
+  pthread_mutex_unlock(&known_lock);
+  for (int i = 0; i < count; i++) {
+    if (!kept[i] || tdevs[i] == (uint32_t)NODEV) continue;
+    for (int j = 0; j < count; j++) {
+      if (kept[j] || tdevs[j] != tdevs[i]) continue;
+      buffer[i].foreground = tpgids[j] == buffer[i].pgid;
+      break;
+    }
+  }
+  free(pids); free(tdevs); free(tpgids); free(kept);
   return count;
 }
 

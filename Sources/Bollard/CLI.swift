@@ -3,7 +3,7 @@ import BollardCore
 import Foundation
 import Synchronization
 
-let version = "4.2.6"
+let version = "4.2.7"
 let isPreview = Bundle.main.bundleIdentifier == "com.fortunexbt.bollard.preview"
 
 /// The applications the user has open: the ones with a Dock icon.
