@@ -55,6 +55,18 @@ public enum Native {
     if p.comm.isEmpty { p.comm = name }
     return p
   }
+  /// One result per index, in order, worked out on every core once there are enough to share.
+  /// A first scan reads each process the user owns, and in turn that was most of a one-shot
+  /// `bollard --json`. Later scans read only the few processes born since the last one.
+  package static func each<T>(_ count: Int, _ read: @Sendable (Int) -> T) -> [T] {
+    guard count >= 64 else { return (0..<count).map(read) }
+    return [T](unsafeUninitializedCapacity: count) { buffer, initialized in
+      // Each index is written once, by the one thread that was handed it.
+      nonisolated(unsafe) let slots = buffer.baseAddress!
+      DispatchQueue.concurrentPerform(iterations: count) { (slots + $0).initialize(to: read($0)) }
+      initialized = count
+    }
+  }
   /// The process generation, which exec advances. 0 when the process is gone.
   package static func generation(_ pid: Int32) -> Int32 { dp_generation(pid) }
   static func cwd(_ pid: Int32) -> String {
@@ -154,8 +166,19 @@ public enum Native {
     }
     return text
   }
+  /// launchd answers in this process in a few milliseconds. Waiting for `launchctl list` to start
+  /// and print was a third of a first scan on a busy Mac, so it is only the fallback.
   public static func launchdLabels() throws -> [Int32: String] {
     var result: [Int32: String] = [:]
+    var jobs: UnsafeMutablePointer<DPJob>?
+    let count = dp_launchd_jobs(&jobs)
+    defer { free(jobs) }
+    if count >= 0 {
+      for var job in UnsafeBufferPointer(start: jobs, count: Int(count)) {
+        result[job.pid] = cString(&job.label)
+      }
+      return result
+    }
     for line in try output("/bin/launchctl", ["list"]).split(separator: "\n") {
       let c = line.split(whereSeparator: { $0.isWhitespace })
       if c.count >= 3, let pid = Int32(c[0]) { result[pid] = String(c[2]) }
@@ -191,8 +214,8 @@ public struct Scan: Sendable {
   }
 }
 
-/// Builds a process snapshot cheaply: one kernel call for the table, one descriptor walk for
-/// sockets, and the per-process reads only for generations not seen before.
+/// Builds a process snapshot cheaply: a short read per process for the table, one descriptor walk
+/// for sockets, and the fuller per-process reads only for generations not seen before.
 public final class Scanner {
   /// One record per PID. Reuse it only while generation, parent and credentials still match.
   private var previous: [Int32: Proc] = [:]
@@ -225,16 +248,8 @@ public final class Scanner {
     let me = getuid()
     var all: [Int32: Proc] = [:]
     all.reserveCapacity(entries.count)
-    for e in entries where e.pid > 0 {
-      var comm = e.comm
-      let name = Native.cString(&comm)
-      // exec keeps the PID and start time but replaces the program, so a changed name means the
-      // cached record describes something that no longer exists.
-      let cached = previous[e.pid].flatMap {
-        $0.identity.start == e.start && $0.tableName == name
-          && $0.parent == e.ppid && $0.uid == e.uid && $0.zombie == (e.status == 5) ? $0 : nil
-      }
-      guard var p = cached ?? Native.proc(e, me: me) else { continue }
+    func keep(_ record: Proc, _ e: DPEntry, _ name: String) {
+      var p = record
       p.tableName = name
       p.parent = e.ppid
       p.pgid = e.pgid
@@ -246,6 +261,23 @@ public final class Scanner {
       p.runnableThreads = nil
       p.activity = Activity()
       all[e.pid] = p
+    }
+    var unread: [(entry: DPEntry, name: String)] = []
+    for e in entries where e.pid > 0 {
+      var comm = e.comm
+      let name = Native.cString(&comm)
+      // exec keeps the PID and start time but replaces the program, so a changed name means the
+      // cached record describes something that no longer exists.
+      let cached = previous[e.pid].flatMap {
+        $0.identity.start == e.start && $0.tableName == name
+          && $0.parent == e.ppid && $0.uid == e.uid && $0.zombie == (e.status == 5) ? $0 : nil
+      }
+      if let cached { keep(cached, e, name) } else { unread.append((e, name)) }
+    }
+    let pending = unread
+    let read = Native.each(pending.count) { Native.proc(pending[$0].entry, me: me) }
+    for (record, (e, name)) in zip(read, pending) {
+      if let record { keep(record, e, name) }
     }
     guard !all.isEmpty else { throw SafetyError("Process access unavailable.") }
     // A server can close, rebind or start listening without changing descriptor numbers or types.
@@ -290,6 +322,10 @@ public final class Scanner {
       stale.insert(p.pid)
     }
     if !stale.isEmpty, retry {
+      // Keep what this pass read, so the next one rereads only the stale records. A first scan has
+      // no earlier one to reuse, and it read every process twice whenever an exec was in flight,
+      // which on a busy Mac was one scan in three.
+      previous = all
       for pid in stale { previous[pid] = nil }
       return try scan(
         sampling: sampling, apps: apps, titles: titles, browserActivity: browserActivity,
