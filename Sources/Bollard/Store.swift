@@ -307,6 +307,7 @@ enum WorkloadSort: String, CaseIterable {
   }
   @ObservationIgnored private var armTimer: Task<Void, Never>?
   @ObservationIgnored private let monitor = ProcessMonitor()
+  @ObservationIgnored private var exitRefresh: Task<Void, Never>?
   @ObservationIgnored private var exits: [Identity: DispatchSourceProcess] = [:]
   /// Identities Bollard itself signalled recently, so their exit is not reported as unexpected.
   @ObservationIgnored private var ownStops: [Identity: Date] = [:]
@@ -459,13 +460,30 @@ enum WorkloadSort: String, CaseIterable {
       }
     }
   }
+  /// On a Mac full of agents something exits every second or two. Scanning for each one kept a
+  /// closed panel above 2% of a core, so closed, only an exit the menu bar or a notification
+  /// reports is worth an early scan, and exits close together share one.
+  private func refreshAfterExit(_ id: Identity) {
+    let section = workload(id)?.section
+    guard visible || section == .servers || (section == .agents && readouts.contains(.agents)),
+      exitRefresh == nil
+    else { return }
+    let due = (scan?.date ?? .distantPast).addingTimeInterval(visible ? 2 : 5)
+    exitRefresh = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(max(0, due.timeIntervalSinceNow)))
+      self?.exitRefresh = nil
+      self?.refresh()
+    }
+  }
   private func observeExits(_ workloads: [Workload]) {
     let live = Set(workloads.map(\.id))
     for id in Set(exits.keys).subtracting(live) { exits.removeValue(forKey: id)?.cancel() }
     for id in live where exits[id] == nil {
       let source = DispatchSource.makeProcessSource(
         identifier: id.pid, eventMask: .exit, queue: .main)
-      source.setEventHandler { [weak self] in Task { @MainActor in self?.refresh() } }
+      source.setEventHandler { [weak self] in
+        Task { @MainActor in self?.refreshAfterExit(id) }
+      }
       exits[id] = source
       source.resume()
     }

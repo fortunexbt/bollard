@@ -95,6 +95,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
   private var wordEnds: [[Double]] = [[], []]
 
   // Layout, from the last update.
+  private var checkRect = NSRect.zero
   private var tileRect = NSRect.zero
   private var textRect = NSRect.zero
   private var moreRect = NSRect.zero
@@ -335,6 +336,8 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
 
   // MARK: Layout
 
+  /// Everything after the name. The system's secondary color is too faint on light glass.
+  private static var tone: NSColor { NSColor.labelColor.withAlphaComponent(0.73) }
   private static let headingFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
   private static let infoFont = NSFont.systemFont(ofSize: 12)
   private static let subtitleFont = NSFont.systemFont(ofSize: 11)
@@ -352,8 +355,10 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     super.layout()
     let h = bounds.height
     var x = 9.0
-    if let checkbox {
-      checkbox.frame = NSRect(x: x, y: (h - 16) / 2, width: 16, height: 16)
+    if reviewing {
+      // Rows that can't be selected keep the column, with a lock in it, so the names line up.
+      checkRect = NSRect(x: x, y: (h - 16) / 2, width: 16, height: 16)
+      checkbox?.frame = checkRect
       x += 16 + 8
     }
     tileRect = NSRect(x: x, y: (h - 32) / 2, width: 32, height: 32)
@@ -539,6 +544,11 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
 
   private func drawContent() {
     guard let w else { return }
+    if reviewing, checkbox == nil {
+      Symbols.draw(
+        "lock.fill", size: 12, weight: .regular, color: .secondaryLabelColor,
+        in: checkRect.insetBy(dx: 2, dy: 1))
+    }
     TileImages.image(for: w, appearance: effectiveAppearance)?.draw(
       in: tileRect.insetBy(dx: -TileImages.margin, dy: -TileImages.margin))
     drawText()
@@ -550,7 +560,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     if morePorts > 0 {
       center(
         "+\(morePorts)", in: moreRect, font: Self.moreFont,
-        color: NSColor.labelColor.withAlphaComponent(0.73))
+        color: Self.tone)
     }
     if lock != nil {
       Symbols.draw(
@@ -565,7 +575,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
       } else {
         let top = (bounds.height - 29) / 2
         right(first, at: top, font: Self.metricBold, color: .labelColor)
-        right(second, at: top + 16, font: Self.metricFont, color: .secondaryLabelColor)
+        right(second, at: top + 16, font: Self.metricFont, color: Self.tone)
       }
     case .stop:
       NSColor.labelColor.withAlphaComponent(0.1).setFill()
@@ -613,7 +623,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
     // Second line: a warning, what it is, then the branch.
     x = textRect.minX
     let second = top + 19
-    let tone = NSColor.labelColor.withAlphaComponent(0.73)
+    let tone = Self.tone
     if warning {
       Symbols.draw(
         "exclamationmark.circle.fill", size: 11, weight: .regular, color: .systemOrange,
@@ -660,7 +670,7 @@ final class WorkRowView: NSView, NSViewToolTipOwner {
         : NSColor.labelColor.withAlphaComponent(0.09)
     fill.setFill()
     NSBezierPath(roundedRect: chip.rect, xRadius: 10.5, yRadius: 10.5).fill()
-    let color: NSColor = chip.browser || chip.exposed ? .labelColor : .secondaryLabelColor
+    let color: NSColor = chip.browser || chip.exposed ? .labelColor : Self.tone
     var text = chip.rect.insetBy(dx: 7, dy: 0)
     if chip.exposed {
       Symbols.draw(

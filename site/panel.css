@@ -81,7 +81,6 @@
 .bp-scope { flex: none; display: flex; align-items: center; gap: 10px }
 .bp-scope:empty { display: none }
 .bp-scope.metric { padding: 5px 18px }
-.bp-scope.metric .bp-seg { margin-left: 26px }
 .bp-scope.metric { flex-wrap: wrap; row-gap: 0 }
 .bp-pressure { flex-basis: 100%; display: flex; align-items: center; gap: 6px; height: 25px; font-size: 12px; color: var(--fg2) }
 .bp-pressure .grow:nth-of-type(2) { text-align: center }
@@ -133,13 +132,13 @@
 .bp .txt .h em { font-style: normal; font-size: 12px; color: var(--fg2); overflow: hidden; text-overflow: ellipsis }
 .bp .txt .s { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; color: color-mix(in srgb, var(--fg) 86%, transparent); white-space: nowrap; overflow: hidden }
 .bp .txt .s > span { overflow: hidden; text-overflow: ellipsis }
-.bp-port { flex: none; height: 21px; padding: 0 7px !important; border-radius: 11px; font: 500 11px/21px var(--mono); background: color-mix(in srgb, var(--fg) 9%, transparent); color: var(--fg2); cursor: pointer !important }
+.bp-port { flex: none; height: 21px; padding: 0 7px !important; border-radius: 11px; font: 500 11px/21px var(--mono); background: color-mix(in srgb, var(--fg) 9%, transparent); color: color-mix(in srgb, var(--fg) 86%, transparent); cursor: pointer !important }
 .bp-port.web { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--fg) }
 .bp-port.web:hover { background: color-mix(in srgb, var(--accent) 36%, transparent) }
 .bp-lock { flex: none; display: grid; place-items: center }
 .bp-trail { flex: none; width: 65px; display: flex !important; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 11px; font-variant-numeric: tabular-nums }
 .bp-trail b { font-weight: 500 }
-.bp-trail span { color: var(--fg2) }
+.bp-trail span { color: color-mix(in srgb, var(--fg) 86%, transparent) }
 .bp-stop { display: none !important; position: absolute; right: 9px; width: 25px; height: 25px; border-radius: 50%; place-items: center; background: color-mix(in srgb, var(--fg) 16%, transparent) }
 @media (hover: hover) {
   .bp-row:hover .bp-stop { display: grid !important }
@@ -521,7 +520,7 @@ html[data-resizing=tr], html[data-resizing=bl] { cursor: nesw-resize }
 
 /* Keep on screen: the symbol swaps in place, and the button squishes under a press and springs back. */
 .bp-main { position: relative; width: 100% }
-.bp-pin { position: absolute; z-index: 2; top: 9px; right: 13px; width: 26px; height: 26px; border-radius: 50%; display: grid !important; place-items: center; color: var(--fg2); background: var(--fill); transition: background .18s, color .18s, scale var(--bp-squish-t, .4s) var(--bp-squish, cubic-bezier(.3,1.5,.5,1)) }
+.bp-pin { position: absolute; z-index: 2; top: 9px; right: 17px; width: 26px; height: 26px; border-radius: 50%; display: grid !important; place-items: center; color: var(--fg2); background: var(--fill); transition: background .18s, color .18s, scale var(--bp-squish-t, .4s) var(--bp-squish, cubic-bezier(.3,1.5,.5,1)) }
 .bp-pin:hover { background: var(--fill2); color: var(--fg) }
 .bp-pin:active { scale: .86; transition: scale .08s ease-out }
 .bp-pin.on { color: var(--accent) }
@@ -546,7 +545,7 @@ html[data-resizing=tr], html[data-resizing=bl] { cursor: nesw-resize }
    With a bar of its own at the foot (review, previews), the list stops above it instead. */
 @property --dock { syntax: "<number>"; inherits: false; initial-value: 0 }
 .bp-main:has(> .bp-foot:empty) .bp-content { padding-bottom: 80px }
-.bp-main:has(> .bp-foot:empty) .bp-scroll:not(.open) { -webkit-mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 53px, black 76px); mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 53px, black 76px) }
+.bp-main:has(> .bp-foot:empty) .bp-scroll:not(.open) { -webkit-mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 64px, black 76px); mask: linear-gradient(to top, rgb(0 0 0 / var(--dock)) 64px, black 76px) }
 .bp-foot:not(:empty) { margin-bottom: 64px }
 /* The glass is the tab row's own rect, outset as it lifts (morph). */
 .bp-glass { position: absolute; z-index: 2; left: 50%; bottom: 10px; width: 0; height: 46px; translate: -50% 0; border-radius: 99px; pointer-events: none; opacity: 0;

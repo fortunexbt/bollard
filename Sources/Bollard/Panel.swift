@@ -77,7 +77,7 @@ struct Panel: View {
         VStack(spacing: 0) {
           if store.showStats && store.page != .previews {
             Vitals(store: store).overlay(alignment: .topTrailing) {
-              PinButton(store: store).padding(.top, 9).padding(.trailing, 13)
+              PinButton(store: store).padding(.top, 9).padding(.trailing, 17)
             }
           }
           searchBar
@@ -674,7 +674,9 @@ private struct DockMask: View {
       Color.black
       LinearGradient(
         stops: [
-          .init(color: .black, location: 0), .init(color: floor, location: 0.3),
+          // Gone by the docked bar's top edge, so its hairline never cuts through a row.
+          .init(color: .black, location: 0),
+          .init(color: floor, location: 1 - PageBar.height / PageBar.floatingHeight),
           .init(color: floor, location: 1),
         ], startPoint: .top, endPoint: .bottom
       )
@@ -1137,9 +1139,12 @@ private struct WorkList: View {
         }
         Text(group.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(
           .middle)
-        Text("\(count)").monospacedDigit().foregroundStyle(.secondary)
+        // Plain colors: a secondary style here would dim the header's own dimmed color again.
+        Text("\(count)").monospacedDigit().foregroundStyle(Color.primary.opacity(0.6))
         Spacer()
-        if let detail = group.detail { Text(detail).foregroundStyle(.secondary) }
+        if let detail = group.detail {
+          Text(detail).foregroundStyle(Color.primary.opacity(0.6))
+        }
         if store.metric == .network {
           Image(systemName: "xmark.circle.fill").font(.system(size: 14))
         } else if store.metric == nil && store.search.isEmpty {

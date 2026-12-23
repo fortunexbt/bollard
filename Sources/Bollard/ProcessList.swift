@@ -80,7 +80,7 @@ struct MetricScope: View {
       Picker("View by", selection: $store.byProcess) {
         Text("Workloads").tag(false)
         Text("Processes").tag(true)
-      }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 206)
+      }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 206, alignment: .leading)
       Spacer(minLength: 0)
       if store.showsProcesses {
         Text(store.metric == .memory ? "Resident memory" : "CPU per core")
