@@ -89,7 +89,7 @@ A change is done when those four Swift checks pass, plus the site suite in WebKi
 Branch from `origin/main` and open a PR into `main`. `main` is the release line, and every release is a `vX.Y.Z` tag on it. Releases need the owner's Mac, the Developer ID identity and the `notary` keychain profile, which notarytool can't read while the screen is locked.
 
 1. Bump the version in `Sources/Bollard/CLI.swift`, `CHANGELOG.md`, the README download link, `site/index.html`, `site/panel.js` and `scripts/test-site.cjs`.
-2. Build from a clean worktree at the merged commit: `SIGN_IDENTITY=… NOTARY_PROFILE=notary scripts/build.sh`, then `scripts/dmg.sh` with the same variables.
+2. Build from a clean worktree at the merged commit: `SIGN_IDENTITY=… NOTARY_PROFILE=notary scripts/build.sh`, then `scripts/dmg.sh` with the same variables and `LAYOUT_FROM=<the last released .dmg>`, which opens no Finder window.
 3. Tag the release and publish it on GitHub with the asset `Bollard-X.Y.Z.dmg`; the in-app updater accepts only that name. Bump `Casks/bollard.rb` in fortunexbt/homebrew-tap.
 4. Run `git archive HEAD site` into a temporary folder. Deploy that folder with `npx -y wrangler@4 pages deploy` to the site's Cloudflare Pages project on branch `main`; nothing deploys on push. Then run the site suite against https://getbollard.pages.dev/.
 
