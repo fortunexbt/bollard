@@ -256,9 +256,29 @@ async function inspect(browser, width, height) {
   } finally { await page.close() }
 }
 
+// The rest runs with reduced motion. This opens the page with motion on.
+async function opening(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(base.href, { waitUntil: "load", timeout: 60000 });
+    for (let open = 0; open < 2; open++) {
+      await page.locator(".status-item[aria-expanded=true]").waitFor();
+      const moving = await page.evaluate(() => document.getAnimations().map((a) => a.effect.target).filter((t) => t.closest("#live-panel")).map((t) => t.className));
+      if (open) assert.ok(moving.length > 5, "The panel animates open");
+      assert.ok(!moving.some((name) => /bp-glass/.test(name)), "The hidden dock glass stays out of the opening");
+      if (open) break;
+      await page.locator(".status-item").click();
+      await page.locator("#live-panel").waitFor({ state: "hidden" });
+      await page.locator(".status-item").click();
+    }
+    console.log("PASS", engine, "opening motion");
+  } finally { await page.close() }
+}
+
 (async () => {
   const browser = await playwright[engine].launch({ headless: true });
   try {
+    await opening(browser);
     for (const size of [[1440, 900], [1280, 720], [390, 844], [375, 812], [812, 375], [568, 320]]) {
       await inspect(browser, ...size);
     }

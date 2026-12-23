@@ -247,6 +247,8 @@ function rows(shown) {
   const out = [];
   const walk = (el) => {
     for (const child of el.children) {
+      // The floating dock's glass shows only in a wide panel, which sets its opacity itself.
+      if (child.matches(".bp-glass")) continue;
       if (!child.offsetHeight || child.offsetTop > 658) continue;
       if (child.offsetHeight > 96 && child.childElementCount && !child.matches("button")) walk(child);
       else out.push(child);

@@ -23,7 +23,7 @@
   background: var(--paper);
   font: 475 16px/1.48 Instrument, -apple-system, system-ui, sans-serif;
   scroll-behavior: smooth;
-  scroll-padding-top: 64px;
+  scroll-padding-top: calc(46px + env(safe-area-inset-top));
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -120,7 +120,7 @@ h1 {
 .fineprint span { margin-inline: 3px }
 .fineprint strong { font-weight: 650; color: #14324a }
 /* The track is fixed because an auto track grows to fit a panel wider than the column and pushes it right. */
-.product { display: grid; grid-template-columns: 100%; justify-items: center; padding-right: 2% }
+.product { scroll-margin-top: 9px; display: grid; grid-template-columns: 100%; justify-items: center; padding-right: 2% }
 /* The live panel is the product: native size (458 points) wherever the hero has room. */
 .app-shot { width: min(36vw, calc(var(--height) * .575), 458px); max-width: 100%; position: relative; touch-action: pan-y pinch-zoom }
 .product figcaption { gap: 10px; margin-top: 16px; padding: 3px 3px 3px 14px; border-radius: 20px; background: #ffffffc7; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 1px 4px #0d293924; font-size: 13px; font-weight: 500; letter-spacing: -.012em; color: #2b465a; white-space: nowrap }
@@ -263,7 +263,11 @@ footer nav a { font-size: 14px }
   .harbor { min-height: 0; padding-bottom: clamp(94px, 20vw, 144px) }
   .coast { object-position: center bottom }
   .wrap { width: min(90%,560px) }
-  .menubar { --bar: 52px }
+  :root { scroll-padding-top: calc(52px + env(safe-area-inset-top)) }
+  /* iOS Safari colors the status bar from a sticky header's own background, so here it is solid. */
+  .menubar { --bar: 52px; background: #bde4f9; transition: background-color .3s }
+  .menubar.frosted { background: var(--paper); box-shadow: 0 .5px 0 #0a274226 }
+  .menubar::before { display: none }
   .harbor { padding-top: 52px }
   .menubar .brand { font-size: 23px }
   .menubar nav { margin-left: auto; gap: 18px }
@@ -279,6 +283,7 @@ footer nav a { font-size: 14px }
   .fineprint span { margin-inline: 1px }
   .product { padding-right: 0; margin-top: 15px }
   .app-shot { width: min(100vw - 24px, 458px); max-width: none }
+  .demo.bp-host { width: min(100vw - 24px, 458px); margin-inline: calc(50% - min(50vw - 12px, 229px)) }
   .product figcaption { order: -1; margin: 0 0 10px; font-size: 13px }
   section.wrap { grid-template-columns: 1fr; gap: 38px; padding-block: 64px; width: min(88%,510px) }
   h2 { font-size: clamp(41px,9vw,54px); margin-left: -.03em }
