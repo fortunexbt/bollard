@@ -18,6 +18,24 @@ func stats(_ values: [Double]) -> [String: Double] {
     "min": sorted.first!, "max": sorted.last!,
   ]
 }
+/// The most memory this process has held so far.
+func peakFootprint() -> UInt64 {
+  var info = rusage_info_v4()
+  _ = withUnsafeMutablePointer(to: &info) {
+    $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+      proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
+    }
+  }
+  return info.ri_lifetime_max_phys_footprint
+}
+// Before anything else runs, so the peak it reaches is its own.
+let restingFootprint = peakFootprint()
+let transcriptCache = FileManager.default.temporaryDirectory.appendingPathComponent(
+  "bollard-bench-\(UUID().uuidString)")
+var transcripts = AgentActivity()
+let (_, transcriptRead) = measured { transcripts.update(cache: transcriptCache) }
+let transcriptFootprint = peakFootprint()
+try? FileManager.default.removeItem(at: transcriptCache)
 let scanner = Scanner()
 @MainActor func applications() -> Set<Int32> {
   Set(
@@ -88,6 +106,10 @@ for _ in 0..<15 {
 let result: [String: Any] = [
   "timestamp": ISO8601DateFormatter().string(from: Date()), "samples": 15,
   "first_scan_cpu_ms": firstScan,
+  "transcript_first_read_cpu_ms": transcriptRead,
+  "transcript_first_read_peak_mb": Double(transcriptFootprint) / 1e6,
+  "resting_mb": Double(restingFootprint) / 1e6,
+  "agent_visits": transcripts.visits.count, "agent_shots": transcripts.shots.count,
   "app_enumeration_cpu_ms": stats(appLists),
   "scan_without_browser_attribution_cpu_ms": stats(previews), "review_cpu_ms": stats(reviews),
   "session_lookup_cpu_ms": stats(conversations), "sessions": chatCount,

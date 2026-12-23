@@ -45,8 +45,6 @@ struct Panel: View {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.colorScheme) private var scheme
-  /// Absent where the panel is drawn on its own, as in renders.
-
   /// The layout the panel's width calls for, kept as a step rather than a number so a live
   /// resize redraws the panel only when it crosses a threshold.
   @State private var breadth = Breadth.narrow

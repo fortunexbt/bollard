@@ -2,6 +2,29 @@ import Foundation
 import ProcessBridge
 import Synchronization
 
+/// CPU time in nanoseconds at a wall-clock time in microseconds.
+package struct CPUSample: Sendable {
+  let cpu: UInt64
+  let at: UInt64
+  package init(cpu: UInt64, at: UInt64) {
+    self.cpu = cpu
+    self.at = at
+  }
+  init(cpu: UInt64, date: Date) {
+    self.init(cpu: cpu, at: UInt64(max(0, date.timeIntervalSince1970) * 1_000_000))
+  }
+  /// Since the previous reading, like Activity Monitor. A process seen for the first time gets
+  /// its average since it started.
+  package func percent(since previous: CPUSample?, start: UInt64) -> Double {
+    let (cpu, wall) =
+      if let previous, previous.cpu <= cpu, previous.at < at {
+        (cpu - previous.cpu, at - previous.at)
+      } else { (cpu, at > start ? at - start : 0) }
+    guard wall > 0 else { return 0 }
+    return Double(cpu) / 1_000 / Double(wall) * 100
+  }
+}
+
 /// Read-only process metrics. A kernel name and start time are sufficient for display, never control.
 package struct ProcessReading: Identifiable, Hashable, Sendable {
   package let id: Identity
@@ -47,21 +70,6 @@ package struct ProcessReading: Identifiable, Hashable, Sendable {
     return rows
   }
 
-  /// CPU time in nanoseconds at a wall-clock time in microseconds.
-  private struct CPUSample {
-    let cpu: UInt64
-    let at: UInt64
-    /// Since the previous reading, like Activity Monitor. A process seen for the first time gets
-    /// its average since it started.
-    func percent(since previous: CPUSample?, start: UInt64) -> Double {
-      let (cpu, wall) =
-        if let previous, previous.cpu <= cpu, previous.at < at {
-          (cpu - previous.cpu, at - previous.at)
-        } else { (cpu, at > start ? at - start : 0) }
-      guard wall > 0 else { return 0 }
-      return Double(cpu) / 1_000 / Double(wall) * 100
-    }
-  }
   private static let samples = Mutex<[Identity: CPUSample]>([:])
 
   private struct Record: Equatable {

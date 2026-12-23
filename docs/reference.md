@@ -100,7 +100,7 @@ bollard --login-status
 
 Use `:3000` or `port:3000` to target the verified listener and `pid:1234` to target a workload root. Exact project names and bare numbers must be unambiguous. Standalone agents and apps require an explicit root PID. Exit codes are 0 for success, 1 for usage or other errors, 2 for refusal, survivors or timeout and 3 for a stop, interrupt or kill with no match or for no available port. An empty listing succeeds. Free-port discovery starts at 3000 by default. Waits default to 30 seconds.
 
-`--json` returns rows with `name`, `runs`, `kind`, `section`, `pid`, `processes`, `ports`, `listeners`, `sockets`, `provenance`, `origin`, `branch`, `directory`, `command`, `cautions`, `blocked`, `launchd`, `exposed`, `orphan`, `url`, `memory` (resident bytes), `footprint`, `threads`, `runnableThreads`, `threadsMeasuredProcesses`, `threadsComplete`, `cpu` and `uptime`. A single scan lacks a previous CPU sample. Private or opaque commands can be empty. Treat the output as local diagnostic data.
+`--json` returns rows with `name`, `runs`, `kind`, `section`, `pid`, `processes`, `ports`, `listeners`, `sockets`, `provenance`, `origin`, `branch`, `directory`, `command`, `cautions`, `blocked`, `launchd`, `exposed`, `orphan`, `url`, `memory` (resident bytes), `footprint`, `threads`, `runnableThreads`, `threadsMeasuredProcesses`, `threadsComplete`, `cpu` and `uptime`. `cpu` is the average since each process started, because a single scan has no earlier sample. The MCP server measures from its previous scan when it has one. Private or opaque commands can be empty. Treat the output as local diagnostic data.
 
 ## MCP server
 
@@ -122,7 +122,7 @@ The Python executable, script, `run` argument, directory and script fingerprint 
 
 The process table and same-user descriptors are local system calls. A listening TCP socket, bound unconnected UDP socket or named Unix listener can be visible even when the owner cannot be stopped. Ownership is deduplicated across inherited descriptors. Other users, unreadable processes, scratch Unix paths, short-lived one-shots and private browser state are outside complete coverage. See [the comparison method](performance/coverage.md).
 
-The panel normally scans every two seconds while open and every 30 seconds while closed, slowing to four and 120 seconds on a quiet machine. Closed scans retain activity evidence for agents and surviving helpers. The menu bar can show server count, agent sessions, whole-Mac CPU, memory and network rates. System graphs sample every two seconds when needed. Whole-Mac CPU is a share of all cores. A process using one core shows 100%. Memory pressure is reported separately from installed memory, compression and swap. Interface rates exclude loopback and tunnels.
+The panel normally scans every two seconds while open and every 30 seconds while closed, slowing to five seconds after the first ten, ten seconds once untouched for a minute, and 120 seconds while closed on a quiet Mac. Closed scans retain activity evidence for agents and surviving helpers. The menu bar can show server count, agent sessions, whole-Mac CPU, memory and network rates. System graphs sample every two seconds when needed. Whole-Mac CPU is a share of all cores. A process using one core shows 100%. Memory pressure is reported separately from installed memory, compression and swap. Interface rates exclude loopback and tunnels.
 
 ## Updates
 
