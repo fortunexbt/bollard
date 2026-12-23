@@ -4,6 +4,8 @@
 # The window layout (icon view, background, icon positions) is set by driving Finder with
 # osascript on a read-write copy, then the image is converted to a compressed read-only one.
 # The first run may ask to allow this terminal to control Finder.
+# LAYOUT_FROM=<released .dmg> starts from that image and swaps the app in, which keeps its layout
+# and opens no Finder window. Use it unless the layout itself changes.
 #
 # Release, after scripts/build.sh has produced a notarized, stapled app:
 #   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=<profile> scripts/dmg.sh
@@ -33,22 +35,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
-stage="$work/stage"
-mkdir -p "$stage/.background"
-cp -R "$app" "$stage/"
-ln -s /Applications "$stage/Applications"
-swift scripts/render-dmg-background.swift "$stage/.background/background.tiff" >/dev/null
-
 rw="$work/rw.dmg"
-# Headroom for the volume icon, which is copied in after the layout is set.
-size_mb=$(( $(du -sm "$stage" | cut -f1) + 16 ))
-hdiutil create -quiet -srcfolder "$stage" -size "${size_mb}m" -volname "$volume" -fs HFS+ -format UDRW -ov "$rw"
-hdiutil attach -quiet -readwrite -noverify -noautoopen -mountpoint "$mount_point" "$rw"
-mounted=1
+if [[ -n "${LAYOUT_FROM:-}" ]]; then
+  hdiutil convert -quiet "$LAYOUT_FROM" -format UDRW -o "$rw"
+  hdiutil resize -size "$(( $(du -sm "$app" | cut -f1) * 2 + 32 ))m" "$rw"
+  hdiutil attach -quiet -readwrite -noverify -noautoopen -mountpoint "$mount_point" "$rw"
+  mounted=1
+  [[ -s "$mount_point/.DS_Store" ]] || { echo "$LAYOUT_FROM has no window layout"; exit 1; }
+  rm -rf "$mount_point/Bollard.app"
+  cp -R "$app" "$mount_point/"
+  sync
+else
+  stage="$work/stage"
+  mkdir -p "$stage/.background"
+  cp -R "$app" "$stage/"
+  ln -s /Applications "$stage/Applications"
+  swift scripts/render-dmg-background.swift "$stage/.background/background.tiff" >/dev/null
 
-# Finder writes the layout to the volume's .DS_Store: a fixed-size icon-view window with no
-# toolbar, sidebar or status bar, the background, and the two icons placed by their centres.
-osascript >/dev/null <<OSA
+  # Headroom for the volume icon, which is copied in after the layout is set.
+  size_mb=$(( $(du -sm "$stage" | cut -f1) + 16 ))
+  hdiutil create -quiet -srcfolder "$stage" -size "${size_mb}m" -volname "$volume" -fs HFS+ -format UDRW -ov "$rw"
+  hdiutil attach -quiet -readwrite -noverify -noautoopen -mountpoint "$mount_point" "$rw"
+  mounted=1
+
+  # Finder writes the layout to the volume's .DS_Store: a fixed-size icon-view window with no
+  # toolbar, sidebar or status bar, the background, and the two icons placed by their centres.
+  osascript >/dev/null <<OSA
 tell application "Finder"
   tell disk "$volume"
     open
@@ -73,13 +85,14 @@ tell application "Finder"
   end tell
 end tell
 OSA
-# Finder deletes a .VolumeIcon.icns that was there before it laid out the window, so the volume
-# icon goes on last. hdiutil create also ignores the custom-icon flag on the staged folder.
-cp Resources/Bollard.icns "$mount_point/.VolumeIcon.icns"
-SetFile -a C "$mount_point"
-sync
-for _ in {1..20}; do [[ -s "$mount_point/.DS_Store" ]] && break; sleep 0.5; done
-[[ -s "$mount_point/.DS_Store" ]] || { echo "Finder did not write the window layout"; exit 1; }
+  # Finder deletes a .VolumeIcon.icns that was there before it laid out the window, so the volume
+  # icon goes on last. hdiutil create also ignores the custom-icon flag on the staged folder.
+  cp Resources/Bollard.icns "$mount_point/.VolumeIcon.icns"
+  SetFile -a C "$mount_point"
+  sync
+  for _ in {1..20}; do [[ -s "$mount_point/.DS_Store" ]] && break; sleep 0.5; done
+  [[ -s "$mount_point/.DS_Store" ]] || { echo "Finder did not write the window layout"; exit 1; }
+fi
 hdiutil detach -quiet "$mount_point"
 mounted=0
 
