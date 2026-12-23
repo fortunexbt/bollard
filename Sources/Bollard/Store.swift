@@ -215,7 +215,11 @@ enum WorkloadSort: String, CaseIterable {
       return latestScan
     }
     set {
-      let previous = latestScan?.date
+      if let newValue, latestScan?.date != newValue.date {
+        latestSurge = ThreadSurge.latest(in: newValue, keeping: latestSurge)
+      } else if newValue == nil {
+        latestSurge = nil
+      }
       if visible || isHarness {
         withMutation(keyPath: \.scan) { latestScan = newValue }
       } else {
@@ -223,19 +227,18 @@ enum WorkloadSort: String, CaseIterable {
         scanIsUnseen = true
       }
       scanDate = newValue?.date
-      if let newValue, previous != newValue.date {
-        let surge = ThreadSurge.latest(in: newValue, keeping: threadSurge)
-        if surge != threadSurge { threadSurge = surge }
-      } else if newValue == nil {
-        threadSurge = nil
-      }
     }
   }
   @ObservationIgnored private var latestScan: Scan?
   @ObservationIgnored private var scanIsUnseen = false
   /// Changes with every scan, for the menu bar item, which shows counts while the panel is closed.
   private(set) var scanDate: Date?
-  var threadSurge: ThreadSurge?
+  /// Comes from the scan and changes only with it, so views follow it through the scan.
+  var threadSurge: ThreadSurge? {
+    access(keyPath: \.scan)
+    return latestSurge
+  }
+  @ObservationIgnored private var latestSurge: ThreadSurge?
   @ObservationIgnored var reviewCache:
     (stamp: Date?, pins: Set<String>, reasons: [Identity: String])?
   var error: String?

@@ -6,6 +6,7 @@
 - Opening Previews for the first time takes about a third of the CPU and peaks at 23 MB instead of 97 MB in the benchmark, because agent transcripts are read a line at a time.
 - CPU figures are there from the first look. `bollard --json`, `--list` and the MCP server showed 0% for every job, as did a panel opened after a while closed. A job without an earlier reading now shows its average since it started.
 - The line above the docked tab bar no longer cuts through a row, names in Review line up, the picture in picture button sits centred over the ⋯ button, and figures, counts and plain ports are easier to read in light mode.
+- The orange banner that names the busiest group shows once on Activity instead of twice.
 
 ## 4.2.7 — 2026-12-17
 

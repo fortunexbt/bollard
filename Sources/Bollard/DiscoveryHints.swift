@@ -47,8 +47,9 @@ struct DiscoveryHints: View {
   var body: some View {
     if let port = store.queriedPort {
       PortHint(store: store, port: port).id(port)
-    } else if store.page == .activity, store.metric == nil, store.search.isEmpty,
-      store.filter == nil, store.error == nil, let alert = store.threadSurge,
+    } else if store.page == .activity, store.metric == nil || store.metric == .cpu,
+      store.search.isEmpty, store.filter == nil, store.error == nil,
+      let alert = store.threadSurge,
       let job = store.workload(alert.owner), let date = store.scan?.date
     {
       Button {

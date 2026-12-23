@@ -44,7 +44,7 @@ async function inspect(browser, width, height) {
     await open(url);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const downloads = await el("[data-download]").evaluateAll(links => links.map(link => link.href));
-    assert.deepEqual(downloads, Array(2).fill("https://github.com/fortunexbt/bollard/releases/download/v4.2.7/Bollard-4.2.7.dmg"));
+    assert.deepEqual(downloads, Array(2).fill("https://github.com/fortunexbt/bollard/releases/download/v4.2.8/Bollard-4.2.8.dmg"));
     // Search results read the version from the page's structured data.
     const listing = JSON.parse(await el("script[type='application/ld+json']").textContent());
     assert.equal(listing.downloadUrl, downloads[0]);

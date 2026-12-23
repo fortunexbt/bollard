@@ -978,32 +978,6 @@ private struct WorkList: View {
           content: .view { AnyView(VStack(spacing: WorkTable.gap) { content() }) }))
     }
     let summary = store.page == .review && store.search.isEmpty && store.filter == nil
-    if store.page == .activity, store.metric == nil || store.metric == .cpu,
-      store.search.isEmpty, store.filter == nil, let busy = store.threadPressure
-    {
-      add("pressure") {
-        Button {
-          store.select(busy.row)
-        } label: {
-          HStack(spacing: 8) {
-            Image(systemName: "waveform.path.ecg").foregroundStyle(.orange)
-            Text(store.name(busy.row)).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 0)
-            Text(busy.counts.activeLabel + " threads").monospacedDigit().foregroundStyle(
-              .secondary)
-            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-          }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 10).padding(
-            .vertical, 8
-          )
-          .background(.orange.opacity(0.1), in: .rect(cornerRadius: 11)).contentShape(.rect)
-        }.buttonStyle(.plain)
-          .help(
-            store.resizing
-              ? ""
-              : "This group has the most threads ready to run. Inspect it without stopping anything."
-          )
-      }
-    }
     if summary { add("summary") { ReviewSummary(store: store) } }
     if showChats { add("threads") { Conversations(store: store, groups: chats) } }
     if groups.isEmpty && recent.isEmpty && !showChats && !summary { add("empty") { empty } }

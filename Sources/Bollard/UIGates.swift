@@ -323,7 +323,7 @@
       queued.members[0].runnableThreads = 500
       install([queued, preview])
       try check(
-        store.threadPressure?.row.id == queued.id, "thread pressure points to the exact busy group")
+        store.threadSurge?.owner == queued.id, "thread pressure points to the exact busy group")
       // Rows coming and going, however long their names, never resize the panel.
       window.orderFront(nil)
       var long = server
