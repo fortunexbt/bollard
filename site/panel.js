@@ -1429,7 +1429,7 @@ class Panel extends EventTarget {
         </dl>
         <div class="bp-disclosure"><button type="button" class="bp-dis" data-action="disclose" aria-expanded="false">${sf("chevron.right", 11, "chev")}Command</button>
           <pre>${esc(j.command)}</pre></div>
-        ${j.port ? `<div class="bp-disclosure"><button type="button" class="bp-dis" data-action="disclose" aria-expanded="false">${sf("chevron.right", 11, "chev")}1 listening endpoints</button>
+        ${j.port ? `<div class="bp-disclosure"><button type="button" class="bp-dis" data-action="disclose" aria-expanded="false">${sf("chevron.right", 11, "chev")}1 listening endpoint</button>
           <pre>${j.port === 5432 ? "127.0.0.1" : "localhost"}:${j.port}  TCP  PID ${j.pid}</pre></div>` : ""}
       </div>
       <footer class="bp-dfoot">
