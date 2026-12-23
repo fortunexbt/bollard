@@ -178,6 +178,21 @@ func processReadingChecks() throws {
     "another user's process reads the same twice: \(changed.prefix(5).joined(separator: ", "))")
   test.check(launchdMatches, "launchd reads from its kept record as the kernel describes it")
 
+  // A second of CPU over ten seconds is 10%, from the start when there's no earlier reading and
+  // since that reading when there is, however long ago it was.
+  let once = CPUSample(cpu: 1_000_000_000, at: 20_000_000)
+  test.check(
+    once.percent(since: nil, start: 10_000_000) == 10
+      && CPUSample(cpu: 91_000_000_000, at: 200_000_000).percent(since: once, start: 10_000_000)
+        == 50,
+    "CPU is an average since the start, then a rate since the last reading")
+  let measured = try Scanner().scan().workloads.flatMap(\.members).filter {
+    $0.cpuTime > 50_000_000
+  }
+  test.check(
+    measured.allSatisfy { $0.cpu > 0 && $0.cpu.isFinite },
+    "a single scan reports CPU for every process that has used some")
+
   // The user's own processes are measured without ps, as a rate between readings. Whatever the
   // load, it lies between this process's CPU time across the spin over the longest window the
   // reading could have used, and its CPU time across both readings over the shortest.

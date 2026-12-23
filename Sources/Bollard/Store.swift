@@ -207,16 +207,38 @@ enum WorkloadSort: String, CaseIterable {
   }
   /// Origin filter (Claude Code, Codex, Terminal…); nil shows everything.
   var filter: String? { didSet { resetSelection() } }
+  /// The latest scan. While the panel is closed a new one replaces it without telling the views:
+  /// laying out a list no one can see cost more than the scan. Opening the panel tells them.
   var scan: Scan? {
-    didSet {
-      if let scan, oldValue?.date != scan.date {
-        threadSurge = ThreadSurge.latest(in: scan, keeping: threadSurge)
-      } else if scan == nil {
-        threadSurge = nil
+    get {
+      access(keyPath: \.scan)
+      return latestScan
+    }
+    set {
+      if let newValue, latestScan?.date != newValue.date {
+        latestSurge = ThreadSurge.latest(in: newValue, keeping: latestSurge)
+      } else if newValue == nil {
+        latestSurge = nil
       }
+      if visible || isHarness {
+        withMutation(keyPath: \.scan) { latestScan = newValue }
+      } else {
+        latestScan = newValue
+        scanIsUnseen = true
+      }
+      scanDate = newValue?.date
     }
   }
-  var threadSurge: ThreadSurge?
+  @ObservationIgnored private var latestScan: Scan?
+  @ObservationIgnored private var scanIsUnseen = false
+  /// Changes with every scan, for the menu bar item, which shows counts while the panel is closed.
+  private(set) var scanDate: Date?
+  /// Comes from the scan and changes only with it, so views follow it through the scan.
+  var threadSurge: ThreadSurge? {
+    access(keyPath: \.scan)
+    return latestSurge
+  }
+  @ObservationIgnored private var latestSurge: ThreadSurge?
   @ObservationIgnored var reviewCache:
     (stamp: Date?, pins: Set<String>, reasons: [Identity: String])?
   var error: String?
@@ -233,7 +255,13 @@ enum WorkloadSort: String, CaseIterable {
   var lingering: Set<Identity> = []
   /// Counts panel openings, so the search field can take focus each time.
   var opened = 0
-  var visible = false
+  var visible = false {
+    didSet {
+      guard visible, scanIsUnseen else { return }
+      scanIsUnseen = false
+      withMutation(keyPath: \.scan) {}
+    }
+  }
   /// Picture in picture: the panel floats above other windows, on every Space, wherever it was dragged.
   var pinned: Bool {
     didSet { defaults?.set(pinned, forKey: "pinned") }
@@ -307,6 +335,7 @@ enum WorkloadSort: String, CaseIterable {
   }
   @ObservationIgnored private var armTimer: Task<Void, Never>?
   @ObservationIgnored private let monitor = ProcessMonitor()
+  @ObservationIgnored private var exitRefresh: Task<Void, Never>?
   @ObservationIgnored private var exits: [Identity: DispatchSourceProcess] = [:]
   /// Identities Bollard itself signalled recently, so their exit is not reported as unexpected.
   @ObservationIgnored private var ownStops: [Identity: Date] = [:]
@@ -413,15 +442,16 @@ enum WorkloadSort: String, CaseIterable {
         if visible { publishSamples() }
         loadConversations()
         loadClaudeLinks()
-        error = nil
+        // Setting a value tells the views to redraw even when it's the same one.
+        if error != nil { error = nil }
         let ids = Set(next.workloads.map(\.id))
         if let id = selected, !ids.contains(id) { selected = nil }
         if let id = inspecting, !ids.contains(id) { back() }
         if !marked.isEmpty { marked.formIntersection(ids) }
         if let a = armed, !ids.contains(a.id) { armed = nil }
         if let r = renaming, !ids.contains(r) { renaming = nil }
-        messages = messages.filter { ids.contains($0.key) }
-        lingering = lingering.intersection(ids)
+        if !messages.isEmpty { messages = messages.filter { ids.contains($0.key) } }
+        if !lingering.isEmpty { lingering.formIntersection(ids) }
         if visible && page == .previews {
           refreshShelf += 1
           if showCaptures && next.date.timeIntervalSince(lastCaptureRefresh) >= 15 {
@@ -459,13 +489,30 @@ enum WorkloadSort: String, CaseIterable {
       }
     }
   }
+  /// On a Mac full of agents something exits every second or two. Scanning for each one kept a
+  /// closed panel above 2% of a core, so closed, only an exit the menu bar or a notification
+  /// reports is worth an early scan, and exits close together share one.
+  private func refreshAfterExit(_ id: Identity) {
+    let section = workload(id)?.section
+    guard visible || section == .servers || (section == .agents && readouts.contains(.agents)),
+      exitRefresh == nil
+    else { return }
+    let due = (scan?.date ?? .distantPast).addingTimeInterval(visible ? 2 : 5)
+    exitRefresh = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(max(0, due.timeIntervalSinceNow)))
+      self?.exitRefresh = nil
+      self?.refresh()
+    }
+  }
   private func observeExits(_ workloads: [Workload]) {
     let live = Set(workloads.map(\.id))
     for id in Set(exits.keys).subtracting(live) { exits.removeValue(forKey: id)?.cancel() }
     for id in live where exits[id] == nil {
       let source = DispatchSource.makeProcessSource(
         identifier: id.pid, eventMask: .exit, queue: .main)
-      source.setEventHandler { [weak self] in Task { @MainActor in self?.refresh() } }
+      source.setEventHandler { [weak self] in
+        Task { @MainActor in self?.refreshAfterExit(id) }
+      }
       exits[id] = source
       source.resume()
     }

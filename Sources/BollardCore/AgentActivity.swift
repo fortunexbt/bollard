@@ -295,11 +295,11 @@ public struct AgentActivity: Sendable {
         Darwin.pread(fd, $0.baseAddress, length, off_t(t.offset))
       }
       guard count > 0 else { break }
-      data = Data(data.prefix(count))
+      if count < length { data.removeLast(length - count) }
       var start = 0
       if t.skipping {
         // Finish skipping a line that began before this read, or one too long to keep.
-        guard let newline = data.firstIndex(of: 10) else {
+        guard let newline = newline(in: data[...]) else {
           t.offset += Int64(count)
           continue
         }
@@ -318,9 +318,12 @@ public struct AgentActivity: Sendable {
       }
       var lineStart = start
       while lineStart < end {
-        let lineEnd = data[lineStart..<end].firstIndex(of: 10) ?? end
+        let lineEnd = newline(in: data[lineStart..<end]) ?? end
         if lineEnd > lineStart {
-          record(data[lineStart..<lineEnd], at: t.offset + Int64(lineStart), into: &t)
+          // Decoded lines are autoreleased, and one update can decode over 100 MB of them.
+          autoreleasepool {
+            record(data[lineStart..<lineEnd], at: t.offset + Int64(lineStart), into: &t)
+          }
         }
         lineStart = lineEnd + 1
       }
@@ -334,6 +337,32 @@ public struct AgentActivity: Sendable {
     }
   }
 
+  /// Transcripts run to megabytes, where Data's own searches cost more than the rest of a read.
+  private static func newline(in data: Data) -> Data.Index? {
+    data.withUnsafeBytes { bytes in
+      guard let base = bytes.baseAddress, let hit = memchr(base, 10, bytes.count) else {
+        return nil
+      }
+      return data.startIndex + base.distance(to: UnsafeRawPointer(hit))
+    }
+  }
+  private static func find(_ needle: Data, in data: Data) -> Range<Data.Index>? {
+    data.withUnsafeBytes { bytes in
+      needle.withUnsafeBytes { key in
+        guard let base = bytes.baseAddress, let start = key.baseAddress,
+          let hit = memmem(base, bytes.count, start, key.count)
+        else { return nil }
+        let index = data.startIndex + base.distance(to: UnsafeRawPointer(hit))
+        return index..<(index + key.count)
+      }
+    }
+  }
+
+  private static let assistant = Data(#""assistant""#.utf8)
+  /// The only Codex rows worth decoding.
+  private static let codexRows = [
+    "session_meta", "turn_context", "custom_tool_call", "function_call", "assistant",
+  ].map { Data("\"\($0)\"".utf8) }
   private static let toolResult = Data(#""tool_result""#.utf8)
   private static let imageBlock = Data(#""type":"image""#.utf8)
   private static let toolUseID = Data(#""tool_use_id":""#.utf8)
@@ -346,13 +375,13 @@ public struct AgentActivity: Sendable {
     if t.subagent { return }
     switch t.source {
     case .claude:
-      if line.range(of: toolResult) != nil, line.range(of: imageBlock) != nil {
+      if find(toolResult, in: line) != nil, find(imageBlock, in: line) != nil {
         inlineClaude(line, at: offset, into: &t)
-      } else if line.count <= parseLimit {
+      } else if line.count <= parseLimit, find(assistant, in: line) != nil {
         claude(line, into: &t)
       }
     case .codex:
-      if line.range(of: inputImage) != nil, line.range(of: callOutput) != nil {
+      if find(inputImage, in: line) != nil, find(callOutput, in: line) != nil {
         // Codex writes the timestamp first. Reading it there avoids decoding the image.
         let head = String(decoding: line.prefix(80), as: UTF8.self)
         if let start = head.range(of: #""timestamp":""#)?.upperBound,
@@ -361,14 +390,16 @@ public struct AgentActivity: Sendable {
         {
           t.checks.append((.inline(offset: offset, length: line.count), date))
         }
-      } else if line.count <= parseLimit {
+      } else if line.count <= parseLimit,
+        codexRows.contains(where: { find($0, in: line) != nil })
+      {
         codex(line, into: &t)
       }
     }
   }
 
   private static func inlineClaude(_ line: Data, at offset: Int64, into t: inout Transcript) {
-    guard line.prefix(512).range(of: sidechain) == nil, let marker = line.range(of: toolUseID)
+    guard find(sidechain, in: line.prefix(512)) == nil, let marker = find(toolUseID, in: line)
     else { return }
     let id = String(
       decoding: line[marker.upperBound...].prefix(128).prefix { $0 != 34 }, as: UTF8.self)

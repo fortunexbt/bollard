@@ -409,7 +409,10 @@ public final class Scanner {
             let old = activities[p.identity]
             let interval = old.map { begin.timeIntervalSince($0.date) } ?? 0
             let measured = old.map { interval > 0 && interval <= 90 && u.cpu >= $0.cpu } ?? false
-            if let old, measured { p.cpu = Double(u.cpu - old.cpu) / 1e9 / interval * 100 }
+            // Always a figure, so a one-shot scan and a panel opened after a long rest don't call
+            // a busy process idle. Only consecutive samples count as evidence of activity below.
+            p.cpu = CPUSample(cpu: u.cpu, date: begin).percent(
+              since: old.map { CPUSample(cpu: $0.cpu, date: $0.date) }, start: p.identity.start)
             var running: Int32 = -1
             let threads = dp_thread_count(p.pid, &running)
             p.threadCount = threads < 0 ? nil : Int(threads)

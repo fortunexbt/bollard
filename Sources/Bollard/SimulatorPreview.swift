@@ -4,17 +4,6 @@ import ImageIO
 import SwiftUI
 
 extension Store {
-  var threadPressure: (row: Workload, counts: ThreadCounts)? {
-    var found: (Workload, ThreadCounts)?
-    for row in all {
-      guard let counts = row.threads, counts.busy, counts.runnable > (found?.1.runnable ?? 0) else {
-        continue
-      }
-      found = (row, counts)
-    }
-    return found
-  }
-
   var previewDevices: [Workload] {
     all.filter { row in
       row.simulator != nil && (filter == nil || row.origin == filter)

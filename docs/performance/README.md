@@ -1,5 +1,31 @@
 # Discovery performance
 
+## 2026-12-23 · Closed panel and transcripts (4.2.8)
+
+Measured on an M4 with 24 GB, at a load average of 100 to 930 from other work.
+
+**Scans while closed.** The installed 4.2.7 used 2.14 and 2.44% CPU over two windows with the panel closed, against 0.5% on the quieter days below. Every exit of a listed process started a scan. A harness ran each rule over the same kind of 61 s window:
+
+| | Every exit | Servers only, shared |
+|---|---:|---:|
+| Scans in 61 s | 7 / 6 | 2 / 2 |
+| CPU | 0.45 / 0.51% | 0.19 / 0.25% |
+
+**Refresh behind a hidden panel.** The real panel view and store in a window that was never ordered in, three alternating rounds of 20 refreshes. Views were told about 22 of 22 scans before and none after.
+
+| | Before | After |
+|---|---:|---:|
+| Main thread CPU per refresh, median of each round | 9.5 / 12.6 / 6.1 ms | 1.2 / 2.0 / 0.6 ms |
+
+**First transcript read for Previews.** `BollardBench`, release, five alternating rounds, median.
+
+| | Before | After |
+|---|---:|---:|
+| CPU | 700 ms | 251 ms |
+| Peak footprint | 96.8 MB | 23.2 MB |
+
+The scan itself did not change: 32.1 and 31.1 ms closed, 37.8 and 38.7 ms steady.
+
 ## 2026-12-17 · Idle footprint after the one-shot work (4.2.7)
 
 Measured with `scripts/measure-usage.c` over 60 s windows after a 100 s warm-up, with the panel closed. The signed 4.2.5 and 4.2.6 apps and a 4.2.7 release build took turns on the same Mac. CPU is percent of one core.

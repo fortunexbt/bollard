@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.2.8 — 2026-12-23
+
+- With the panel closed, Bollard scans far less on a Mac full of agents. Every process that exited used to start a scan. Now only a server, or an agent when the menu bar counts them, does, and exits close together share one. The hidden panel is no longer laid out after each scan.
+- Opening Previews for the first time takes about a third of the CPU and peaks at 23 MB instead of 97 MB in the benchmark, because agent transcripts are read a line at a time.
+- CPU figures are there from the first look. `bollard --json`, `--list` and the MCP server showed 0% for every job, as did a panel opened after a while closed. A job without an earlier reading now shows its average since it started.
+- The line above the docked tab bar no longer cuts through a row, names in Review line up, the picture in picture button sits centred over the ⋯ button, and figures, counts and plain ports are easier to read in light mode.
+- The orange banner that names the busiest group shows once on Activity instead of twice.
+
 ## 4.2.7 — 2026-12-17
 
 - With the panel closed, Bollard uses as little CPU on a busy Mac as 4.2.5 did. 4.2.6 used slightly more. Processes started since the last refresh are read one at a time again, and only the first scan, which reads everything, uses every core. Another user's process is read from the kernel once instead of on every refresh, so reading the process list costs about a third less.

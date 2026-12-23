@@ -231,8 +231,10 @@ struct Detail: View {
             }.fontWeight(.medium)
           }
           if !w.listeners.isEmpty {
-            DisclosureGroup("\(w.endpoints.count) listening endpoints", isExpanded: $showEndpoints)
-            {
+            let count = w.endpoints.count
+            DisclosureGroup(
+              "\(count) listening endpoint\(count == 1 ? "" : "s")", isExpanded: $showEndpoints
+            ) {
               ForEach(w.endpoints, id: \.self) { text in
                 Button {
                   store.copy(text)

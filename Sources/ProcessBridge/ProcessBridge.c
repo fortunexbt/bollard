@@ -313,7 +313,11 @@ int dp_list_fds(int32_t pid, struct proc_fdinfo **fds, int *capacity) {
     if (got < *capacity) return got / (int)sizeof(**fds);
     free(*fds);
     *fds = NULL;
+    // Ask for the size once rather than double up to it: a virtual machine can hold 20,000
+    // descriptors, and doubling read them seven times a scan.
+    int need = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, NULL, 0);
     *capacity *= 2;
+    if (need > 0 && need + need / 8 > *capacity) *capacity = need + need / 8;
   }
 }
 

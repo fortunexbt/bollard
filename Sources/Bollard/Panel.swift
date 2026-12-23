@@ -45,8 +45,6 @@ struct Panel: View {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.colorScheme) private var scheme
-  /// Absent where the panel is drawn on its own, as in renders.
-
   /// The layout the panel's width calls for, kept as a step rather than a number so a live
   /// resize redraws the panel only when it crosses a threshold.
   @State private var breadth = Breadth.narrow
@@ -79,7 +77,7 @@ struct Panel: View {
         VStack(spacing: 0) {
           if store.showStats && store.page != .previews {
             Vitals(store: store).overlay(alignment: .topTrailing) {
-              PinButton(store: store).padding(.top, 9).padding(.trailing, 13)
+              PinButton(store: store).padding(.top, 9).padding(.trailing, 17)
             }
           }
           searchBar
@@ -676,7 +674,9 @@ private struct DockMask: View {
       Color.black
       LinearGradient(
         stops: [
-          .init(color: .black, location: 0), .init(color: floor, location: 0.3),
+          // Gone by the docked bar's top edge, so its hairline never cuts through a row.
+          .init(color: .black, location: 0),
+          .init(color: floor, location: 1 - PageBar.height / PageBar.floatingHeight),
           .init(color: floor, location: 1),
         ], startPoint: .top, endPoint: .bottom
       )
@@ -978,32 +978,6 @@ private struct WorkList: View {
           content: .view { AnyView(VStack(spacing: WorkTable.gap) { content() }) }))
     }
     let summary = store.page == .review && store.search.isEmpty && store.filter == nil
-    if store.page == .activity, store.metric == nil || store.metric == .cpu,
-      store.search.isEmpty, store.filter == nil, let busy = store.threadPressure
-    {
-      add("pressure") {
-        Button {
-          store.select(busy.row)
-        } label: {
-          HStack(spacing: 8) {
-            Image(systemName: "waveform.path.ecg").foregroundStyle(.orange)
-            Text(store.name(busy.row)).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 0)
-            Text(busy.counts.activeLabel + " threads").monospacedDigit().foregroundStyle(
-              .secondary)
-            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-          }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 10).padding(
-            .vertical, 8
-          )
-          .background(.orange.opacity(0.1), in: .rect(cornerRadius: 11)).contentShape(.rect)
-        }.buttonStyle(.plain)
-          .help(
-            store.resizing
-              ? ""
-              : "This group has the most threads ready to run. Inspect it without stopping anything."
-          )
-      }
-    }
     if summary { add("summary") { ReviewSummary(store: store) } }
     if showChats { add("threads") { Conversations(store: store, groups: chats) } }
     if groups.isEmpty && recent.isEmpty && !showChats && !summary { add("empty") { empty } }
@@ -1139,9 +1113,12 @@ private struct WorkList: View {
         }
         Text(group.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(
           .middle)
-        Text("\(count)").monospacedDigit().foregroundStyle(.secondary)
+        // Plain colors: a secondary style here would dim the header's own dimmed color again.
+        Text("\(count)").monospacedDigit().foregroundStyle(Color.primary.opacity(0.66))
         Spacer()
-        if let detail = group.detail { Text(detail).foregroundStyle(.secondary) }
+        if let detail = group.detail {
+          Text(detail).foregroundStyle(Color.primary.opacity(0.66))
+        }
         if store.metric == .network {
           Image(systemName: "xmark.circle.fill").font(.system(size: 14))
         } else if store.metric == nil && store.search.isEmpty {
