@@ -23,6 +23,7 @@
   background: var(--paper);
   font: 475 16px/1.48 Instrument, -apple-system, system-ui, sans-serif;
   scroll-behavior: smooth;
+  scroll-padding-top: calc(46px + env(safe-area-inset-top));
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -49,14 +50,29 @@ img { display: block; max-width: 100%; height: auto }
 .harbor {
   --height: clamp(max(706px, 56vw), max(57vw, 96svh), 1020px);
   position: relative; isolation: isolate; overflow: hidden;
-  min-height: var(--height); background: #cce5f1;
+  min-height: var(--height); background: #cce5f1; padding-top: 46px;
 }
 .coast { z-index: -1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill }
-header, footer, .brand, nav, nav a, .actions, .primary, .secondary, .text-link, .product figcaption, .product .appearance {
+footer, .brand, nav, nav a, .actions, .primary, .secondary, .text-link, .product figcaption, .product .appearance {
   display: flex; align-items: center;
 }
-header, footer { justify-content: space-between }
-header { height: clamp(84px, 7.6vw, 118px) }
+footer { justify-content: space-between }
+/* The page's header is a Mac menu bar, and the panel hangs from its bollard. */
+.menubar { --bar: 46px; position: sticky; z-index: 2; top: 0; height: calc(var(--bar) + env(safe-area-inset-top)); margin-bottom: calc(0px - var(--bar) - env(safe-area-inset-top)); padding-top: env(safe-area-inset-top) }
+.menubar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #ffffff38; -webkit-backdrop-filter: blur(24px) saturate(1.15); backdrop-filter: blur(24px) saturate(1.15); transition: background-color .3s, box-shadow .3s }
+.menubar.frosted::before { background: #fcfaf4d9; box-shadow: 0 .5px 0 #0a274226 }
+.menubar .wrap { position: relative; display: flex; align-items: center; height: var(--bar) }
+.menubar .brand { font-size: 24px }
+.menubar nav { margin-left: clamp(18px, 2.4vw, 34px); gap: clamp(16px, 1.9vw, 28px) }
+.status-item { position: absolute; left: 77.05%; top: 50%; translate: -50% -50%; display: flex; align-items: center; justify-content: center; gap: 5px; height: 32px; min-width: 46px; padding: 0 12px; border-radius: 16px; font: 560 14px/1 -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums }
+.status-item .icon { width: 19px; height: 19px }
+.status-item:hover { background: #0a274214 }
+.status-item[aria-expanded=true] { background: #0a274224 }
+.extras { display: flex; align-items: center; gap: 15px; margin-left: auto; font: 530 14px/1 -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap }
+.extras .battery { width: 27px; height: 14px }
+.extras .wifi { width: 19px; height: 15px }
+.clock b { font-weight: inherit; margin-left: 4px }
+.sky { position: absolute; top: 0; width: 1px; height: 24px }
 .brand {
   margin-left: -.18em; gap: .22em; font: 735 32px/.95 Bricolage, system-ui, sans-serif;
   letter-spacing: -.062em;
@@ -71,8 +87,8 @@ nav a {
 nav .icon, .text-link .icon { width: 16px; height: 16px; transition: transform .2s }
 nav a:hover, .text-link:hover { color: #00639e }
 nav a:hover svg { transform: translate(2px,-2px) }
-.intro { display: grid; grid-template-columns: 55% 45%; align-items: start; padding: calc(var(--height) * .037) 0 0 }
-.pitch { margin-top: calc(var(--height) * .049) }
+.intro { display: grid; grid-template-columns: 55% 45%; align-items: start; padding: 9px 0 0 }
+.pitch { margin-top: calc(var(--height) * .115) }
 h1, h2, h3 { font-family: Bricolage, system-ui, sans-serif; text-wrap: balance }
 h1 {
   font-size: clamp(64px, 6.1vw, 90px); line-height: .96; letter-spacing: -.061em;
@@ -83,6 +99,11 @@ h1 {
   line-height: 1.43; letter-spacing: -.024em; text-wrap: pretty; padding-right: 1em;
 }
 .actions { gap: 13px; margin: clamp(22px, 2.2vw, 34px) 0 15px }
+.send { display: none }
+@media (hover: none) and (pointer: coarse) {
+  .primary[data-download] { display: none }
+  .primary.send { display: flex }
+}
 .primary, .secondary {
   width: fit-content; justify-content: center; gap: 10px; min-height: 54px;
   padding: 0 24px; border-radius: 999px; font-size: 16.5px; letter-spacing: -.02em;
@@ -98,9 +119,10 @@ h1 {
 .fineprint { color: #364f61; font-size: 13.5px; letter-spacing: -.012em; font-weight: 485; text-wrap: balance }
 .fineprint span { margin-inline: 3px }
 .fineprint strong { font-weight: 650; color: #14324a }
-.product { display: grid; justify-items: center; padding-right: 2% }
+/* The track is fixed because an auto track grows to fit a panel wider than the column and pushes it right. */
+.product { scroll-margin-top: 9px; display: grid; grid-template-columns: 100%; justify-items: center; padding-right: 2% }
 /* The live panel is the product: native size (458 points) wherever the hero has room. */
-.app-shot { width: min(34vw, calc(var(--height) * .52), 458px); max-width: 100%; position: relative; touch-action: pan-y pinch-zoom }
+.app-shot { width: min(36vw, calc(var(--height) * .575), 458px); max-width: 100%; position: relative; touch-action: pan-y pinch-zoom }
 .product figcaption { gap: 10px; margin-top: 16px; padding: 3px 3px 3px 14px; border-radius: 20px; background: #ffffffc7; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 1px 4px #0d293924; font-size: 13px; font-weight: 500; letter-spacing: -.012em; color: #2b465a; white-space: nowrap }
 .product .appearance { gap: 6px; min-height: 30px; padding: 0 12px 0 10px; border-radius: 16px; background: #0a27420f; color: #123553; font-weight: 580 }
 .product .appearance:hover { background: #0a27421c }
@@ -144,6 +166,31 @@ section + section, footer { border-top: 1px solid var(--border) }
 section.work { grid-template-columns: 49% 44% }
 .work .section-copy { order: 2 }
 
+/* What agents can ask, on the bollard's own red */
+.agents { background: #b93512; color: #fff6e6; border-top: 0 }
+.agents .wrap { display: grid; grid-template-columns: 42% 52%; align-items: center; justify-content: space-between; padding-block: clamp(76px, 8vw, 122px) clamp(56px, 6vw, 88px) }
+.agents .section-copy p { color: #ffe9d6 }
+.agents .section-copy code { color: #fff; background: #0000001f; padding: 1px 6px 2px; border-radius: 6px }
+.agents .text-link, .agents .text-link:hover { color: #ffe0a8 }
+.agents ::selection { background: #0a2742 }
+.terminal { overflow: hidden; border-radius: 14px; background: #171311; box-shadow: 0 0 0 .5px #0009, inset 0 0 0 .5px #ffffff2e, 0 30px 60px -18px #3d0b00a6, 0 8px 18px #3d0b0040 }
+.terminal-bar { position: relative; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; background: #2a2422 }
+.terminal-bar i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57 }
+.terminal-bar i:nth-child(2) { background: #febc2e }
+.terminal-bar i:nth-child(3) { background: #28c840 }
+.terminal-bar span { position: absolute; inset: 0; display: grid; place-items: center; font: 600 13px/1 -apple-system, system-ui, sans-serif; color: #fff9 }
+.terminal-body { padding: 18px 20px 22px; font: 14px/1.6 var(--mono); color: #d9d0c7; font-variant-ligatures: none }
+.terminal-body.waiting > * { opacity: 0 }
+.terminal-body b { font-weight: 700; color: #fff }
+.ask { color: #ffb08c }
+.out + .ask { margin-top: 13px }
+.run { display: flex; gap: .8ch; color: #fff }
+.run::before { content: "%"; color: #7bd88f }
+.figures { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); margin: clamp(56px, 6vw, 84px) 0 0; border-top: 1px solid #fff6e640 }
+.figures div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 10px; padding: 24px 24px 0 0 }
+.figures dd { margin: 0; font: 640 clamp(44px, 5.2vw, 76px)/.95 Bricolage, system-ui, sans-serif; letter-spacing: -.055em; white-space: nowrap }
+.figures dt { max-width: 15em; font-size: 16px; line-height: 1.35; letter-spacing: -.012em; color: #ffe9d6; text-wrap: balance }
+
 kbd { font: 520 14px/1.35 -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; background: white; display: inline-block; padding: 2px 6px; border-radius: 6px; border: 1px solid #142e4436; box-shadow: 0 1.5px 0 #142e4421 }
 .snippet { display: flex; align-items: center }
 pre, code { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere }
@@ -164,6 +211,12 @@ details:first-child summary { padding-top: 7px }
 details p { margin: 0 20px 19px 0; font-size: 17px }
 blockquote { margin: 12px 0 17px; padding: 14px 18px; font-size: 15px; line-height: 1.6; border-left: 2px solid #07578d; color: var(--body); background: #11629308; overflow-wrap: anywhere }
 details .text-link { margin: 0 0 24px }
+/* Answers open and close smoothly where the browser can animate to their own height. */
+@supports (interpolate-size: allow-keywords) {
+  details { interpolate-size: allow-keywords }
+  details::details-content { height: 0; overflow: clip; opacity: 0; transition: height .32s cubic-bezier(.2,.8,.2,1), opacity .24s, content-visibility .32s allow-discrete }
+  details[open]::details-content { height: auto; opacity: 1 }
+}
 footer { min-height: 129px; padding-bottom: env(safe-area-inset-bottom) }
 footer .brand { font-size: 26px }
 footer nav a { font-size: 14px }
@@ -181,8 +234,8 @@ footer nav a { font-size: 14px }
 }
 @media (max-width: 1199px) {
   .wrap { width: 87% }
-  .pitch { margin-top: calc(var(--height) * .057) }
-  .app-shot { width: min(38vw, calc(var(--height) * .52), 458px) }
+  .pitch { margin-top: calc(var(--height) * .105) }
+  .app-shot { width: min(39vw, calc(var(--height) * .575), 458px) }
   .section-copy p { font-size: 17px }
   .night-layout { grid-template-columns: 44% 50% }
 }
@@ -190,9 +243,11 @@ footer nav a { font-size: 14px }
   .wrap { width: 90% }
   .harbor { --height: clamp(665px,86vw,820px) }
   h1 { font-size: 6.55vw }
-  .intro { padding-top: 4.1vw; grid-template-columns: 55% 43%; justify-content: space-between }
+  .intro { grid-template-columns: 55% 43%; justify-content: space-between }
   .app-shot { width: 41vw }
-  .pitch { margin-top: 6.7vw }
+  .pitch { margin-top: 9vw }
+  .status-item { left: 78.07% }
+  .extras .icon, .clock > span { display: none }
   .primary, .secondary { min-height: 49px; font-size: 15px; padding-inline: 18px }
   .fineprint { font-size: 12.5px }
   .pitch > p:not(.fineprint) { font-size: 17px; max-width: 24em }
@@ -200,22 +255,25 @@ footer nav a { font-size: 14px }
   section.work { grid-template-columns: 52% 43% }
 }
 @media (min-width: 1001px) and (max-aspect-ratio: 24/10) and (min-aspect-ratio: 3/2) {
-  .pitch { margin-top: 1.8vw }
-  .intro { padding-top: 1.35vw }
+  .pitch { margin-top: 5.6vw }
   h1 { font-size: clamp(62px, min(6.1vw,10svh), 90px) }
-  header { height: clamp(80px, 7vw, 108px) }
   .actions { margin-block: 1.85vw 12px }
 }
 @media (max-width: 760px) {
   .harbor { min-height: 0; padding-bottom: clamp(94px, 20vw, 144px) }
   .coast { object-position: center bottom }
   .wrap { width: min(90%,560px) }
-  header { height: 75px }
-  header .brand { font-size: 26px }
-  header .brand img { width: 34px }
-  header nav { gap: 20px }
+  :root { scroll-padding-top: calc(52px + env(safe-area-inset-top)) }
+  /* iOS Safari colors the status bar from a sticky header's own background, so here it is solid. */
+  .menubar { --bar: 52px; background: #bde4f9; transition: background-color .3s }
+  .menubar.frosted { background: var(--paper); box-shadow: 0 .5px 0 #0a274226 }
+  .menubar::before { display: none }
+  .harbor { padding-top: 52px }
+  .menubar .brand { font-size: 23px }
+  .menubar nav { margin-left: auto; gap: 18px }
   nav a { font-size: 14px }
-  .install-link { display: none }
+  .install-link, .extras { display: none }
+  .status-item { display: none }
   .intro { display: block; padding: 0 }
   .pitch { text-align: center; margin-top: clamp(18px, 5vw, 38px) }
   h1 { font-size: min(10.65vw,65px); letter-spacing: -.059em; line-height: .985; margin-bottom: .35em }
@@ -223,10 +281,9 @@ footer nav a { font-size: 14px }
   .actions { justify-content: center; gap: 10px; margin-block: 21px 12px }
   .fineprint { font-size: 12px; line-height: 1.4 }
   .fineprint span { margin-inline: 1px }
-  /* The panel is a little wider than the text column. A fixed track lets it overflow both sides evenly;
-     an auto track grows to fit it and pushes it right. */
-  .product { padding-right: 0; margin-top: 15px; grid-template-columns: 100% }
+  .product { padding-right: 0; margin-top: 15px }
   .app-shot { width: min(100vw - 24px, 458px); max-width: none }
+  .demo.bp-host { width: min(100vw - 24px, 458px); margin-inline: calc(50% - min(50vw - 12px, 229px)) }
   .product figcaption { order: -1; margin: 0 0 10px; font-size: 13px }
   section.wrap { grid-template-columns: 1fr; gap: 38px; padding-block: 64px; width: min(88%,510px) }
   h2 { font-size: clamp(41px,9vw,54px); margin-left: -.03em }
@@ -236,6 +293,12 @@ footer nav a { font-size: 14px }
   .night-layout { grid-template-columns: 100%; gap: 34px; padding: 66px 0 clamp(148px,37vw,190px); width: min(88%,510px) }
   .after-hours .coast { height: auto; width: 100%; top: auto; bottom: 0; min-height: 60%; object-fit: cover; object-position: left bottom; mask-image: linear-gradient(transparent,black 19%) }
   .work .section-copy { order: 0 }
+  .agents .wrap { grid-template-columns: 100%; gap: 34px; padding-block: 66px 56px; width: min(88%,510px) }
+  .agents .wrap > .text-link { margin-top: 0 }
+  .terminal-body { padding: 14px 15px 18px; font-size: 12.5px }
+  .figures { grid-template-columns: 1fr 1fr; margin-top: 8px }
+  .figures div { padding: 20px 14px 6px 0 }
+  .figures dt { font-size: 14.5px }
   .snippet { font-size: 11.6px; gap: 1px; padding-inline: 12px 6px }
   .snippet .copy { width: 30px; align-self: flex-start }
   footer { min-height: 100px }
@@ -245,7 +308,7 @@ footer nav a { font-size: 14px }
   footer .brand img { width: 27px }
 }
 @media (max-width: 395px) {
-  header nav { gap: 14px }
+  .menubar nav { gap: 14px }
   .actions { gap: 7px }
   .primary, .secondary { min-height: 47px; font-size: 14px; padding-inline: 13px; gap: 7px }
   .primary .icon, .secondary .icon { width: 18px; height: 18px }
@@ -254,7 +317,7 @@ footer nav a { font-size: 14px }
   .snippet pre { padding-block: 6px }
 }
 @media (max-width: 350px) {
-  header .brand { font-size: 23px }
+  .menubar .brand { font-size: 21px }
   nav a { font-size: 12.5px }
   .actions { flex-direction: column; gap: 6px }
   .primary, .secondary { width: 100% }
@@ -266,6 +329,7 @@ footer nav a { font-size: 14px }
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   .bp-slot:not(.revealed) > .bp { opacity: 0 }
 }
+.bp-slot.shut > .bp { display: none }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto }
   *, *::before, *::after { transition: none !important; animation: none !important }

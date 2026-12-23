@@ -145,8 +145,9 @@ class Panel extends EventTarget {
     };
     this.samples = { cpu: cpuSeries.slice(), memory: memSeries.slice(), traffic: traffic.slice() };
     // Pages are redrawn on every switch. Thumbnails decoded once up front paint in the same frame
-    // as the list instead of flashing in a frame later.
-    warmThumbnails();
+    // as the list instead of flashing in a frame later. They wait for the page's own images.
+    if (document.readyState === "complete") warmThumbnails();
+    else addEventListener("load", warmThumbnails, { once: true });
     root.classList.add("bp");
     root.innerHTML = `
       <div class="bp-main">

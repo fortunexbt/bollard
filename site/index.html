@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bollard — What are your agents running?</title>
+  <title>Bollard for Mac — See what your coding agents are running</title>
   <meta name="description" content="Find the project using a port, see what your coding agents left running and stop individual jobs from the Mac menu bar. Free and open source.">
   <meta name="theme-color" content="#c9e6f4">
   <link rel="canonical" href="https://getbollard.pages.dev/">
@@ -27,9 +27,25 @@
   <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/sprites.css">
   <link rel="stylesheet" href="/panel.css">
-  <link rel="stylesheet" href="/apps.css">
   <link rel="preload" href="/assets/symbols.webp" as="image" crossorigin>
   <link rel="preload" href="/assets/tiles.webp" as="image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Bollard",
+    "description": "A Mac menu bar app that shows the servers, tools and coding-agent sessions running on your Mac, and stops the ones you pick.",
+    "url": "https://getbollard.pages.dev/",
+    "image": "https://getbollard.pages.dev/assets/share.jpg",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS 26 or later",
+    "softwareVersion": "4.2.7",
+    "downloadUrl": "https://github.com/fortunexbt/bollard/releases/download/v4.2.7/Bollard-4.2.7.dmg",
+    "license": "https://github.com/fortunexbt/bollard/blob/main/LICENSE",
+    "sameAs": "https://github.com/fortunexbt/bollard",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
   <script defer src="/panel.js"></script>
   <script defer src="/window.js"></script>
   <script defer src="/apps.js"></script>
@@ -44,28 +60,40 @@
     <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m6.5 9 2.8 3-2.8 3M12 15h5"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="14" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M12 15V3m-4.5 4L12 2.5 16.5 7M8 10.5H6.5A2.5 2.5 0 0 0 4 13v6a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 19v-6a2.5 2.5 0 0 0-2.5-2.5H16"/></symbol>
+    <symbol id="bollard" viewBox="0 0 13.1 13.1"><path fill="currentColor" stroke="none" d="M1.52 3.11C1.52 1.74 3.76.83 6.58.83s5.06.91 5.06 2.28c0 .91-.86 1.37-1.95 1.66l-.15.87-5.85 1.88-.29-2.75C2.24 4.48 1.52 4.02 1.52 3.11ZM3.91 10.41l5.85-1.95.22.72c1.16.29 1.88.58 1.88 1.34 0 1.13-2.17 1.67-5.28 1.67-2.6 0-4.19-.33-4.84-.98Z"/><path stroke-width="1.34" d="M1.01 10.05c2.83-1.44 6.95-2.2 10.16-3.68"/></symbol>
+    <symbol id="wifi" viewBox="0 0 20 16"><path stroke-width="2" d="M2 5.6a11.5 11.5 0 0 1 16 0M5 9a7.2 7.2 0 0 1 10 0"/><circle cx="10" cy="12.7" r="1.7" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="battery" viewBox="0 0 28 14"><rect x="1" y="1" width="22.5" height="12" rx="3.8" stroke-width="1.2" opacity=".5"/><rect x="3" y="3" width="16" height="8" rx="2" fill="currentColor" stroke="none"/><path stroke-width="1.6" opacity=".5" d="M25.8 5.4v3.2"/></symbol>
     <symbol id="contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></symbol>
   </svg>
   <a class="skip" href="#content">Skip to content</a>
-  <div class="harbor" id="top">
-    <picture>
-      <source media="(max-width: 760px)" srcset="/assets/riviera-tall.webp">
-      <img class="coast" alt="" src="/assets/riviera.webp" width="1586" height="992" fetchpriority="high">
-    </picture>
-    <header class="wrap">
-      <a class="brand" href="#top" aria-label="Bollard home"><img src="/assets/mark.svg" alt="" width="42" height="42">Bollard</a>
+  <header class="menubar" id="top">
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="Bollard home"><img src="/assets/mark.svg" alt="" width="30" height="30">Bollard</a>
       <nav aria-label="Main">
         <a href="#demo">Try the app</a>
         <a href="#install" class="install-link">Install</a>
         <a href="https://github.com/fortunexbt/bollard">GitHub <svg class="icon"><use href="#arrow"/></svg></a>
       </nav>
-    </header>
+      <button type="button" class="status-item" aria-label="Bollard menu" aria-expanded="true" aria-controls="live-panel" title="Bollard · ⌃⌥B"><svg class="icon"><use href="#bollard"/></svg><span class="servers"></span></button>
+      <div class="extras" aria-hidden="true"><svg class="icon battery"><use href="#battery"/></svg><svg class="icon wifi"><use href="#wifi"/></svg><span class="clock"><span></span> <b></b></span></div>
+    </div>
+  </header>
+  <div class="harbor">
+    <div class="sky" aria-hidden="true"></div>
+    <picture>
+      <source media="(max-width: 760px)" type="image/avif" srcset="/assets/riviera-tall.avif">
+      <source media="(max-width: 760px)" srcset="/assets/riviera-tall.webp">
+      <source type="image/avif" srcset="/assets/riviera.avif">
+      <img class="coast" alt="" src="/assets/riviera.webp" width="1586" height="992" fetchpriority="high">
+    </picture>
     <main id="content" class="wrap intro">
       <div class="pitch">
         <h1>What are your<br>agents running?</h1>
         <p>See what your coding agents are building, find the project behind a port, and stop leftover jobs. All from your Mac’s menu bar.</p>
         <div class="actions">
           <a class="primary" data-download href="https://github.com/fortunexbt/bollard/releases/download/v4.2.7/Bollard-4.2.7.dmg"><svg class="icon"><use href="#apple"/></svg>Download for Mac</a>
+          <button type="button" class="primary send"><svg class="icon"><use href="#send"/></svg>Send to my Mac</button>
           <a class="secondary" href="#install"><svg class="icon"><use href="#terminal"/></svg>Homebrew</a>
         </div>
         <p class="fineprint">Free&nbsp;&amp;&nbsp;open&nbsp;source&nbsp;<span>·</span> <strong>Zero&nbsp;dependencies</strong>&nbsp;<span>·</span> v4.2.7<br>Apple&nbsp;silicon,&nbsp;macOS&nbsp;26+</p>
@@ -92,7 +120,10 @@
     <div class="demo bp-host" id="previews-demo"><div class="bp-slot"><div class="bp-mount" data-page="previews" data-light role="group" aria-label="Interactive Bollard Previews with sample sites and screenshots"></div></div></div>
   </section>
   <section class="after-hours" aria-labelledby="trace-title">
-    <img alt="" class="coast" src="/assets/riviera-night.webp" width="1962" height="801" loading="lazy" decoding="async">
+    <picture>
+      <source type="image/avif" srcset="/assets/riviera-night.avif">
+      <img alt="" class="coast" src="/assets/riviera-night.webp" width="1962" height="801" loading="lazy" decoding="async">
+    </picture>
     <div class="wrap night-layout">
       <div class="section-copy">
         <h2 id="trace-title">Why is Python<br>still running?</h2>
@@ -112,11 +143,46 @@
     </div>
     <div class="demo bp-host" id="cleanup-demo"><div class="bp-slot"><div class="bp-mount" data-page="review" data-light role="group" aria-label="Interactive Bollard Review with a helper ready to clean"></div></div></div>
   </section>
+  <section class="agents" id="agents" aria-labelledby="agents-title">
+    <div class="wrap">
+      <div class="section-copy">
+        <h2 id="agents-title">Your agents<br>can ask, too.</h2>
+        <p>“Port 3000 is already in use.” Now your agent can find out who has it, take a free one, wait for a server to come up and stop the one it started.</p>
+        <p>Use the <code>bollard</code> command in Terminal, or connect the built-in MCP server. The MCP server can’t quit your apps or end another agent’s session.</p>
+        <a class="text-link" href="https://github.com/fortunexbt/bollard/blob/main/docs/reference.md#mcp-server">CLI and MCP reference <svg class="icon"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="terminal" role="group" aria-label="Sample Terminal session">
+        <div class="terminal-bar" aria-hidden="true"><i></i><i></i><i></i><span>atlas-studio — zsh</span></div>
+        <div class="terminal-body">
+          <p class="ask"># Who has port 3000?</p>
+          <p class="run"><span>bollard :3000</span></p>
+          <p class="out">Servers&ensp;<b>Orbit</b>&ensp;next dev&ensp;Next.js&ensp;127.0.0.1:3000&ensp;378&nbsp;MB&ensp;PID&nbsp;921102&ensp;Codex&ensp;stoppable</p>
+          <p class="ask"># Then what’s free?</p>
+          <p class="run"><span>bollard --free-port</span></p>
+          <p class="out">3001</p>
+          <p class="ask"># Is my server up yet?</p>
+          <p class="run"><span>bollard --wait-port 5173</span></p>
+          <p class="out">Port 5173 is accepting connections.</p>
+          <p class="ask"># Done with this one.</p>
+          <p class="run"><span>bollard --stop :8080</span></p>
+          <p class="out">Stop: Relay (PID 921105) exited · 1 process</p>
+        </div>
+      </div>
+      <dl class="figures">
+        <div><dt>of one core with the panel closed, on a busy Mac</dt><dd>0.5%</dd></div>
+        <div><dt>of memory at most in the same runs</dt><dd>48&nbsp;MB</dd></div>
+        <div><dt>to download, signed and notarized</dt><dd>12&nbsp;MB</dd></div>
+        <div><dt>third-party packages</dt><dd>0</dd></div>
+      </dl>
+      <a class="text-link" href="https://github.com/fortunexbt/bollard/blob/main/docs/performance/README.md">How we measure <svg class="icon"><use href="#arrow"/></svg></a>
+    </div>
+  </section>
   <section class="install wrap" id="install" aria-labelledby="install-heading">
     <div class="section-copy">
       <h2 id="install-heading">Get Bollard.</h2>
       <p>Version 4.2.7 for Apple silicon and macOS 26 or later. Zero dependencies, signed and notarized. Open the disk image, then drag Bollard to Applications.</p>
       <a class="primary" data-download href="https://github.com/fortunexbt/bollard/releases/download/v4.2.7/Bollard-4.2.7.dmg"><svg class="icon"><use href="#apple"/></svg>Download for Mac</a>
+      <button type="button" class="primary send"><svg class="icon"><use href="#send"/></svg>Send to my Mac</button>
     </div>
     <div class="brew">
       <h3>Install with Homebrew</h3>
@@ -163,6 +229,7 @@ brew install --cask fortunexbt/tap/bollard</pre>
     <a class="brand" href="#top" aria-label="Bollard, back to top"><img src="/assets/mark.svg" alt="" width="34" height="34">Bollard</a>
     <nav aria-label="Footer"><a href="https://github.com/fortunexbt/bollard/issues">Issues</a><a href="https://github.com/fortunexbt/bollard/blob/main/LICENSE">MIT License</a><a href="https://github.com/fortunexbt/bollard">GitHub <svg class="icon"><use href="#arrow"/></svg></a></nav>
   </footer>
+  <link rel="stylesheet" href="/apps.css">
   <div class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
