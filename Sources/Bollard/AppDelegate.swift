@@ -229,7 +229,7 @@ final class MenuPanel: NSPanel {
   func observe() {
     withObservationTracking {
       _ = (
-        store.scan?.date, store.showStats, store.visible, store.hotkeyEnabled, store.readouts,
+        store.scanDate, store.showStats, store.visible, store.hotkeyEnabled, store.readouts,
         store.latest, store.threads, store.pinned, store.panelSize
       )
     } onChange: { [weak self] in

@@ -207,15 +207,34 @@ enum WorkloadSort: String, CaseIterable {
   }
   /// Origin filter (Claude Code, Codex, Terminal…); nil shows everything.
   var filter: String? { didSet { resetSelection() } }
+  /// The latest scan. While the panel is closed a new one replaces it without telling the views:
+  /// laying out a list no one can see cost more than the scan. Opening the panel tells them.
   var scan: Scan? {
-    didSet {
-      if let scan, oldValue?.date != scan.date {
-        threadSurge = ThreadSurge.latest(in: scan, keeping: threadSurge)
-      } else if scan == nil {
+    get {
+      access(keyPath: \.scan)
+      return latestScan
+    }
+    set {
+      let previous = latestScan?.date
+      if visible || isHarness {
+        withMutation(keyPath: \.scan) { latestScan = newValue }
+      } else {
+        latestScan = newValue
+        scanIsUnseen = true
+      }
+      scanDate = newValue?.date
+      if let newValue, previous != newValue.date {
+        let surge = ThreadSurge.latest(in: newValue, keeping: threadSurge)
+        if surge != threadSurge { threadSurge = surge }
+      } else if newValue == nil {
         threadSurge = nil
       }
     }
   }
+  @ObservationIgnored private var latestScan: Scan?
+  @ObservationIgnored private var scanIsUnseen = false
+  /// Changes with every scan, for the menu bar item, which shows counts while the panel is closed.
+  private(set) var scanDate: Date?
   var threadSurge: ThreadSurge?
   @ObservationIgnored var reviewCache:
     (stamp: Date?, pins: Set<String>, reasons: [Identity: String])?
@@ -233,7 +252,13 @@ enum WorkloadSort: String, CaseIterable {
   var lingering: Set<Identity> = []
   /// Counts panel openings, so the search field can take focus each time.
   var opened = 0
-  var visible = false
+  var visible = false {
+    didSet {
+      guard visible, scanIsUnseen else { return }
+      scanIsUnseen = false
+      withMutation(keyPath: \.scan) {}
+    }
+  }
   /// Picture in picture: the panel floats above other windows, on every Space, wherever it was dragged.
   var pinned: Bool {
     didSet { defaults?.set(pinned, forKey: "pinned") }
@@ -414,15 +439,16 @@ enum WorkloadSort: String, CaseIterable {
         if visible { publishSamples() }
         loadConversations()
         loadClaudeLinks()
-        error = nil
+        // Setting a value tells the views to redraw even when it's the same one.
+        if error != nil { error = nil }
         let ids = Set(next.workloads.map(\.id))
         if let id = selected, !ids.contains(id) { selected = nil }
         if let id = inspecting, !ids.contains(id) { back() }
         if !marked.isEmpty { marked.formIntersection(ids) }
         if let a = armed, !ids.contains(a.id) { armed = nil }
         if let r = renaming, !ids.contains(r) { renaming = nil }
-        messages = messages.filter { ids.contains($0.key) }
-        lingering = lingering.intersection(ids)
+        if !messages.isEmpty { messages = messages.filter { ids.contains($0.key) } }
+        if !lingering.isEmpty { lingering.formIntersection(ids) }
         if visible && page == .previews {
           refreshShelf += 1
           if showCaptures && next.date.timeIntervalSince(lastCaptureRefresh) >= 15 {

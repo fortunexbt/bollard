@@ -1140,10 +1140,10 @@ private struct WorkList: View {
         Text(group.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(
           .middle)
         // Plain colors: a secondary style here would dim the header's own dimmed color again.
-        Text("\(count)").monospacedDigit().foregroundStyle(Color.primary.opacity(0.6))
+        Text("\(count)").monospacedDigit().foregroundStyle(Color.primary.opacity(0.66))
         Spacer()
         if let detail = group.detail {
-          Text(detail).foregroundStyle(Color.primary.opacity(0.6))
+          Text(detail).foregroundStyle(Color.primary.opacity(0.66))
         }
         if store.metric == .network {
           Image(systemName: "xmark.circle.fill").font(.system(size: 14))
