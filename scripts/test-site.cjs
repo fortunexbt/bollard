@@ -45,6 +45,10 @@ async function inspect(browser, width, height) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const downloads = await el("[data-download]").evaluateAll(links => links.map(link => link.href));
     assert.deepEqual(downloads, Array(2).fill("https://github.com/fortunexbt/bollard/releases/download/v4.2.7/Bollard-4.2.7.dmg"));
+    // Search results read the version from the page's structured data.
+    const listing = JSON.parse(await el("script[type='application/ld+json']").textContent());
+    assert.equal(listing.downloadUrl, downloads[0]);
+    assert.ok(downloads[0].includes(`/v${listing.softwareVersion}/`));
     assert.ok(await page.evaluate(() => [...document.images].every(image => !image.complete || image.naturalWidth > 0)));
     for (const name of panels) {
       await tab(name);
@@ -184,6 +188,21 @@ async function inspect(browser, width, height) {
     await click(".product .appearance");
     assert.equal(await el("#live-panel").getAttribute("data-scheme"), "light");
     assert.equal(await el(".product .appearance").getAttribute("aria-pressed"), "true");
+    // The bollard in the menu bar counts servers, and closes and reopens the panel hanging from it.
+    if (await el(".status-item").isVisible()) {
+      const [icon, hung] = await Promise.all([".status-item", "#live-panel"].map((s) => el(s).boundingBox()));
+      assert.ok(Math.abs(icon.x + icon.width / 2 - hung.x - hung.width / 2) < 2, "The panel hangs centered under its icon");
+      assert.equal(await el(".status-item").innerText(), "5");
+      await click(".status-item");
+      await el("#live-panel").waitFor({ state: "hidden" });
+      assert.equal(await el(".status-item").getAttribute("aria-expanded"), "false");
+      await page.keyboard.press("Control+Alt+KeyB");
+      assert.ok(await el("#live-panel").isVisible());
+    }
+    // A phone hands the page to the Mac instead of downloading an app it can't open.
+    const phone = await page.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)").matches);
+    assert.equal(await el(".actions .send").isVisible(), phone);
+    assert.equal(await el(".actions [data-download]").isVisible(), !phone);
     await click("header a[href='#demo']");
     assert.ok(await el("#live-panel").isVisible());
     // Links can open the panel on a screen and appearance.
@@ -201,6 +220,8 @@ async function inspect(browser, width, height) {
       assert.ok(await el(mount + " .bp-content").evaluate(list => list.children.length > 0), "Empty " + mount);
       assert.equal(await el(mount + " .bp-mount").getAttribute("data-page"), name);
     }
+    await el(".terminal-body").scrollIntoViewIfNeeded();
+    assert.match(await el(".terminal-body").innerText(), /--free-port[\s\S]*3001/);
     await el("#previews-demo .bp-cap").first().click();
     await el("dialog.pv .pv-photo img").waitFor();
     assert.ok(await el("dialog.pv .pv-photo img").evaluate(node => node.complete && node.naturalWidth ? true : new Promise(done => {
