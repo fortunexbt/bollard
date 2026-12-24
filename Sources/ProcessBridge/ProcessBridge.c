@@ -237,11 +237,12 @@ int dp_args(int32_t pid, char *buffer, int capacity, DPThreadTags *tags) {
     p++;
   }
   const int length = (int)(p - first);
-  // Only bounded thread markers, a device UUID and one terminal bit can cross the bridge.
+  // Only bounded thread markers, two UUIDs and one terminal bit can cross the bridge.
   static const char codex[] = "CODEX_THREAD_ID=";
   static const char t3[] = "T3CODE_THREAD_ID=";
   static const char terminal[] = "TERM_PROGRAM=t3code";
   static const char simulator[] = "SIMULATOR_UDID=";
+  static const char server[] = "BOLLARD_SERVER=";
   int seen_codex = 0, seen_t3 = 0;
   while (p < end && *p) {
     size_t n = strnlen(p, end - p);
@@ -265,6 +266,9 @@ int dp_args(int32_t pid, char *buffer, int capacity, DPThreadTags *tags) {
     } else if (*p == 'S' && n == sizeof(simulator)-1 + 36 && !memcmp(p, simulator, sizeof(simulator)-1)) {
       const char *id = p + sizeof(simulator)-1;
       if (strspn(id, "0123456789abcdefABCDEF-") == 36) memcpy(tags->simulator, id, 36);
+    } else if (*p == 'B' && n == sizeof(server)-1 + 36 && !memcmp(p, server, sizeof(server)-1)) {
+      const char *id = p + sizeof(server)-1;
+      if (strspn(id, "0123456789abcdefABCDEF-") == 36) memcpy(tags->server, id, 36);
     }
     p += n + 1;
   }

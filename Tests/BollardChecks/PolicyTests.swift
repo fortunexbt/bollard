@@ -549,6 +549,34 @@ struct PolicyTests {
       rows[0].name == "shop" && rows[0].branch == "main"
         && rows[0].projectDirectory == "/Users/me/shop", "named and grouped by its repository")
   }
+  func testServersOfAnAgentSession() throws {
+    let bollard = "/Applications/Bollard.app/Contents/MacOS/Bollard"
+    for host in [
+      p(910001, 1, "/usr/local/bin/claude", ["claude"]),
+      p(910001, 1, python, ["python3", "host.py"]),
+    ] {
+      for path in [bollard, "/Users/me/.build/debug/Bollard"] {
+        let all: [Int32: Proc] = [
+          910001: host, 910002: p(910002, 910001, path, ["bollard", "--mcp"]),
+          910003: p(910003, 910002, "/opt/homebrew/bin/node", ["npm run dev"]),
+          910004: p(910004, 910003, node, ["node", "server.js"]),
+        ]
+        let rows = Policy.workloads(all, listeners: [l(3000, 910004)])
+        let owner = rows.first { $0.ports.contains(3000) }
+        check(
+          owner?.root.pid == 910003 && owner?.section == .servers && owner?.origin != "Bollard",
+          "a server started through MCP is a job of its own under \(host.base)")
+        if let owner {
+          check(
+            try Policy.validate(owner, live: all).map(\.pid) == [910003, 910004],
+            "stopping it leaves the session's Bollard alone")
+        }
+        check(
+          !Policy.killSet(910001, all).members.contains { $0.pid == 910003 },
+          "and ending the session leaves it to Bollard")
+      }
+    }
+  }
   func testValidateTracksLiveTree() throws {
     let root = p(20, 10, "/opt/homebrew/bin/node", ["node", "server.js"])
     let child = Proc(
@@ -560,6 +588,11 @@ struct PolicyTests {
     var live = all
     live[21] = nil
     check(try Policy.validate(w, live: live).map(\.pid) == [20], "exited member is fine")
+    live = all
+    live[20] = p(20, 10, "/opt/homebrew/bin/node", ["npm run dev", "", ""])
+    check(
+      (try? Policy.validate(w, live: live))?.map(\.pid) == [20, 21],
+      "npm renames itself after it starts and still stops")
     live = all
     live[22] = p(22, 20, "/opt/homebrew/bin/node", ["node", "late.js"])
     check(
@@ -866,6 +899,10 @@ struct PolicyTests {
       try autoCleanChecks()
       return
     }
+    if CommandLine.arguments.contains("--agent-servers-only") {
+      try agentServerChecks()
+      return
+    }
     let t = PolicyTests()
     t.testEveryLongLivedTreeIsAWorkload()
     t.testOneShotCommandsSettleFirst()
@@ -885,6 +922,7 @@ struct PolicyTests {
     t.testLaunchdJobs()
     t.testSocketOwnersAndOrigins()
     t.testProjectNames()
+    try t.testServersOfAnAgentSession()
     try t.testValidateTracksLiveTree()
     try t.testLaunchOwnershipTransitions()
     t.testTextHelpers()
@@ -897,7 +935,7 @@ struct PolicyTests {
     try t.testDeclaredControllers()
     portChecks()
     try binaryChecks()
-    print("19 policy checks passed")
+    print("20 policy checks passed")
     if !CommandLine.arguments.contains("--policy-only") {
       try ownListenerChecks()
       try browserSocketChecks()

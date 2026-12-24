@@ -1,5 +1,6 @@
 import BollardCore
 import Foundation
+import Synchronization
 
 /// Model Context Protocol server over stdio (newline-delimited JSON-RPC 2.0), so coding agents
 /// can start, see and stop local servers without shelling out. Register it with
@@ -38,6 +39,15 @@ enum MCPServer {
             ],
             "timeout_seconds": [
               "type": "number", "description": "How long to wait, default 60, at most 120",
+            ],
+            "path": [
+              "type": "string",
+              "description": "Path to request once it listens, default /, e.g. /api/health",
+            ],
+            "replace": [
+              "type": "boolean",
+              "description":
+                "Restart: first stop the server this session has on that port, default false",
             ],
             "keep_running": [
               "type": "boolean",
@@ -152,8 +162,11 @@ enum MCPServer {
   }
 
   static func run() -> Never {
+    // The agent can vanish with an answer on its way. Its servers still have to stop.
+    signal(SIGPIPE, SIG_IGN)
+    let input = Input()
     let scanner = BollardCore.Scanner()
-    while let line = readLine(strippingNewline: true) {
+    while let line = input.next() {
       guard !line.isEmpty, let data = line.data(using: .utf8),
         let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
       else { continue }
@@ -180,7 +193,7 @@ enum MCPServer {
         else { continue }
         let name = params["name"] as? String ?? ""
         if let arguments = (params["arguments"] ?? [String: Any]()) as? [String: Any] {
-          response = call(name, arguments, scanner)
+          response = call(name, arguments, scanner, abandoned: { input.ended })
         } else {
           emit([
             "jsonrpc": "2.0", "id": id,
@@ -217,7 +230,8 @@ enum MCPServer {
     if w.tcpPorts.count > 1 {
       parts.append("ports " + w.tcpPorts.map(String.init).joined(separator: " "))
     }
-    if command, CommandPrivacy.canRemember(w.lead.args) {
+    // The root can be a shell whose source holds what the lead's arguments carry in the clear.
+    if command, CommandPrivacy.canRemember(w.lead.args), CommandPrivacy.canRemember(w.root.args) {
       parts.append("command: \(w.lead.command.prefix(300))")
     }
     if let blocked = w.blocked {
@@ -228,7 +242,10 @@ enum MCPServer {
     return parts.filter { !$0.isEmpty }.joined(separator: " · ")
   }
 
-  static func call(_ name: String, _ arguments: [String: Any], _ scanner: BollardCore.Scanner)
+  static func call(
+    _ name: String, _ arguments: [String: Any], _ scanner: BollardCore.Scanner,
+    abandoned: () -> Bool
+  )
     -> [String: Any]
   {
     func text(_ s: String, error: Bool = false) -> [String: Any] {
@@ -249,20 +266,33 @@ enum MCPServer {
       guard let command = arguments["command"] as? String,
         !command.allSatisfy(\.isWhitespace), !command.contains("\0"),
         let directory = arguments["directory"] as? String, !directory.contains("\0"),
-        let start = arguments["port"] == nil ? 3000 : port("port"),
-        let seconds = arguments["timeout_seconds"] == nil
-          ? 60.0 : number("timeout_seconds")?.doubleValue,
-        seconds.isFinite, seconds >= 0,
-        let keep = (arguments["keep_running"] ?? false) as? Bool,
         arguments.keys.allSatisfy({
-          ["command", "directory", "port", "timeout_seconds", "keep_running"].contains($0)
+          [
+            "command", "directory", "port", "path", "timeout_seconds", "keep_running", "replace",
+          ].contains($0)
         })
       else { return text("Provide a command and an absolute directory.", error: true) }
+      guard let start = arguments["port"] == nil ? 3000 : port("port") else {
+        return text("port must be a whole number from 1 to 65535", error: true)
+      }
+      guard
+        let seconds = arguments["timeout_seconds"] == nil
+          ? 60.0 : number("timeout_seconds")?.doubleValue,
+        seconds.isFinite, seconds >= 0
+      else { return text("timeout_seconds must be a number, 0 or more", error: true) }
+      guard let keep = (arguments["keep_running"] ?? false) as? Bool,
+        let replace = (arguments["replace"] ?? false) as? Bool
+      else { return text("keep_running and replace must be true or false", error: true) }
+      let path = arguments["path"] as? String
+      guard arguments["path"] == nil || path?.hasPrefix("/") == true,
+        path?.unicodeScalars.allSatisfy({ $0.value > 32 && $0.value != 127 }) ?? true
+      else { return text("path must start with / and have no spaces", error: true) }
       do {
         let result = try AgentServers.start(
           .init(
-            command: command, directory: directory, port: start, timeout: min(seconds, 120),
-            keep: keep), scanner: scanner)
+            command: command, directory: directory, port: start, path: path,
+            timeout: min(seconds, 120), keep: keep, replace: replace), scanner: scanner,
+          abandoned: abandoned)
         return text(result.text, error: result.failed)
       } catch { return text(error.localizedDescription, error: true) }
     case "share_preview":
@@ -311,6 +341,17 @@ enum MCPServer {
       guard arguments.keys.allSatisfy({ $0 == "target" || $0 == "signal" }) else {
         return text("Only target and signal are accepted.", error: true)
       }
+      guard let target = arguments["target"] as? String else {
+        return text("target is required", error: true)
+      }
+      guard let signal = signals[(arguments["signal"] ?? "terminate") as? String ?? ""] else {
+        return text("Use terminate, interrupt or kill.", error: true)
+      }
+      do {
+        if let own = try AgentServers.stop(target, signal) {
+          return text(own.text, error: own.failed)
+        }
+      } catch { return text(error.localizedDescription, error: true) }
     default: return text("Unknown tool \(name)", error: true)
     }
     do {
@@ -343,17 +384,9 @@ enum MCPServer {
         }
         return text(rows.map { line($0, command: true) }.joined(separator: "\n"))
       case "stop_server":
-        guard let target = arguments["target"] as? String else {
-          return text("target is required", error: true)
-        }
-        let signal: Signal
-        switch (arguments["signal"] ?? "terminate") as? String {
-        case "kill": signal = .kill
-        case "interrupt": signal = .interrupt
-        case "terminate": signal = .terminate
-        default: return text("Use terminate, interrupt or kill.", error: true)
-        }
-        let result = CLI.stop(target, signal, in: scan, agents: false)
+        let result = CLI.stop(
+          arguments["target"] as! String,
+          signals[arguments["signal"] as? String ?? "terminate"]!, in: scan, agents: false)
         return text(
           result.report.joined(separator: "\n"), error: !result.found || result.stillRunning)
       default:
@@ -363,6 +396,32 @@ enum MCPServer {
       return text(error.localizedDescription, error: true)
     }
   }
+  private static let signals: [String: Signal] = [
+    "terminate": .terminate, "interrupt": .interrupt, "kill": .kill,
+  ]
+
+  /// Reads requests on a thread of its own, so a call that waits can tell the agent has gone.
+  private final class Input: Sendable {
+    private let state = Mutex<(lines: [String], ended: Bool)>(([], false))
+    private let arrived = DispatchSemaphore(value: 0)
+    init() {
+      Thread.detachNewThread { [self] in
+        while let line = readLine(strippingNewline: true) {
+          state.withLock { $0.lines.append(line) }
+          arrived.signal()
+        }
+        state.withLock { $0.ended = true }
+        arrived.signal()
+      }
+    }
+    var ended: Bool { state.withLock { $0.ended } }
+    /// The next request, or nil once the input has ended and every request before that is done.
+    func next() -> String? {
+      arrived.wait()
+      return state.withLock { $0.lines.isEmpty ? nil : $0.lines.removeFirst() }
+    }
+  }
+
   static func emit(_ object: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
     // The agent may have gone. The loop then ends at the end of its input.

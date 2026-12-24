@@ -230,9 +230,15 @@ func processReadingChecks() throws {
   test.check(
     late && waited < 1.5 && again && refusedIn < 0.5,
     "a command past its deadline returns on time and isn't started a second time")
-  Thread.sleep(forTimeInterval: 2.5)
+  // The child needs two seconds, and far longer to be noticed on a loaded Mac.
+  var repeated: String?
+  let patience = Date().addingTimeInterval(30)
+  while repeated == nil, Date() < patience {
+    Thread.sleep(forTimeInterval: 0.5)
+    repeated = try? Native.output("/bin/sh", stubborn, timeout: 10)
+  }
   test.check(
-    (try? Native.output("/bin/sh", stubborn, timeout: 5))?.contains("late") == true,
+    repeated?.contains("late") == true,
     "the command runs again once the earlier one has gone")
   print("Process reading checks passed")
 }
