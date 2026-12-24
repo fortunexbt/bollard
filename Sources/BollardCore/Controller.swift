@@ -275,7 +275,7 @@ public enum Controller {
           && !Policy.protected(p) && Policy.agent(p) == nil && p.parent == shown.parent
           && p.parentUnique == shown.parentUnique && p.responsible == shown.responsible
           && p.pgid == shown.pgid && p.foreground == shown.foreground && p.cwd == shown.cwd
-          && p.args == shown.args
+          && (p.args == shown.args || p.retitled)
           && p.codexThread == shown.codexThread && p.hasTerminal == shown.hasTerminal
           && p.t3Thread == shown.t3Thread && p.t3Terminal == shown.t3Terminal
       })

@@ -168,6 +168,27 @@ func controlChecks() throws {
       (try? Controller.reviewedTargets(web, live: live, forRestart: true)) == nil,
       "changed restart evidence refused, case \(change)")
   }
+  // npm blanks its arguments and writes a title moments after it starts, without an exec.
+  let npm = proc(server.pid, 1, "node", ["/opt/homebrew/bin/npm", "run", "dev"])
+  let early = row(npm, .servers, "Atlas", children: [worker], port: 43210)
+  func retitled(_ args: [String], version: Int32 = 1, forRestart: Bool) -> Bool {
+    let now = Proc(
+      pid: npm.pid, parent: 1, version: version, parentUnique: 1, path: npm.path, args: args)
+    return
+      (try? Controller.reviewedTargets(
+        early, live: [npm.pid: now, worker.pid: worker], forRestart: forRestart)) != nil
+  }
+  for forRestart in [false, true] {
+    let action = forRestart ? "restart" : "bulk stop"
+    test.check(
+      retitled(["npm", "", "", ""], forRestart: forRestart)
+        && retitled(["npm run dev", "", "", ""], forRestart: forRestart),
+      "a \(action) accepts an npm server seen before it renamed itself")
+    test.check(
+      !retitled(["npm run dev", "", "", ""], version: 2, forRestart: forRestart)
+        && !retitled(["npm", "run", "other", ""], forRestart: forRestart),
+      "a \(action) still refuses a new program or another command")
+  }
   let attached = row(helper, .background, "Helper")
   test.check(
     (try? Controller.reviewedTargets(attached, live: [agent.pid: agent, helper.pid: helper]))
