@@ -14,7 +14,7 @@ public enum Native {
     guard count > 0 else { throw SafetyError("Process table unavailable: \(errorText(count))") }
     return Array(buffer.prefix(Int(count)))
   }
-  private static let argumentCapacity = 262144
+  static let argumentCapacity = 262144
   /// A full record for one of this user's processes, or the kernel's bare entry for anyone else's.
   static func proc(_ e: DPEntry, me: uid_t) -> Proc? {
     var comm = e.comm

@@ -277,6 +277,10 @@ public enum Policy {
       && ["serve", "server", "preview", "http-server"].contains(p.program.target)
   }
 
+  /// `bollard --mcp` starts servers for one agent session. Each is a job of its own, so stopping
+  /// one never reaches this process, and ending the agent leaves its servers to this process.
+  static func startsServers(_ p: Proc) -> Bool { p.base == "bollard" && p.args.contains("--mcp") }
+
   /// The processes a Stop signals, and the protected ones inside the tree it leaves alone.
   ///
   /// For an agent that is the agent and the helpers it started directly, such as MCP servers. What
@@ -310,6 +314,7 @@ public enum Policy {
         }
         // An agent inside someone else's tree is its own row. Inside an agent's tree, only its
         // own subprocesses and direct helpers belong to it.
+        if let parent = all[p.parent], startsServers(parent) { continue }
         let parentIsAgent = all[p.parent].map { agent($0) != nil } ?? false
         if isAgent, !agentWrapper(p, in: all) { continue }
         if parentIsAgent, !isAgent, independentJob(p) { continue }
@@ -411,7 +416,7 @@ public enum Policy {
         var root = p
         var seen: Set<Int32> = [p.pid]
         while let parent = all[root.parent], roles[parent.pid] == .user,
-          seen.insert(parent.pid).inserted
+          !startsServers(parent), seen.insert(parent.pid).inserted
         {
           root = parent
         }
@@ -542,7 +547,11 @@ public enum Policy {
         // and the background helpers applications install under a Library folder.
         if now - Double(root.identity.start) / 1e6 < settleTime { continue }
         // Started directly by an application: its helper, such as an editor's language server.
-        if case .app = roles[root.parent], !shells.contains(root.base), !building { continue }
+        if case .app = roles[root.parent], !shells.contains(root.base), !building,
+          all[root.parent].map(startsServers) != true
+        {
+          continue
+        }
         if apple || root.path.hasPrefix("/Library/") || root.path.hasPrefix(home + "/Library/") {
           continue
         }
@@ -812,10 +821,12 @@ public enum Policy {
       }
     }
     // Members that exited are fine; a reused PID carries a new identity and is never signalled.
+    // Arguments are not compared: exec advances the identity, so a change without one is only a
+    // new title, which npm gives itself moments after it starts.
     for old in w.members {
       guard let now = live[old.pid], now.identity == old.identity else { continue }
-      guard now.path == old.path, now.args == old.args, now.uid == old.uid else {
-        throw SafetyError("Process \(old.pid) changed identity or command. Refresh and try again.")
+      guard now.path == old.path, now.uid == old.uid else {
+        throw SafetyError("Process \(old.pid) changed identity. Refresh and try again.")
       }
     }
     return current

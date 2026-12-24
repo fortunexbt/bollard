@@ -30,7 +30,7 @@ int32_t dp_responsible(int32_t pid);
 typedef struct { int32_t pid; char label[1024]; } DPJob;
 int dp_launchd_jobs(DPJob **out);
 typedef struct {
-  char codex[37], t3[257], simulator[37];
+  char codex[37], t3[257], simulator[37], server[37];
   uint8_t t3_terminal;
 } DPThreadTags;
 int dp_args(int32_t pid, char *buffer, int capacity, DPThreadTags *tags);

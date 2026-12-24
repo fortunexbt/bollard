@@ -104,7 +104,19 @@ Use `:3000` or `port:3000` to target the verified listener and `pid:1234` to tar
 
 ## MCP server
 
-`bollard --mcp` speaks JSON-RPC over stdio. The six tools are `list_servers`, `port_owner`, `free_port`, `wait_for_port`, `share_preview` and `stop_server`. MCP will not quit apps or end agent sessions. The wait timeout is capped at 120 seconds. Port checks can contact loopback when requested.
+`bollard --mcp` speaks JSON-RPC over stdio. The seven tools are `start_server`, `list_servers`, `port_owner`, `free_port`, `wait_for_port`, `share_preview` and `stop_server`. MCP will not quit apps or end agent sessions. The wait timeout is capped at 120 seconds. Port checks can contact loopback when requested.
+
+`start_server` runs a shell command in a folder you name, passes a free port as `PORT`, and waits until the command listens. It then requests `/`, or the `path` you give, and returns a URL that works, with `https` where the server uses it, and the HTTP status. If the command exits, it returns the end of its log. When a tool ignores `PORT`, Bollard finds the port it really chose and doesn't settle for a debugger or helper port that opened first. Two sessions that ask for one port get different ones.
+
+Set `replace` to restart. It stops the server this session has on that port, or its earlier run of the same command, and starts again on the same port. It never stops anyone else's.
+
+A server and everything it started stop when the agent session closes, however it closes, and any that ignore the request are force quit three seconds later. That includes servers that put themselves in the background, which Bollard follows by a `BOLLARD_SERVER` variable in their environment. Apps a command opens stay open. Pass `keep_running` to leave a server up. If the MCP process itself is force quit, its servers survive and appear in the panel like any other job.
+
+Each server logs to a private file in the temporary folder. A log over 8 MB is cut to its last lines while the session runs, and it is deleted when the server stops or the session ends.
+
+`stop_server` takes `:port`, `pid:` or a project name. For a server this session started, any port or PID that Bollard returned stops the whole job. Another session can stop it by port or PID too, without touching the session that started it.
+
+`list_servers` and `port_owner` answer in one line per job instead of JSON. `list_servers` shows servers only until you pass a query. Set `details` for the full JSON of up to 10 matches. `port_owner` leaves out the command when it, or the shell that ran it, could hold a secret. The server also sends agents short instructions on when to use each tool.
 
 Use the full path to the executable you intend to run. The **⋯** menu can copy a Claude Code setup command. The new tools require a 4.0 server. Launching the preview leaves existing MCP processes and settings unchanged. **Copy for Agent** provides a short summary without the raw command.
 

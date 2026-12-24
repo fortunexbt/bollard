@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.3.0 — 2026-12-24
+
+- Coding agents can start servers through Bollard. The new MCP tool `start_server` finds a free port, waits until the server answers, and returns its URL and HTTP status, or the log of what failed. Servers stop with the session unless asked to stay, including ones that put themselves in the background, such as Astro's. `replace` restarts a server on the same port.
+- Bollard now tells agents when to use it instead of `lsof`, `pkill` and `npm run dev &`.
+- The MCP tools `list_servers` and `port_owner` no longer return JSON by default. They answer in one short line per job, because the JSON for a busy Mac was too long for Claude Code to accept. Set `details` on `list_servers` for the JSON. `bollard --json` is unchanged.
+- Stopping a server started with `npm` or `npx` no longer fails with "changed identity or command". They rename themselves just after they start, which Bollard took for a different program.
+- A server that an agent started through Bollard is listed under its own project instead of the agent that started it, and stopping it leaves that agent's tools running.
+- `port_owner` no longer shows a command whose shell script could hold a secret.
+
 ## 4.2.8 — 2026-12-23
 
 - With the panel closed, Bollard scans far less on a Mac full of agents. Every process that exited used to start a scan. Now only a server, or an agent when the menu bar counts them, does, and exits close together share one. The hidden panel is no longer laid out after each scan.

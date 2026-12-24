@@ -105,11 +105,15 @@ func binaryChecks() throws {
   precondition(replies.count == 13, "one reply per request with an id, none for notifications")
   let initialize = replies[1]?["result"] as? [String: Any]
   precondition(initialize?["protocolVersion"] as? String == "2025-06-18", "negotiated version")
+  precondition(
+    (initialize?["instructions"] as? String)?.contains("start_server") == true,
+    "agents are told when to use the tools")
   let tools = (replies[2]?["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []
   let names = Set(tools.compactMap { $0["name"] as? String })
   precondition(
     names == [
-      "list_servers", "port_owner", "stop_server", "free_port", "wait_for_port", "share_preview",
+      "start_server", "list_servers", "port_owner", "stop_server", "free_port", "wait_for_port",
+      "share_preview",
     ],
     "tools: \(names)")
   precondition(tools.allSatisfy { $0["annotations"] != nil }, "every tool carries annotations")
@@ -136,6 +140,7 @@ func binaryChecks() throws {
   precondition(
     (replies[13]?["error"] as? [String: Any])?["code"] as? Int == -32602,
     "invalid tool argument object must fail before invoking the tool")
+  try agentServerChecks()
   try previewChecks(in: folder, route: route, image: image, binary: binary, testID: testID)
   print("Binary checks passed: ports, MCP initialize, tools, calls and local preview handoff")
 }
