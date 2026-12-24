@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Stopping several jobs at once works on `npm` and `npx` servers, and so does Restart when Bollard saw the original command. `npm` replaces its arguments with a title just after it starts, and Bollard refused because the job had changed since you reviewed it.
+
 ## 4.3.0 — 2026-12-24
 
 - Coding agents can start servers through Bollard. The new MCP tool `start_server` finds a free port, waits until the server answers, and returns its URL and HTTP status, or the log of what failed. Servers stop with the session unless asked to stay, including ones that put themselves in the background, such as Astro's. `replace` restarts a server on the same port.

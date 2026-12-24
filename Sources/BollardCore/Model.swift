@@ -98,6 +98,9 @@ public struct Proc: Sendable {
     }
     traits = Policy.traits(path: path, args: args, outerBundle: outer)
   }
+  /// Whether the process wrote a title over its arguments, as npm does soon after it starts. The
+  /// title takes the first one and blanks the rest, and the kernel keeps their number.
+  var retitled: Bool { args.count > 1 && args.dropFirst().allSatisfy(\.isEmpty) }
 }
 
 /// A label for what a workload is. It never decides whether the workload is shown.
