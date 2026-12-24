@@ -74,4 +74,6 @@ open "build/Bollard Preview.app"
 
 Look for the bollard with the small **4**. Click it or press **⌃⌥⇧B**. Right-click it for settings. The build is locally signed by default. This command leaves the installed app, CLI and agent configuration in place.
 
+If Bollard is useful to you, you can [support this project](https://fortunexbt.com/support).
+
 [MIT licence](LICENSE)
