@@ -104,7 +104,11 @@ Use `:3000` or `port:3000` to target the verified listener and `pid:1234` to tar
 
 ## MCP server
 
-`bollard --mcp` speaks JSON-RPC over stdio. The six tools are `list_servers`, `port_owner`, `free_port`, `wait_for_port`, `share_preview` and `stop_server`. MCP will not quit apps or end agent sessions. The wait timeout is capped at 120 seconds. Port checks can contact loopback when requested.
+`bollard --mcp` speaks JSON-RPC over stdio. The seven tools are `start_server`, `list_servers`, `port_owner`, `free_port`, `wait_for_port`, `share_preview` and `stop_server`. MCP will not quit apps or end agent sessions. The wait timeout is capped at 120 seconds. Port checks can contact loopback when requested.
+
+`start_server` runs a shell command in a folder you name, passes a free port as `PORT`, and waits until the command listens. It returns the URL the server really bound, or the end of its log if it exits. Each server leads its own process group and logs to a private file in the temporary folder. Servers stop when the agent session closes, and any that ignore the request are force quit three seconds later. Pass `keep_running` to leave one up. If the MCP process itself is force quit, its servers survive and appear in the panel like any other job.
+
+`list_servers` and `port_owner` answer in one line per job. `list_servers` shows servers only until you pass a query. Set `details` for the full JSON of up to 10 matches. The server also sends agents short instructions on when to use each tool.
 
 Use the full path to the executable you intend to run. The **⋯** menu can copy a Claude Code setup command. The new tools require a 4.0 server. Launching the preview leaves existing MCP processes and settings unchanged. **Copy for Agent** provides a short summary without the raw command.
 

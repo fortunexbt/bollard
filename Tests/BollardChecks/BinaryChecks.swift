@@ -105,11 +105,15 @@ func binaryChecks() throws {
   precondition(replies.count == 13, "one reply per request with an id, none for notifications")
   let initialize = replies[1]?["result"] as? [String: Any]
   precondition(initialize?["protocolVersion"] as? String == "2025-06-18", "negotiated version")
+  precondition(
+    (initialize?["instructions"] as? String)?.contains("start_server") == true,
+    "agents are told when to use the tools")
   let tools = (replies[2]?["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []
   let names = Set(tools.compactMap { $0["name"] as? String })
   precondition(
     names == [
-      "list_servers", "port_owner", "stop_server", "free_port", "wait_for_port", "share_preview",
+      "start_server", "list_servers", "port_owner", "stop_server", "free_port", "wait_for_port",
+      "share_preview",
     ],
     "tools: \(names)")
   precondition(tools.allSatisfy { $0["annotations"] != nil }, "every tool carries annotations")
@@ -136,6 +140,85 @@ func binaryChecks() throws {
   precondition(
     (replies[13]?["error"] as? [String: Any])?["code"] as? Int == -32602,
     "invalid tool argument object must fail before invoking the tool")
+  try agentServerChecks(run)
   try previewChecks(in: folder, route: route, image: image, binary: binary, testID: testID)
   print("Binary checks passed: ports, MCP initialize, tools, calls and local preview handoff")
+}
+
+/// Starts real servers through MCP the way an agent does, then ends the session.
+private func agentServerChecks(
+  _ run: ([String], String) throws -> (status: Int32, output: String)
+) throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+    "bollard server check \(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  func session(_ calls: [(String, [String: Any])]) throws -> [(text: String, failed: Bool)] {
+    let lines = try calls.enumerated().map { index, call in
+      String(
+        decoding: try JSONSerialization.data(withJSONObject: [
+          "jsonrpc": "2.0", "id": index, "method": "tools/call",
+          "params": ["name": call.0, "arguments": call.1],
+        ]), as: UTF8.self)
+    }
+    let reply = try run(["--mcp"], lines.joined(separator: "\n") + "\n")
+    return try reply.output.split(separator: "\n").map {
+      let object = try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
+      let result = object?["result"] as? [String: Any]
+      let content = result?["content"] as? [[String: Any]]
+      return (content?.first?["text"] as? String ?? "", result?["isError"] as? Bool ?? true)
+    }
+  }
+  let serve = "python3 -m http.server $PORT --bind 127.0.0.1"
+  guard let first = Ports.firstFree(from: 42100), let fixed = Ports.firstFree(from: 42200) else {
+    throw SafetyError("No free ports for the server checks.")
+  }
+  let started = try session([
+    ("start_server", ["command": serve, "directory": folder.path, "port": first]),
+    ("start_server", ["command": serve, "directory": folder.path, "port": first]),
+    (
+      "start_server",
+      [
+        "command": "python3 -m http.server \(fixed) --bind 127.0.0.1", "directory": folder.path,
+        "port": first,
+      ]
+    ),
+    ("port_owner", ["port": first]),
+    ("list_servers", [:]),
+    ("start_server", ["command": "echo broken >&2; exit 3", "directory": folder.path]),
+    ("start_server", ["command": serve, "directory": "relative"]),
+  ])
+  precondition(started.count == 7, "one reply per call")
+  precondition(
+    !started[0].failed && started[0].text.contains("http://localhost:\(first) "),
+    "starts on the preferred port: \(started[0].text)")
+  precondition(
+    !started[1].failed && started[1].text.contains("Port \(first) was taken"),
+    "moves past a busy port: \(started[1].text)")
+  precondition(
+    !started[2].failed && started[2].text.contains("http://localhost:\(fixed) "),
+    "reports the port the command really used: \(started[2].text)")
+  precondition(
+    started[3].text.contains("pid ") && !started[3].text.contains("\n"), "one line per owner")
+  precondition(
+    started[4].text.contains(":\(first) ") && !started[4].text.hasPrefix("["),
+    "the list is short lines, not JSON")
+  precondition(
+    started[5].failed && started[5].text.contains("status 3")
+      && started[5].text.contains("broken"), "a failed start returns its log")
+  precondition(started[6].failed, "a relative folder is refused")
+  precondition(
+    Ports.wait(for: first, listening: false, timeout: 5)
+      && Ports.wait(for: fixed, listening: false, timeout: 5),
+    "servers stop when the agent session ends")
+
+  let kept = try session([
+    (
+      "start_server",
+      ["command": serve, "directory": folder.path, "port": first, "keep_running": true]
+    )
+  ])
+  precondition(!kept[0].failed && Ports.isListening(first), "a kept server outlives the session")
+  let stopped = try session([("stop_server", ["target": ":\(first)"])])
+  precondition(!stopped[0].failed && !Ports.isListening(first), "and still stops by port")
 }
